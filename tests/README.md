@@ -4,9 +4,9 @@ Este directorio contiene las suites integradoras de CI/CD y las **18 pruebas ind
 
 ## Ejecución rápida
 
-- **Todas las suites de CI/CD (9 suites):** `npm test`
-- **Las 18 Historias de Usuario una por una:** `npm run test:historias`
-- **Una sola Historia por código:** `npm run test:UPAO-<N>` (por ejemplo `npm run test:UPAO-16`)
+- **Las 18 Historias de Usuario (pipeline principal CI/CD):** `npm test` (alias `npm run test:historias`)
+- **Una sola Historia por código:** `npm run test:UPAO-<N>` (por ejemplo `npm run test:UPAO-6` o `npm run test:UPAO-16`)
+- **Suites integradoras complementarias (opcional):** `npm run test:suites`
 
 ---
 
