@@ -324,6 +324,7 @@ npx skills add usestrix/strix@api-security-testing -g -y
 | Guía de estilos UI/UX | [`docs/diseño/Guía de Estilos y Lineamientos de Interfaz.md`](docs/diseño/Guía%20de%20Estilos%20y%20Lineamientos%20de%20Interfaz.md) |
 | UI Kit (referencia visual) | `docs/diseño/UI_Kit_Estilos_Cochera.svg` / `.html` |
 | Módulos | `docs/modulos/<modulo>/` |
+| User Story Mapping y Casos de Prueba (Todos los Sprints) | [`Historias_de_Usuario_y_Casos_de_Prueba.xlsx`](Historias_de_Usuario_y_Casos_de_Prueba.xlsx) |
 | Matriz de Casos de Prueba (Sprint 3) | [`docs/modulos/reservas/Casos_de_Prueba_Sprint3.xlsx`](docs/modulos/reservas/Casos_de_Prueba_Sprint3.xlsx) |
 | Flujo Git / commits / PR | [`README.md`](README.md) |
 
