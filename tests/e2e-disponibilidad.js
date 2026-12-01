@@ -68,8 +68,8 @@ function report(cond, msg) {
       'No se fuerza el login para consultar la disponibilidad');
     report((await page.locator('#header-user-section').getAttribute('style') || '').includes('none'),
       'La cabecera de usuario esta oculta (no hay sesion)');
-    const textoVolver = (await page.locator('#btn-volver-disponibilidad').textContent()).trim();
-    report(/Iniciar Sesi|Acceso de Personal/i.test(textoVolver), `El boton volver invita a iniciar sesion ("${textoVolver}")`);
+    const textoLogin = (await page.locator('#btn-header-login').textContent()).trim();
+    report(/Iniciar Sesi/i.test(textoLogin), `El boton de header invita a iniciar sesion ("${textoLogin}")`);
 
     // ---------- CA-02/CA-03: paneles con datos reales ----------
     console.log('\n[CA-02/CA-03] Paneles de autos y motos');
@@ -90,20 +90,20 @@ function report(cond, msg) {
     // ---------- CA-04: sin sobrecarga visual / coherencia de estado ----------
     console.log('\n[CA-04/CA-05] Estado normal y estado critico');
     const badgeAutos = (await page.locator('#badge-estado-autos').textContent()).trim();
-    const btnReservarExiste = await page.locator('#btn-reservar-autos').count() > 0;
+    const btnReservarAuto = page.locator('#btn-reservar-auto');
     if (apiData.autos.disponibles > 0) {
       report(/DISPONIBLE/i.test(badgeAutos), `Con cupos libres el badge dice "${badgeAutos}"`);
-      report(!btnReservarExiste, 'Boton Reservar espacio retirado para Sprint 3');
+      report(await btnReservarAuto.isVisible() && !(await btnReservarAuto.isDisabled()), 'Boton Reservar espacio habilitado con cupos disponibles');
       report(!(await page.locator('#card-disponibilidad-autos').evaluate((el) => el.classList.contains('aforo-lleno'))),
         'La tarjeta no esta en estado critico');
     }
     await page.screenshot({ path: path.join(EVID, '01_vista_publica_disponibilidad.png'), fullPage: true });
 
     // ---------- CA-06: navegacion al Login desde la vista publica ----------
-    await page.locator('#btn-volver-disponibilidad').click();
+    await page.locator('#btn-header-login').click();
     await page.waitForTimeout(700);
     report(await page.locator('#view-login').evaluate((el) => el.classList.contains('active')),
-      'Boton "Iniciar Sesión / Acceso de Personal" redirige a la pantalla de Login');
+      'Boton "Iniciar Sesión" redirige a la pantalla de Login');
     await page.screenshot({ path: path.join(EVID, '02_redireccion_login_sin_sesion.png'), fullPage: true });
 
     // ---------- CA-05: aforo lleno ----------
@@ -115,12 +115,12 @@ function report(cond, msg) {
     const cuposLleno = await leer('disp-cupos-autos');
     const badgeLleno = (await page.locator('#badge-estado-autos').textContent()).trim();
     const claseLleno = await page.locator('#card-disponibilidad-autos').evaluate((el) => el.classList.contains('aforo-lleno'));
-    const btnReservarLleno = await page.locator('#btn-reservar-autos').count() > 0;
+    const btnReservarLlenoDisabled = await page.locator('#btn-reservar-auto').isDisabled();
     const colorBorde = await page.locator('#card-disponibilidad-autos').evaluate((el) => getComputedStyle(el).borderColor);
     report(cuposLleno === '0', `Con la cochera llena los cupos quedan en 0 (${cuposLleno})`);
     report(/Aforo lleno/i.test(badgeLleno), `El badge cambia a "Aforo lleno" ("${badgeLleno}")`);
     report(claseLleno, 'La tarjeta entra en clase visual de estado critico (aforo-lleno)');
-    report(!btnReservarLleno, 'Boton Reservar espacio no presente en estado aforo lleno');
+    report(btnReservarLlenoDisabled, 'Boton Reservar espacio bloqueado en estado aforo lleno');
     report(/rgb\(239,\s*68,\s*68\)|#ef4444/i.test(colorBorde) || colorBorde !== 'rgb(229, 231, 235)',
       `El borde usa color de alerta (${colorBorde})`);
     await page.screenshot({ path: path.join(EVID, '03_estado_aforo_lleno.png'), fullPage: true });
@@ -138,10 +138,10 @@ function report(cond, msg) {
 
     // ---------- CA-06b: navegacion desde dashboard con sesion ----------
     console.log('\n[CA-06b] Navegacion con sesion iniciada');
-    await page.locator('#btn-volver-disponibilidad').click();
+    await page.locator('#btn-header-login').click();
     await page.waitForTimeout(900);
     report(await page.locator('#view-login').evaluate((el) => el.classList.contains('active')),
-      'El boton "Acceso de Personal" lleva al Login');
+      'El boton "Iniciar Sesión" lleva al Login');
     await page.locator('#login-usuario').fill('admin');
     await page.locator('#login-password').fill('123456');
     await page.locator('#btn-login-submit').click();
@@ -154,7 +154,7 @@ function report(cond, msg) {
     await page.screenshot({ path: path.join(EVID, '04_reservar_con_sesion.png'), fullPage: true });
 
     // Regresar al dashboard para cerrar sesion
-    await page.locator('#btn-volver-disponibilidad').click();
+    await page.locator('#btn-header-portal').click();
     await page.waitForTimeout(700);
 
     // ---------- responsive (anonimo, como lo ve un conductor) ----------

@@ -524,13 +524,22 @@
       tbody.querySelectorAll('.btn-confirmar-reserva-garita').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
+          const inputNotaGarita = document.getElementById('input-nota-garita');
+          const contadorNotaGarita = document.getElementById('contador-nota-garita');
+          const notaValor = inputNotaGarita ? inputNotaGarita.value.trim() : '';
+          if (notaValor.length > 250) {
+            window.mostrarToast('La nota no debe superar los 250 caracteres.', true);
+            return;
+          }
           btn.classList.add('loading');
           btn.disabled = true;
           try {
             const res = await window.pedirApi(`/api/reservas/${id}/confirmar`, {
               method: 'POST',
-              body: JSON.stringify({})
+              body: JSON.stringify({ nota: notaValor.length > 0 ? notaValor : null })
             });
+            if (inputNotaGarita) inputNotaGarita.value = '';
+            if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
             window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
             await cargarGaritaReservas();
           } catch (err) {
@@ -546,6 +555,27 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    function setFeedbackCampo(inputId, feedbackId, mensaje) {
+      const inputEl = document.getElementById(inputId);
+      const fbEl = document.getElementById(feedbackId);
+      if (inputEl) inputEl.classList.toggle('error', Boolean(mensaje));
+      if (fbEl) {
+        fbEl.textContent = mensaje || '';
+        fbEl.classList.toggle('visible', Boolean(mensaje));
+      }
+    }
+
+    function limpiarFeedbacksRegistro() {
+      [
+        ['reg-nombre', 'feedback-reg-nombre'],
+        ['reg-dni', 'feedback-reg-dni'],
+        ['reg-celular', 'feedback-reg-celular'],
+        ['reg-correo', 'feedback-reg-correo'],
+        ['reg-usuario', 'feedback-reg-usuario'],
+        ['reg-password', 'feedback-reg-password']
+      ].forEach(([inId, fbId]) => setFeedbackCampo(inId, fbId, ''));
+    }
+
     // 1. Toggle Login <-> Registro de Conductor
     const btnIrRegistro = document.getElementById('btn-ir-registro-conductor');
     const btnVolverLogin = document.getElementById('btn-volver-login-desde-registro');
@@ -554,6 +584,7 @@
 
     if (btnIrRegistro && formLogin && formRegistro) {
       btnIrRegistro.addEventListener('click', () => {
+        limpiarFeedbacksRegistro();
         formLogin.classList.add('hidden');
         formRegistro.classList.remove('hidden');
       });
@@ -561,15 +592,28 @@
 
     if (btnVolverLogin && formLogin && formRegistro) {
       btnVolverLogin.addEventListener('click', () => {
+        limpiarFeedbacksRegistro();
         formRegistro.classList.add('hidden');
         formLogin.classList.remove('hidden');
       });
     }
 
+    [
+      ['reg-nombre', 'feedback-reg-nombre'],
+      ['reg-dni', 'feedback-reg-dni'],
+      ['reg-celular', 'feedback-reg-celular'],
+      ['reg-correo', 'feedback-reg-correo'],
+      ['reg-usuario', 'feedback-reg-usuario'],
+      ['reg-password', 'feedback-reg-password']
+    ].forEach(([inId, fbId]) => {
+      document.getElementById(inId)?.addEventListener('input', () => setFeedbackCampo(inId, fbId, ''));
+    });
+
     // 2. Submit Registro de Conductor
     if (formRegistro) {
       formRegistro.addEventListener('submit', async (e) => {
         e.preventDefault();
+        limpiarFeedbacksRegistro();
         const nombre = document.getElementById('reg-nombre').value.trim();
         const dni = document.getElementById('reg-dni').value.trim();
         const celular = document.getElementById('reg-celular').value.trim();
@@ -579,8 +623,33 @@
         const aceptoTerminosEl = document.getElementById('reg-acepto-terminos');
         const btnSubmit = document.getElementById('btn-registro-conductor-submit');
 
-        if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-          window.mostrarToast('Ingrese un correo electrónico válido.', true);
+        let primerError = '';
+        const marcarError = (inId, fbId, msg) => {
+          setFeedbackCampo(inId, fbId, msg);
+          if (!primerError) primerError = msg;
+        };
+
+        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
+          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, sin símbolos < ni >).');
+        }
+        if (!/^\d{8}$/.test(dni)) {
+          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos).');
+        }
+        if (!/^9\d{8}$/.test(celular)) {
+          marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular válido de 9 dígitos que inicie con 9.');
+        }
+        if (!correo || correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+          marcarError('reg-correo', 'feedback-reg-correo', 'Ingrese un correo electrónico válido.');
+        }
+        if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
+          marcarError('reg-usuario', 'feedback-reg-usuario', 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.');
+        }
+        if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
+          marcarError('reg-password', 'feedback-reg-password', 'La contraseña debe tener entre 6 y 72 caracteres válidos.');
+        }
+
+        if (primerError) {
+          window.mostrarToast(primerError, true);
           return;
         }
         if (aceptoTerminosEl && !aceptoTerminosEl.checked) {
@@ -667,6 +736,43 @@
     // 4. Formulario Registrar Vehículo del Conductor
     const inputPlacaVehiculo = document.getElementById('vehiculo-placa');
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
+    const PLACA_REGEX_VEH = {
+      auto: /^[A-Z][A-Z0-9]{2}-[0-9]{3}$/,
+      moto: /^([0-9]{4}-[A-Z0-9]{2}|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9]{2}-[0-9]{4})$/
+    };
+
+    function validarPlacaVehiculoConductor(mostrarMensaje) {
+      const placa = inputPlacaVehiculo ? inputPlacaVehiculo.value.trim() : '';
+      const tipo = selectTipoVehiculo ? selectTipoVehiculo.value : 'auto';
+      if (!placa) {
+        if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese la placa del vehículo.');
+        return false;
+      }
+      const alfanum = placa.replace(/[^A-Z0-9]/g, '');
+      if (alfanum.length >= 6 && typeof window.inferirTipoPlacaMtc === 'function') {
+        const tipoInf = window.inferirTipoPlacaMtc(placa);
+        if (tipoInf && tipoInf !== tipo) {
+          const msg = `La placa ${placa} corresponde a ${tipoInf === 'moto' ? 'Motocicleta' : 'Automóvil / Camioneta'} según formato MTC.`;
+          if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', msg);
+          return false;
+        }
+      }
+      if (!PLACA_REGEX_VEH[tipo].test(placa)) {
+        if (mostrarMensaje) {
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese una placa peruana válida (ej. ABC-123, 1234-AB o ABC-1234).');
+        }
+        return false;
+      }
+      if (/-0{3,4}$/.test(placa) || /^0{4}-/.test(placa)) {
+        if (mostrarMensaje) {
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'La numeración 000/0000 no es válida en placas SUNARP/MTC.');
+        }
+        return false;
+      }
+      setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+      return true;
+    }
+
     if (inputPlacaVehiculo) {
       inputPlacaVehiculo.addEventListener('input', () => {
         inputPlacaVehiculo.value = normalizarPlacaInput(inputPlacaVehiculo.value);
@@ -676,13 +782,31 @@
             selectTipoVehiculo.value = tipoInferido;
           }
         }
+        if (inputPlacaVehiculo.value.replace(/[^A-Z0-9]/g, '').length >= 6) {
+          validarPlacaVehiculoConductor(true);
+        } else {
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+        }
       });
     }
+
+    selectTipoVehiculo?.addEventListener('change', () => {
+      if (inputPlacaVehiculo && inputPlacaVehiculo.value.trim()) {
+        validarPlacaVehiculoConductor(true);
+      }
+    });
 
     const formVehiculo = document.getElementById('form-vehiculo-conductor');
     if (formVehiculo) {
       formVehiculo.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!validarPlacaVehiculoConductor(true)) {
+          const fb = document.getElementById('feedback-vehiculo-placa')?.textContent?.trim();
+          if (fb) window.mostrarToast(fb, true);
+          inputPlacaVehiculo?.focus();
+          return;
+        }
+
         const placa = inputPlacaVehiculo ? inputPlacaVehiculo.value.trim() : '';
         const tipo = document.getElementById('vehiculo-tipo').value;
         const btn = document.getElementById('btn-guardar-vehiculo');
@@ -696,9 +820,11 @@
             body: JSON.stringify({ placa, tipo })
           });
           if (inputPlacaVehiculo) inputPlacaVehiculo.value = '';
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
           window.mostrarToast(res.mensaje || 'Vehículo registrado.');
           await cargarVehiculosConductor();
         } catch (err) {
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', err.message);
           window.mostrarToast(err.message, true);
         } finally {
           btn.classList.remove('loading');
@@ -1069,6 +1195,14 @@
     const selectEstadoGarita = document.getElementById('select-estado-reserva-garita');
     if (selectEstadoGarita) {
       selectEstadoGarita.addEventListener('change', cargarGaritaReservas);
+    }
+
+    const inputNotaGarita = document.getElementById('input-nota-garita');
+    const contadorNotaGarita = document.getElementById('contador-nota-garita');
+    if (inputNotaGarita && contadorNotaGarita) {
+      inputNotaGarita.addEventListener('input', () => {
+        contadorNotaGarita.textContent = `${inputNotaGarita.value.length}/250`;
+      });
     }
 
     const btnLimpiarGarita = document.getElementById('btn-limpiar-busqueda-garita');

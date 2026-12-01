@@ -11,7 +11,7 @@ const TIPOS = [
 
 const USUARIOS = [
   { usuario: 'admin', nombre: 'Administrador', contrasena: '123456', rol: 'DUENO' },
-  { usuario: 'recepcion', nombre: 'Recepcionista', contrasena: '123456', rol: 'RECEPCIONISTA' }
+  { usuario: 'recepcion', nombre: 'Operador de Garita', contrasena: '123456', rol: 'RECEPCIONISTA' }
 ];
 
 async function main() {

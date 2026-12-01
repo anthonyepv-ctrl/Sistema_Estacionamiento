@@ -514,12 +514,34 @@ async function ejecutarAuditoriaBatalla() {
       await page.waitForFunction(() => !document.getElementById('modal-libro-reclamaciones')?.classList.contains('hidden'));
       await page.fill('#rec-nombre', 'Cliente E2E Auditoria');
       await page.selectOption('#rec-tipo-doc', 'DNI');
+      await page.fill('#rec-num-doc', '123');
+      await page.fill('#rec-telefono', '12');
+      await page.fill('#rec-correo', 'correo-malo');
+      await page.fill('#rec-domicilio', 'Av');
+      await page.fill('#rec-detalle', 'corto');
+      await page.fill('#rec-pedido', 'x');
+      await page.click('#btn-enviar-reclamo');
+      const fbRecInvalido = await page.evaluate(() => [
+        'feedback-rec-num-doc',
+        'feedback-rec-telefono',
+        'feedback-rec-correo',
+        'feedback-rec-domicilio',
+        'feedback-rec-detalle',
+        'feedback-rec-pedido',
+        'feedback-rec-privacidad'
+      ].map((id) => {
+        const el = document.getElementById(id);
+        return el && el.classList.contains('visible') ? el.textContent.trim() : '';
+      }));
+      assert.ok(fbRecInvalido.every((t) => t.length > 0), `Libro de Reclamaciones debe marcar todos los campos inválidos inline: ${JSON.stringify(fbRecInvalido)}`);
+
       await page.fill('#rec-num-doc', `7451${suf}`);
       await page.fill('#rec-telefono', '987654321');
       await page.fill('#rec-correo', `cliente_${suf}@correo.pe`);
       await page.fill('#rec-domicilio', 'Av. Larco 1234, Trujillo');
       await page.fill('#rec-detalle', 'Prueba automatizada de registro de reclamo legal Indecopi.');
       await page.fill('#rec-pedido', 'Validar emisión de constancia con código correlativo.');
+      await page.check('#rec-acepto-privacidad');
       await page.click('#btn-enviar-reclamo');
       await page.waitForFunction(() => !document.getElementById('box-constancia-reclamo')?.classList.contains('hidden'), null, { timeout: 15000 });
       const codigoRecE2E = (await page.textContent('#rec-constancia-codigo')).trim();
@@ -590,12 +612,176 @@ async function ejecutarAuditoriaBatalla() {
         return tb && tb.textContent.includes(u);
       }, userE2E, { timeout: 15000 });
       const filaUsr = page.locator(`#tbody-usuarios-admin tr:has-text("${userE2E}")`);
+      await filaUsr.locator('.btn-editar-usuario').click();
+      await page.waitForFunction(() => !document.getElementById('modal-editar-usuario')?.classList.contains('hidden'));
+      await page.fill('#edit-usr-nombre', 'Recepcion Editado E2E');
+      await page.fill('#edit-usr-password', 'ClaveEdit2026!');
+      await page.click('#btn-guardar-edit-usr');
+      await page.waitForFunction(() => document.getElementById('modal-editar-usuario')?.classList.contains('hidden'), null, { timeout: 10000 });
+      await page.waitForFunction((u) => {
+        const tb = document.getElementById('tbody-usuarios-admin');
+        return tb && tb.textContent.includes(u) && tb.textContent.includes('Recepcion Editado E2E');
+      }, userE2E, { timeout: 10000 });
+
       await filaUsr.locator('.btn-toggle-usuario').click();
       await page.waitForFunction((u) => {
         const tb = document.getElementById('tbody-usuarios-admin');
         const fila = Array.from(tb?.querySelectorAll('tr') || []).find((tr) => tr.textContent.includes(u));
         return fila && fila.textContent.includes('INACTIVO');
       }, userE2E, { timeout: 10000 });
+
+      // [CP-AUD-19] E2E HU-AUTH-01: Error de login sin "Sesión expirada", toast bajo el header, cambio de contraseña como RECEPCIONISTA
+      const userRecPwd = `rec_pwd_${suf}`;
+      usuariosLimpiarNombres.push(userRecPwd);
+      await page.fill('#usr-nombre', 'Recepcion Clave E2E');
+      await page.fill('#usr-usuario', userRecPwd);
+      await page.selectOption('#usr-rol', 'RECEPCIONISTA');
+      await page.fill('#usr-password', 'ClaveInit123');
+      await page.click('#btn-crear-usuario-admin');
+      await page.waitForFunction((u) => {
+        const tb = document.getElementById('tbody-usuarios-admin');
+        return tb && tb.textContent.includes(u);
+      }, userRecPwd, { timeout: 15000 });
+
+      await page.click('#btn-user-menu');
+      await page.click('#btn-logout');
+      await page.click('#btn-header-login');
+      await page.click('#btn-login-submit');
+      assert.strictEqual((await page.textContent('#login-error')).trim(), 'Ingrese su usuario y su contraseña.');
+
+      await page.fill('#login-usuario', 'admin');
+      await page.fill('#login-password', 'clave_erronea_123');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => !document.getElementById('login-error').classList.contains('hidden'));
+      assert.strictEqual((await page.textContent('#login-error')).trim(), 'Usuario o contraseña incorrectos.');
+
+      const posToast = await page.evaluate(() => {
+        const hdr = document.querySelector('.app-header').getBoundingClientRect();
+        const tc = document.querySelector('.toast-container');
+        const toasts = document.querySelectorAll('.toast');
+        const t = toasts.length ? toasts[toasts.length - 1] : null;
+        return {
+          toastText: t ? t.textContent.trim() : '',
+          hdrBottom: Math.round(hdr.bottom),
+          toastTop: t ? Math.round(t.getBoundingClientRect().top) : -1,
+          zIndex: tc ? Number(getComputedStyle(tc).zIndex) : 0
+        };
+      });
+      assert.strictEqual(posToast.toastText, 'Usuario o contraseña incorrectos.', 'Toast no debe decir Sesión expirada ante credenciales malas');
+      assert.ok(posToast.toastTop >= posToast.hdrBottom, `Toast quedó tapado por header (${JSON.stringify(posToast)})`);
+      assert.ok(posToast.zIndex >= 3000, `zIndex insuficiente en toast-container: ${posToast.zIndex}`);
+
+      await page.fill('#login-usuario', 'no_existe_usuario');
+      await page.fill('#login-password', '123456');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => !document.getElementById('btn-login-submit').disabled);
+      assert.strictEqual((await page.textContent('#login-error')).trim(), 'Usuario o contraseña incorrectos.');
+
+      // Recepcionista entra y cambia su propia contraseña desde el modal del menú de usuario
+      await page.fill('#login-usuario', userRecPwd);
+      await page.fill('#login-password', 'ClaveInit123');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => document.getElementById('view-dashboard')?.classList.contains('active'));
+
+      await page.click('#btn-user-menu');
+      await page.click('#btn-menu-cambiar-clave');
+      await page.waitForFunction(() => !document.getElementById('modal-cambiar-contrasena').classList.contains('hidden'));
+      await page.fill('#pwd-actual', 'clave_incorrecta');
+      await page.fill('#pwd-nueva', 'ClaveNueva2026!');
+      await page.fill('#pwd-confirmar', 'ClaveNueva2026!');
+      await page.click('#btn-cambiar-contrasena');
+      await page.waitForFunction(() => !document.getElementById('pwd-error').classList.contains('hidden'));
+      assert.strictEqual((await page.textContent('#pwd-error')).trim(), 'La contraseña actual no es correcta.');
+      assert.ok(await page.evaluate(() => document.getElementById('view-dashboard').classList.contains('active')), 'Error de clave actual no debe cerrar sesión');
+
+      await page.fill('#pwd-actual', 'ClaveInit123');
+      await page.fill('#pwd-nueva', 'ClaveNueva2026!');
+      await page.fill('#pwd-confirmar', 'ClaveNueva2026!');
+      await page.click('#btn-cambiar-contrasena');
+      await page.waitForFunction(() => document.getElementById('modal-cambiar-contrasena').classList.contains('hidden'));
+
+      await page.click('#btn-user-menu');
+      await page.click('#btn-logout');
+      await page.click('#btn-header-login');
+      await page.fill('#login-usuario', userRecPwd);
+      await page.fill('#login-password', 'ClaveNueva2026!');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => document.getElementById('view-dashboard')?.classList.contains('active'));
+
+      // [CP-AUD-20] E2E Garita nota opcional (UPAO-8/UPAO-9) + feedback inline en Registro Conductor y Vehículo (HU-COND-01)
+      await page.click('#card-modulo-garita-reservas');
+      await page.waitForFunction(() => document.getElementById('view-garita-reservas')?.classList.contains('active'));
+      await page.fill('#input-nota-garita', 'Nota prueba E2E garita');
+      assert.strictEqual((await page.textContent('#contador-nota-garita')).trim(), '22/250', 'Contador de nota en garita debe actualizarse');
+
+      await page.click('#btn-user-menu');
+      await page.click('#btn-logout');
+      await page.click('#btn-header-login');
+      assert.strictEqual((await page.textContent('#view-login .logo-badge')).trim(), 'SP', 'Logo badge de login debe mostrar SP');
+      await page.click('#btn-ir-registro-conductor');
+      await page.waitForFunction(() => !document.getElementById('form-registro-conductor').classList.contains('hidden'));
+
+      await page.fill('#reg-nombre', 'A');
+      await page.fill('#reg-dni', '123');
+      await page.fill('#reg-celular', '812345678');
+      await page.fill('#reg-correo', 'invalido');
+      await page.fill('#reg-usuario', 'ab');
+      await page.fill('#reg-password', '123');
+      await page.click('#btn-registro-conductor-submit');
+      const feedbacksReg = await page.evaluate(() => [
+        'feedback-reg-nombre',
+        'feedback-reg-dni',
+        'feedback-reg-celular',
+        'feedback-reg-correo',
+        'feedback-reg-usuario',
+        'feedback-reg-password'
+      ].map((id) => document.getElementById(id)?.textContent?.trim() || ''));
+      assert.ok(feedbacksReg.every((t) => t.length > 0), `Todos los feedbacks inline de registro deben mostrarse: ${JSON.stringify(feedbacksReg)}`);
+
+      const userCondE2E = `cond_e2e_${suf}`;
+      usuariosLimpiarNombres.push(userCondE2E);
+      await page.fill('#reg-nombre', 'Conductor E2E UI');
+      await page.fill('#reg-dni', `7891${suf}`);
+      await page.fill('#reg-celular', '987654321');
+      await page.fill('#reg-correo', `${userCondE2E}@test.pe`);
+      await page.fill('#reg-usuario', userCondE2E);
+      await page.fill('#reg-password', 'ClaveCond2026!');
+      await page.check('#reg-acepto-terminos');
+      await page.click('#btn-registro-conductor-submit');
+      await page.waitForFunction(() => document.getElementById('view-conductor-reservas')?.classList.contains('active'), null, { timeout: 10000 });
+
+      await page.fill('#vehiculo-placa', 'AAA000');
+      await page.click('#btn-guardar-vehiculo');
+      const fbVeh = (await page.textContent('#feedback-vehiculo-placa')).trim();
+      assert.ok(fbVeh.includes('000/0000'), `Debe mostrar feedback inline en placa prohibida sin llamar API: "${fbVeh}"`);
+
+      // RBAC estricto de sidebar y vistas para CONDUCTOR (debe mostrar exactamente 3 links y bloquear usuarios sin 403)
+      const sidebarCond = await page.evaluate(() => {
+        const visibles = Array.from(document.querySelectorAll('#app-sidebar .sidebar-link'))
+          .filter((el) => getComputedStyle(el).display !== 'none' && !el.classList.contains('hidden'))
+          .map((el) => el.getAttribute('data-view'));
+        return visibles;
+      });
+      assert.deepStrictEqual(sidebarCond, ['conductor-reservas', 'conductor-historial', 'disponibilidad'], `Sidebar de CONDUCTOR debe mostrar solo sus 3 links: ${JSON.stringify(sidebarCond)}`);
+      await page.evaluate(() => window.mostrarPantalla('usuarios'));
+      assert.ok(await page.evaluate(() => document.getElementById('view-dashboard')?.classList.contains('active')), 'CONDUCTOR bloqueado al intentar abrir vista privada usuarios');
+
+      // Aforo móvil (360px y 390px) como RECEPCIONISTA sin scroll horizontal
+      await page.click('#btn-user-menu');
+      await page.click('#btn-logout');
+      await page.click('#btn-header-login');
+      await page.fill('#login-usuario', userRecPwd);
+      await page.fill('#login-password', 'ClaveNueva2026!');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => document.getElementById('view-dashboard')?.classList.contains('active'));
+      await page.click('#card-modulo-aforo');
+      await page.waitForFunction(() => document.getElementById('view-aforo')?.classList.contains('active'));
+      for (const ancho of [360, 390]) {
+        await page.setViewportSize({ width: ancho, height: 800 });
+        await esperar(200);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(overflow <= 2, `Aforo en móvil ${ancho}px no debe desbordar horizontalmente (exceso=${overflow}px)`);
+      }
 
       assert.strictEqual(erroresConsola.length, 0, `Errores JS en navegador: ${erroresConsola.join(' | ')}`);
       await ctx.close();
@@ -604,6 +790,8 @@ async function ejecutarAuditoriaBatalla() {
     }
     console.log('✅ [CP-AUD-11] Verificación E2E (Aforo, Caja Diaria real, Estadísticas, Ocupación, Salida con adelanto, TZ Lima en browser UTC, placa moto 7 chars) OK.');
     console.log('✅ [CP-AUD-18] Verificación E2E (Libro de Reclamaciones, Tarifas sin select redundante, Culqi Online, Blob CSV, Usuarios Admin) OK.');
+    console.log('✅ [CP-AUD-19] Verificación E2E (Login error sin revelar campo, Toast bajo header, Cambio de contraseña RECEPCIONISTA) OK.');
+    console.log('✅ [CP-AUD-20] Verificación E2E (Nota opcional en Garita + Feedback inline en Registro Conductor y Placa Vehículo sin HTTP 400) OK.');
 
     // [CP-AUD-12] Libro de Reclamaciones API (correlativo único, validación y RBAC DUEÑO)
     const rRecBad = await req('/api/publico/reclamos', {

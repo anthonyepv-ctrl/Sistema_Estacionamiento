@@ -163,13 +163,46 @@ document.addEventListener('DOMContentLoaded', () => {
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
   }
 
+  const ROLES_POR_VISTA = {
+    dashboard: ['DUENO', 'RECEPCIONISTA', 'CONDUCTOR'],
+    tarifas: ['DUENO'],
+    reportes: ['DUENO'],
+    estadisticas: ['DUENO'],
+    ocupacion: ['DUENO'],
+    'pasarela-pagos': ['DUENO'],
+    usuarios: ['DUENO'],
+    ingreso: ['RECEPCIONISTA'],
+    salida: ['RECEPCIONISTA'],
+    aforo: ['DUENO', 'RECEPCIONISTA'],
+    'garita-reservas': ['DUENO', 'RECEPCIONISTA'],
+    'conductor-reservas': ['CONDUCTOR'],
+    'conductor-historial': ['CONDUCTOR']
+  };
+
   function mostrarPantalla(nombre, opciones = {}) {
     cerrarMenuUsuario();
     const esModoPanelAforo = Boolean(opciones && opciones.modoPanel);
 
+    if (ROLES_POR_VISTA[nombre]) {
+      const rolNorm = rolActual === 'DUEÑO' ? 'DUENO' : rolActual;
+      if (!rolNorm) {
+        mostrarPantalla('login');
+        return;
+      }
+      if (!ROLES_POR_VISTA[nombre].includes(rolNorm)) {
+        mostrarToast('No tiene permisos para acceder a este módulo.', true);
+        if (nombre !== 'dashboard') {
+          mostrarPantalla('dashboard');
+        }
+        return;
+      }
+    }
+
     if (nombre !== 'disponibilidad' && window.disponibilidadModulo && typeof window.disponibilidadModulo.detener === 'function') {
       window.disponibilidadModulo.detener();
     }
+
+    const yaEstabaEnLogin = Boolean(viewLogin && viewLogin.classList.contains('active'));
 
     document.querySelectorAll('.view-section').forEach((section) => {
       section.classList.remove('active');
@@ -194,8 +227,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (nombre === 'login') {
       viewLogin.classList.add('active');
       headerUserSection.style.display = 'none';
-      const userInput = document.getElementById('login-usuario');
-      if (userInput) userInput.focus();
+      if (!yaEstabaEnLogin) {
+        const errLoginEl = document.getElementById('login-error');
+        if (errLoginEl) {
+          errLoginEl.textContent = '';
+          errLoginEl.classList.add('hidden');
+        }
+        const userInput = document.getElementById('login-usuario');
+        const passInput = document.getElementById('login-password');
+        const togglePassBtn = document.getElementById('btn-toggle-password');
+        if (userInput) userInput.value = '';
+        if (passInput) {
+          passInput.value = '';
+          passInput.type = 'password';
+        }
+        if (togglePassBtn) togglePassBtn.textContent = 'Mostrar';
+        if (userInput) userInput.focus();
+      }
     } else if (nombre === 'dashboard') {
       viewDashboard.classList.add('active');
       headerUserSection.style.display = 'flex';
@@ -296,8 +344,11 @@ document.addEventListener('DOMContentLoaded', () => {
     sidebar.classList.remove('hidden');
     sidebar.querySelectorAll('.sidebar-link').forEach((link) => {
       const roles = (link.getAttribute('data-roles') || '').split(',');
-      link.style.display = roles.includes(rolNormalizado) ? '' : 'none';
-      link.classList.toggle('active', link.getAttribute('data-view') === vistaActiva);
+      const permitido = roles.includes(rolNormalizado);
+      link.classList.toggle('hidden', !permitido);
+      link.style.display = permitido ? '' : 'none';
+      link.setAttribute('aria-hidden', permitido ? 'false' : 'true');
+      link.classList.toggle('active', permitido && link.getAttribute('data-view') === vistaActiva);
     });
   }
 
@@ -414,7 +465,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Sesión vencida o token inválido: se limpia y se vuelve al login.
-    if (respuesta.status === 401) {
+    // Los endpoints de credenciales (login, registro, cambio de clave) devuelven 401/400
+    // por datos incorrectos del usuario, no por sesión vencida: ahí solo se informa el motivo.
+    const esRutaDeCredenciales = /^\/api\/auth\/(login|registro-conductor|cambiar-contrasena)$/.test(url);
+    if (respuesta.status === 401 && !esRutaDeCredenciales) {
       olvidarSesion();
       window.sesionActual = null;
       rolActual = '';
@@ -449,19 +503,42 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const loginError = document.getElementById('login-error');
+
+  function mostrarErrorLogin(mensaje) {
+    if (!loginError) return;
+    loginError.textContent = mensaje;
+    loginError.classList.remove('hidden');
+  }
+
+  function limpiarErrorLogin() {
+    if (!loginError) return;
+    loginError.textContent = '';
+    loginError.classList.add('hidden');
+  }
+
+  [inputUsuario, inputPassword].forEach((campo) => {
+    if (campo) campo.addEventListener('input', limpiarErrorLogin);
+  });
+
   if (formLogin) {
     formLogin.addEventListener('submit', async (e) => {
       e.preventDefault();
+      limpiarErrorLogin();
 
       const usuario = inputUsuario.value.trim();
       const password = inputPassword.value;
 
+      if (!usuario && !password) {
+        mostrarErrorLogin('Ingrese su usuario y su contraseña.');
+        return;
+      }
       if (!usuario) {
-        mostrarErrorCampo(inputUsuario, 'Ingrese su usuario.');
+        mostrarErrorLogin('Ingrese su usuario.');
         return;
       }
       if (!password) {
-        mostrarErrorCampo(inputPassword, 'Ingrese su contraseña.');
+        mostrarErrorLogin('Ingrese su contraseña.');
         return;
       }
 
@@ -496,6 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
           mostrarPantalla('dashboard');
         }
       } catch (error) {
+        mostrarErrorLogin(error.message);
         mostrarToast(error.message, true);
       } finally {
         btnLoginSubmit.classList.remove('loading');
@@ -803,7 +881,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!PLACA_REGEX[tipo].test(valor)) {
       if (mostrarMensaje) {
-        mostrarErrorCampo(inputPlaca, 'Ingrese una placa válida según el formato peruano (ej. ABC-123 o 1234-5A).');
+        mostrarErrorCampo(inputPlaca, 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).');
       }
       return false;
     }
@@ -1369,6 +1447,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('#app-sidebar .sidebar-link').forEach((link) => {
     link.addEventListener('click', () => {
+      const rolNorm = rolActual === 'DUEÑO' ? 'DUENO' : rolActual;
+      const rolesPermitidos = (link.getAttribute('data-roles') || '').split(',');
+      if (!rolNorm || !rolesPermitidos.includes(rolNorm)) {
+        mostrarToast('No tiene permisos para acceder a este módulo.', true);
+        return;
+      }
       const triggerId = link.getAttribute('data-trigger');
       const vista = link.getAttribute('data-view');
       document.querySelectorAll('#app-sidebar .sidebar-link').forEach((b) => b.classList.remove('active'));
@@ -1445,6 +1529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
           tbodyUsuariosAdmin.innerHTML = listaUsuarios.map((u) => {
             const esMismoUsuario = window.sesionActual && u.usuario === window.sesionActual.usuario;
+            const esConductor = u.rol === 'CONDUCTOR';
             return `
               <tr>
                 <td>${window.escaparHtml(u.nombre)}</td>
@@ -1452,15 +1537,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><span class="badge ${u.rol === 'DUENO' ? 'badge-primary' : 'badge-secondary'}">${window.escaparHtml(u.rol)}</span></td>
                 <td><span class="badge ${u.activo ? 'badge-success' : 'badge-danger'}">${u.activo ? 'ACTIVO' : 'INACTIVO'}</span></td>
                 <td>
-                  <button type="button" class="btn btn-secondary btn-sm btn-toggle-usuario"
-                    data-id="${Number(u.id)}" data-activo="${u.activo ? '1' : '0'}"
-                    ${esMismoUsuario ? 'disabled title="No puede desactivar su propia cuenta"' : ''}>
-                    ${u.activo ? 'Desactivar' : 'Activar'}
-                  </button>
+                  <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
+                    ${!esConductor ? `
+                      <button type="button" class="btn btn-secondary btn-sm btn-editar-usuario"
+                        data-id="${Number(u.id)}"
+                        data-usuario="${window.escaparHtml(u.usuario)}"
+                        data-nombre="${window.escaparHtml(u.nombre)}"
+                        data-rol="${window.escaparHtml(u.rol)}">
+                        Editar
+                      </button>
+                    ` : ''}
+                    <button type="button" class="btn btn-secondary btn-sm btn-toggle-usuario"
+                      data-id="${Number(u.id)}" data-activo="${u.activo ? '1' : '0'}"
+                      ${esMismoUsuario ? 'disabled title="No puede desactivar su propia cuenta"' : ''}>
+                      ${u.activo ? 'Desactivar' : 'Activar'}
+                    </button>
+                  </div>
                 </td>
               </tr>
             `;
           }).join('');
+
+          tbodyUsuariosAdmin.querySelectorAll('.btn-editar-usuario').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              const b = e.currentTarget;
+              abrirModalEditarUsuario({
+                id: b.getAttribute('data-id'),
+                usuario: b.getAttribute('data-usuario'),
+                nombre: b.getAttribute('data-nombre'),
+                rol: b.getAttribute('data-rol')
+              });
+            });
+          });
 
           tbodyUsuariosAdmin.querySelectorAll('.btn-toggle-usuario').forEach((btn) => {
             btn.addEventListener('click', async (e) => {
@@ -1549,8 +1657,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const rol = (selectRol?.value || 'RECEPCIONISTA').trim();
       const contrasena = inputPassword?.value || '';
 
-      if (!nombre || !usuario || contrasena.length < 6) {
-        mostrarToast('Complete nombre, usuario y contraseña (mínimo 6 caracteres).', true);
+      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
+        mostrarToast('Ingrese un nombre válido (3 a 100 caracteres, sin símbolos < ni >).', true);
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
+        mostrarToast('El usuario debe tener entre 4 y 50 caracteres alfanuméricos.', true);
+        return;
+      }
+      if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
+        mostrarToast('La contraseña debe tener entre 6 y 72 caracteres válidos.', true);
         return;
       }
 
@@ -1578,18 +1694,190 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const modalEditarUsuario = document.getElementById('modal-editar-usuario');
+  const formEditarUsuario = document.getElementById('form-editar-usuario');
+  const editUsrErrorEl = document.getElementById('edit-usr-error');
+  const btnCancelarEditUsr = document.getElementById('btn-cancelar-edit-usr');
+
+  function limpiarErrorEditUsr() {
+    if (editUsrErrorEl) {
+      editUsrErrorEl.textContent = '';
+      editUsrErrorEl.classList.add('hidden');
+    }
+  }
+
+  function mostrarErrorEditUsr(mensaje) {
+    if (!editUsrErrorEl) return;
+    editUsrErrorEl.textContent = mensaje;
+    editUsrErrorEl.classList.remove('hidden');
+  }
+
+  function abrirModalEditarUsuario({ id, usuario, nombre, rol }) {
+    if (!modalEditarUsuario) return;
+    limpiarErrorEditUsr();
+    const idEl = document.getElementById('edit-usr-id');
+    const lblEl = document.getElementById('edit-usr-usuario-label');
+    const nomEl = document.getElementById('edit-usr-nombre');
+    const rolEl = document.getElementById('edit-usr-rol');
+    const pwdEl = document.getElementById('edit-usr-password');
+    const esMismo = window.sesionActual && usuario === window.sesionActual.usuario;
+
+    if (idEl) idEl.value = String(id || '');
+    if (lblEl) lblEl.textContent = `Usuario: ${usuario || '—'}`;
+    if (nomEl) nomEl.value = nombre || '';
+    if (rolEl) {
+      rolEl.value = rol === 'DUENO' ? 'DUENO' : 'RECEPCIONISTA';
+      rolEl.disabled = Boolean(esMismo);
+    }
+    if (pwdEl) pwdEl.value = '';
+    modalEditarUsuario.classList.remove('hidden');
+    if (nomEl) nomEl.focus();
+  }
+
+  function cerrarModalEditarUsuario() {
+    if (modalEditarUsuario) modalEditarUsuario.classList.add('hidden');
+    limpiarErrorEditUsr();
+  }
+
+  if (btnCancelarEditUsr) {
+    btnCancelarEditUsr.addEventListener('click', cerrarModalEditarUsuario);
+  }
+  if (modalEditarUsuario) {
+    modalEditarUsuario.addEventListener('click', (e) => {
+      if (e.target === modalEditarUsuario) cerrarModalEditarUsuario();
+    });
+  }
+
+  if (formEditarUsuario) {
+    formEditarUsuario.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      limpiarErrorEditUsr();
+      const id = Number(document.getElementById('edit-usr-id')?.value || 0);
+      const nombre = (document.getElementById('edit-usr-nombre')?.value || '').trim();
+      const rolSelect = document.getElementById('edit-usr-rol');
+      const rol = rolSelect ? rolSelect.value : 'RECEPCIONISTA';
+      const contrasena = document.getElementById('edit-usr-password')?.value || '';
+      const btnGuardar = document.getElementById('btn-guardar-edit-usr');
+
+      if (!id) return;
+      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
+        const msg = 'Ingrese un nombre válido (3 a 100 caracteres, sin símbolos < ni >).';
+        mostrarErrorEditUsr(msg);
+        mostrarToast(msg, true);
+        return;
+      }
+      if (contrasena && (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6)) {
+        const msg = 'Si ingresa una nueva contraseña debe tener entre 6 y 72 caracteres válidos.';
+        mostrarErrorEditUsr(msg);
+        mostrarToast(msg, true);
+        return;
+      }
+
+      const payload = { nombre };
+      if (rolSelect && !rolSelect.disabled) {
+        payload.rol = rol;
+      }
+      if (contrasena) {
+        payload.contrasena = contrasena;
+      }
+
+      if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.classList.add('loading');
+      }
+      try {
+        const resp = await pedirApi(`/api/usuarios/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        if (window.sesionActual && resp?.usuario && resp.usuario.usuario === window.sesionActual.usuario) {
+          window.sesionActual.nombre = resp.usuario.nombre;
+          if (sessionUserName) sessionUserName.textContent = resp.usuario.nombre;
+          actualizarAvatarUsuario(resp.usuario.nombre);
+        }
+        cerrarModalEditarUsuario();
+        mostrarToast(resp?.mensaje || 'Usuario actualizado correctamente.');
+        await cargarModuloUsuarios();
+      } catch (error) {
+        mostrarErrorEditUsr(error.message);
+        mostrarToast(error.message, true);
+      } finally {
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          btnGuardar.classList.remove('loading');
+        }
+      }
+    });
+  }
+
+  const modalCambiarContrasena = document.getElementById('modal-cambiar-contrasena');
+  const btnMenuCambiarClave = document.getElementById('btn-menu-cambiar-clave');
+  const btnCancelarCambioPwd = document.getElementById('btn-cancelar-cambio-pwd');
+  const pwdErrorEl = document.getElementById('pwd-error');
+
+  function mostrarErrorPwd(mensaje) {
+    if (!pwdErrorEl) return;
+    pwdErrorEl.textContent = mensaje;
+    pwdErrorEl.classList.remove('hidden');
+  }
+
+  function limpiarErrorPwd() {
+    if (!pwdErrorEl) return;
+    pwdErrorEl.textContent = '';
+    pwdErrorEl.classList.add('hidden');
+  }
+
+  function abrirModalCambiarContrasena() {
+    cerrarMenuUsuario();
+    limpiarErrorPwd();
+    if (formCambiarContrasena) formCambiarContrasena.reset();
+    if (modalCambiarContrasena) {
+      modalCambiarContrasena.classList.remove('hidden');
+      const inp = document.getElementById('pwd-actual');
+      if (inp) inp.focus();
+    }
+  }
+
+  function cerrarModalCambiarContrasena() {
+    if (modalCambiarContrasena) modalCambiarContrasena.classList.add('hidden');
+    limpiarErrorPwd();
+  }
+
+  if (btnMenuCambiarClave) {
+    btnMenuCambiarClave.addEventListener('click', abrirModalCambiarContrasena);
+  }
+  if (btnCancelarCambioPwd) {
+    btnCancelarCambioPwd.addEventListener('click', cerrarModalCambiarContrasena);
+  }
+  if (modalCambiarContrasena) {
+    modalCambiarContrasena.addEventListener('click', (e) => {
+      if (e.target === modalCambiarContrasena) cerrarModalCambiarContrasena();
+    });
+  }
+
   if (formCambiarContrasena) {
     formCambiarContrasena.addEventListener('submit', async (e) => {
       e.preventDefault();
+      limpiarErrorPwd();
       const inputActual = document.getElementById('pwd-actual');
       const inputNueva = document.getElementById('pwd-nueva');
+      const inputConfirmar = document.getElementById('pwd-confirmar');
       const btnCambiar = document.getElementById('btn-cambiar-contrasena');
 
       const contrasenaActual = inputActual?.value || '';
       const contrasenaNueva = inputNueva?.value || '';
+      const contrasenaConfirmar = inputConfirmar?.value || '';
 
       if (!contrasenaActual || contrasenaNueva.length < 6) {
-        mostrarToast('Ingrese su contraseña actual y una nueva de mínimo 6 caracteres.', true);
+        const msg = 'Ingrese su contraseña actual y una nueva de mínimo 6 caracteres.';
+        mostrarErrorPwd(msg);
+        mostrarToast(msg, true);
+        return;
+      }
+      if (contrasenaNueva !== contrasenaConfirmar) {
+        const msg = 'La confirmación no coincide con la nueva contraseña.';
+        mostrarErrorPwd(msg);
+        mostrarToast(msg, true);
         return;
       }
 
@@ -1604,8 +1892,10 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify({ contrasenaActual, contrasenaNueva })
         });
         formCambiarContrasena.reset();
+        cerrarModalCambiarContrasena();
         mostrarToast('Contraseña actualizada correctamente');
       } catch (error) {
+        mostrarErrorPwd(error.message);
         mostrarToast(error.message, true);
       } finally {
         if (btnCambiar) {
@@ -1619,6 +1909,8 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       cerrarMenuUsuario();
+      cerrarModalCambiarContrasena();
+      cerrarModalEditarUsuario();
     }
     if (e.key === 'Escape' && viewTarifas.classList.contains('active')) {
       cargarTarifaEnFormulario(tarifaSeleccionadaId, true);

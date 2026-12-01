@@ -819,9 +819,29 @@ select.input-control {
 /* Toasts de Retroalimentación */
 .toast-container {
   position: fixed;
-  top: 20px;
+  top: 76px;
   right: 20px;
-  z-index: 100;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: calc(100vw - 40px);
+}
+
+.login-alert {
+  background: var(--errbg);
+  border: 1px solid var(--err);
+  border-left-width: 5px;
+  color: var(--err);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 16px;
+}
+
+.login-alert.hidden {
+  display: none;
 }
 
 .toast {
@@ -1857,6 +1877,39 @@ select.input-control {
 
   #form-vehiculo-conductor > div {
     grid-template-columns: 1fr !important;
+  }
+
+  #form-libro-reclamaciones > div[style*="grid-template-columns"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  .summary-cards {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card-aforo-info {
+    width: 100%;
+    min-width: 0;
+    padding: 18px;
+  }
+
+  .counter-group {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .parking-list-row {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .toast-container {
+    top: 72px;
+    right: 12px;
+    left: 12px;
+    max-width: none;
   }
 }
 

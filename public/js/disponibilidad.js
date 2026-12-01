@@ -314,8 +314,36 @@
     const btnImprimirConstancia = document.getElementById('btn-imprimir-constancia-reclamo');
     const btnNuevoReclamo = document.getElementById('btn-nuevo-reclamo');
 
+    function setFeedbackReclamo(inputId, feedbackId, mensaje) {
+      const inputEl = document.getElementById(inputId);
+      const fbEl = document.getElementById(feedbackId);
+      if (inputEl && inputEl.type !== 'checkbox') {
+        inputEl.classList.toggle('error', Boolean(mensaje));
+      }
+      if (fbEl) {
+        fbEl.textContent = mensaje || '';
+        fbEl.classList.toggle('visible', Boolean(mensaje));
+      }
+    }
+
+    function limpiarFeedbacksReclamo() {
+      [
+        ['rec-servicio', 'feedback-rec-servicio'],
+        ['rec-nombre', 'feedback-rec-nombre'],
+        ['rec-num-doc', 'feedback-rec-num-doc'],
+        ['rec-telefono', 'feedback-rec-telefono'],
+        ['rec-correo', 'feedback-rec-correo'],
+        ['rec-monto', 'feedback-rec-monto'],
+        ['rec-domicilio', 'feedback-rec-domicilio'],
+        ['rec-detalle', 'feedback-rec-detalle'],
+        ['rec-pedido', 'feedback-rec-pedido'],
+        ['rec-acepto-privacidad', 'feedback-rec-privacidad']
+      ].forEach(([inId, fbId]) => setFeedbackReclamo(inId, fbId, ''));
+    }
+
     function abrirModalReclamo() {
       if (!modalReclamo) return;
+      limpiarFeedbacksReclamo();
       if (formReclamo) formReclamo.classList.remove('hidden');
       if (boxConstancia) boxConstancia.classList.add('hidden');
       modalReclamo.classList.remove('hidden');
@@ -338,6 +366,7 @@
     }
     if (btnNuevoReclamo) {
       btnNuevoReclamo.addEventListener('click', () => {
+        limpiarFeedbacksReclamo();
         if (formReclamo) {
           formReclamo.reset();
           formReclamo.classList.remove('hidden');
@@ -346,9 +375,91 @@
       });
     }
 
+    [
+      ['rec-servicio', 'feedback-rec-servicio'],
+      ['rec-nombre', 'feedback-rec-nombre'],
+      ['rec-num-doc', 'feedback-rec-num-doc'],
+      ['rec-telefono', 'feedback-rec-telefono'],
+      ['rec-correo', 'feedback-rec-correo'],
+      ['rec-monto', 'feedback-rec-monto'],
+      ['rec-domicilio', 'feedback-rec-domicilio'],
+      ['rec-detalle', 'feedback-rec-detalle'],
+      ['rec-pedido', 'feedback-rec-pedido']
+    ].forEach(([inId, fbId]) => {
+      document.getElementById(inId)?.addEventListener('input', () => setFeedbackReclamo(inId, fbId, ''));
+    });
+    document.getElementById('rec-tipo-doc')?.addEventListener('change', () => setFeedbackReclamo('rec-num-doc', 'feedback-rec-num-doc', ''));
+    document.getElementById('rec-acepto-privacidad')?.addEventListener('change', () => setFeedbackReclamo('rec-acepto-privacidad', 'feedback-rec-privacidad', ''));
+
     if (formReclamo) {
       formReclamo.addEventListener('submit', async (e) => {
         e.preventDefault();
+        limpiarFeedbacksReclamo();
+
+        const tipo = (document.getElementById('rec-tipo')?.value || '').trim().toUpperCase();
+        const servicio = (document.getElementById('rec-servicio')?.value || '').trim();
+        const nombreConsumidor = (document.getElementById('rec-nombre')?.value || '').trim();
+        const tipoDocumento = (document.getElementById('rec-tipo-doc')?.value || '').trim().toUpperCase();
+        const numeroDocumento = (document.getElementById('rec-num-doc')?.value || '').trim().toUpperCase();
+        const telefonoRaw = (document.getElementById('rec-telefono')?.value || '').trim();
+        const telefono = telefonoRaw.replace(/[^\d+]/g, '');
+        const correo = (document.getElementById('rec-correo')?.value || '').trim().toLowerCase();
+        const montoRaw = (document.getElementById('rec-monto')?.value || '').trim();
+        const domicilio = (document.getElementById('rec-domicilio')?.value || '').trim();
+        const detalle = (document.getElementById('rec-detalle')?.value || '').trim();
+        const pedido = (document.getElementById('rec-pedido')?.value || '').trim();
+        const aceptoPrivacidad = Boolean(document.getElementById('rec-acepto-privacidad')?.checked);
+
+        let primerError = '';
+        const marcarError = (inId, fbId, msg) => {
+          setFeedbackReclamo(inId, fbId, msg);
+          if (!primerError) primerError = msg;
+        };
+
+        if (servicio.length < 3 || servicio.length > 100 || /[<>]/.test(servicio)) {
+          marcarError('rec-servicio', 'feedback-rec-servicio', 'Indique el servicio relacionado (3 a 100 caracteres, sin símbolos < ni >).');
+        }
+        if (nombreConsumidor.length < 3 || nombreConsumidor.length > 120 || /[<>]/.test(nombreConsumidor)) {
+          marcarError('rec-nombre', 'feedback-rec-nombre', 'Ingrese el nombre completo del consumidor (3 a 120 caracteres).');
+        }
+        const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento))
+          || (tipoDocumento === 'RUC' && /^\d{11}$/.test(numeroDocumento))
+          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento));
+        if (!docValido) {
+          marcarError('rec-num-doc', 'feedback-rec-num-doc', 'El número de documento no corresponde al formato seleccionado.');
+        }
+        if (!/^\+?\d{7,15}$/.test(telefono)) {
+          marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).');
+        }
+        if (!correo || correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+          marcarError('rec-correo', 'feedback-rec-correo', 'Ingrese un correo electrónico válido.');
+        }
+        if (montoRaw !== '') {
+          const num = Number(montoRaw);
+          if (!Number.isFinite(num) || num < 0 || num > 99999) {
+            marcarError('rec-monto', 'feedback-rec-monto', 'El monto reclamado debe estar entre 0.00 y 99999.00.');
+          }
+        }
+        if (domicilio.length < 5 || domicilio.length > 200 || /[<>]/.test(domicilio)) {
+          marcarError('rec-domicilio', 'feedback-rec-domicilio', 'Ingrese su dirección o domicilio (mínimo 5 caracteres).');
+        }
+        if (detalle.length < 10 || detalle.length > 1000 || /[<>]/.test(detalle)) {
+          marcarError('rec-detalle', 'feedback-rec-detalle', 'Describa el detalle del reclamo o queja (10 a 1000 caracteres).');
+        }
+        if (pedido.length < 5 || pedido.length > 500 || /[<>]/.test(pedido)) {
+          marcarError('rec-pedido', 'feedback-rec-pedido', 'Indique su solicitud o pedido concreto (5 a 500 caracteres).');
+        }
+        if (!aceptoPrivacidad) {
+          marcarError('rec-acepto-privacidad', 'feedback-rec-privacidad', 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.');
+        }
+
+        if (primerError) {
+          if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(primerError, true);
+          }
+          return;
+        }
+
         const btnEnviar = document.getElementById('btn-enviar-reclamo');
         if (btnEnviar) {
           btnEnviar.classList.add('loading');
@@ -356,17 +467,17 @@
         }
         try {
           const payload = {
-            tipo: document.getElementById('rec-tipo').value,
-            servicio: document.getElementById('rec-servicio').value.trim(),
-            nombreConsumidor: document.getElementById('rec-nombre').value.trim(),
-            tipoDocumento: document.getElementById('rec-tipo-doc').value,
-            numeroDocumento: document.getElementById('rec-num-doc').value.trim(),
-            telefono: document.getElementById('rec-telefono').value.trim(),
-            correo: document.getElementById('rec-correo').value.trim(),
-            montoReclamado: document.getElementById('rec-monto').value.trim() || null,
-            domicilio: document.getElementById('rec-domicilio').value.trim(),
-            detalle: document.getElementById('rec-detalle').value.trim(),
-            pedido: document.getElementById('rec-pedido').value.trim()
+            tipo,
+            servicio,
+            nombreConsumidor,
+            tipoDocumento,
+            numeroDocumento,
+            telefono,
+            correo,
+            montoReclamado: montoRaw || null,
+            domicilio,
+            detalle,
+            pedido
           };
 
           const resp = await fetch('/api/publico/reclamos', {

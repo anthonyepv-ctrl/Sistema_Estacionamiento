@@ -60,7 +60,7 @@ function validarPlacaYTipo(placaRaw, tipo) {
   }
 
   if (alfanumerico.length < 6 || alfanumerico.length > 7) {
-    return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123 o 1234-5A).' };
+    return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).' };
   }
 
   const placa = normalizarPlaca(alfanumerico);
@@ -76,7 +76,7 @@ function validarPlacaYTipo(placaRaw, tipo) {
   }
 
   if (!config.regex.test(placa)) {
-    return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123 o 1234-5A).' };
+    return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).' };
   }
 
   if (/-0{3,4}$/.test(placa) || /^0{4}-/.test(placa)) {
