@@ -802,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const PLACA_REGEX = {
     auto: /^[A-Z][A-Z0-9]{2}-?\d{3}$/,
-    moto: /^(\d{4}-?[A-Z0-9]{2}|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/
+    moto: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/
   };
 
   const ETIQUETA_TIPO = {
@@ -864,6 +864,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const alfanumerico = valor.replace(/[^A-Z0-9]/g, '');
+    if (/^\d+$/.test(alfanumerico) || /^[A-Z]+$/.test(alfanumerico)) {
+      if (mostrarMensaje) {
+        mostrarErrorCampo(inputPlaca, 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).');
+      }
+      return false;
+    }
     if (alfanumerico.length >= 6) {
       const tipoInferido = inferirTipo(valor);
       if (tipoInferido && tipo !== tipoInferido) {

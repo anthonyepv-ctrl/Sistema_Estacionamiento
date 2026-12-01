@@ -1,6 +1,6 @@
 const TIPO_VEHICULO = {
   auto: { nombre: 'Automóvil / Camioneta', regex: /^[A-Z][A-Z0-9]{2}-?\d{3}$/ },
-  moto: { nombre: 'Motocicleta', regex: /^(\d{4}-?[A-Z0-9]{2}|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/ }
+  moto: { nombre: 'Motocicleta', regex: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/ }
 };
 
 function analizarPlaca(limpio) {
@@ -59,7 +59,7 @@ function validarPlacaYTipo(placaRaw, tipo) {
     return { ok: false, error: 'Ingrese la placa del vehículo.' };
   }
 
-  if (alfanumerico.length < 6 || alfanumerico.length > 7) {
+  if (alfanumerico.length < 6 || alfanumerico.length > 7 || /^\d+$/.test(alfanumerico) || /^[A-Z]+$/.test(alfanumerico)) {
     return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).' };
   }
 

@@ -738,7 +738,7 @@
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
     const PLACA_REGEX_VEH = {
       auto: /^[A-Z][A-Z0-9]{2}-[0-9]{3}$/,
-      moto: /^([0-9]{4}-[A-Z0-9]{2}|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9]{2}-[0-9]{4})$/
+      moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z]{3}-[0-9]{4})$/
     };
 
     function validarPlacaVehiculoConductor(mostrarMensaje) {
@@ -749,6 +749,12 @@
         return false;
       }
       const alfanum = placa.replace(/[^A-Z0-9]/g, '');
+      if (/^\d+$/.test(alfanum) || /^[A-Z]+$/.test(alfanum)) {
+        if (mostrarMensaje) {
+          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese una placa peruana válida (ej. ABC-123, 1234-AB o ABC-1234).');
+        }
+        return false;
+      }
       if (alfanum.length >= 6 && typeof window.inferirTipoPlacaMtc === 'function') {
         const tipoInf = window.inferirTipoPlacaMtc(placa);
         if (tipoInf && tipoInf !== tipo) {
