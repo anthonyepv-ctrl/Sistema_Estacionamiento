@@ -30,7 +30,26 @@
     "test:seguridad": "node tests/test-seguridad-api.js",
     "test:regresion": "node tests/test-no-regresion.js",
     "test:reservas": "node tests/test-reservas-sprint3.js",
-    "test:auditoria": "node tests/test-auditoria-batalla.js"
+    "test:auditoria": "node tests/test-auditoria-batalla.js",
+    "test:historias": "node scripts/run-story-tests.js",
+    "test:UPAO-1": "node tests/historias/UPAO-1.test.js",
+    "test:UPAO-2": "node tests/historias/UPAO-2.test.js",
+    "test:UPAO-3": "node tests/historias/UPAO-3.test.js",
+    "test:UPAO-4": "node tests/historias/UPAO-4.test.js",
+    "test:UPAO-5": "node tests/historias/UPAO-5.test.js",
+    "test:UPAO-6": "node tests/historias/UPAO-6.test.js",
+    "test:UPAO-7": "node tests/historias/UPAO-7.test.js",
+    "test:UPAO-8": "node tests/historias/UPAO-8.test.js",
+    "test:UPAO-9": "node tests/historias/UPAO-9.test.js",
+    "test:UPAO-11": "node tests/historias/UPAO-11.test.js",
+    "test:UPAO-16": "node tests/historias/UPAO-16.test.js",
+    "test:UPAO-17": "node tests/historias/UPAO-17.test.js",
+    "test:UPAO-18": "node tests/historias/UPAO-18.test.js",
+    "test:UPAO-19": "node tests/historias/UPAO-19.test.js",
+    "test:UPAO-20": "node tests/historias/UPAO-20.test.js",
+    "test:UPAO-21": "node tests/historias/UPAO-21.test.js",
+    "test:UPAO-22": "node tests/historias/UPAO-22.test.js",
+    "test:UPAO-23": "node tests/historias/UPAO-23.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

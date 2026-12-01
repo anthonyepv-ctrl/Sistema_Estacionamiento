@@ -1,54 +1,49 @@
-# Mapa de Pruebas Automatizadas por Sprint e Historia (Proyecto UPAO)
+# Mapa de Pruebas Automatizadas por Historia de Usuario (Proyecto UPAO)
 
-Este directorio contiene todas las suites automatizadas del Sistema de Gestion de Cochera (UPAO), organizadas segun la historia de usuario y el tipo de verificacion.
+Este directorio contiene las suites integradoras de CI/CD y las **18 pruebas individuales organizadas 1:1 por código de Historia de Usuario** en `tests/historias/` (alineadas con `Historias_de_Usuario_y_Casos_de_Prueba.xlsx`).
 
-## Ejecucion general (CI/CD y local)
+## Ejecución rápida
 
-Para ejecutar el runner completo que integra las 9 suites principales contra la base de datos configurada en `.env`:
-
-```bash
-npm test
-```
-
-Nota: `npm test` ejecuta `scripts/run-all-tests.js`, levanta un servidor aislado con su propio puerto de pruebas (o reutiliza el configurado segun cada suite) y garantiza que todas las verificaciones pasen antes de integrar a `develop` o `main`.
+- **Todas las suites de CI/CD (9 suites):** `npm test`
+- **Las 18 Historias de Usuario una por una:** `npm run test:historias`
+- **Una sola Historia por código:** `npm run test:UPAO-<N>` (por ejemplo `npm run test:UPAO-16`)
 
 ---
 
-## Clasificacion por Sprint e Historia de Usuario
+## Pruebas individuales por Historia (`tests/historias/`)
 
-### Sprint 1 — Operacion base y Tarifas
-
-| Historia | Nombre | Archivo de prueba | Comando NPM | Documentacion de modulo |
-| --- | --- | --- | --- | --- |
-| UPAO-16 | Configurar tarifas | `tests/test-no-regresion.js` | `npm run test:regresion` | `docs/modulos/tarifas/` |
-| UPAO-6 | Registrar ingreso | `tests/e2e-ingreso.js`, `tests/test-concurrencia-aforo.js` | `npm run test:e2e`, `npm run test:concurrencia` | `docs/modulos/ingresos/` |
-| UPAO-7 | Registrar salida | `tests/test-integridad-cobro.js`, `tests/test-no-regresion.js` | `npm run test:integridad`, `npm run test:regresion` | `docs/modulos/salidas/` |
-| UPAO-11 | Ver estado de espacios | `tests/test-no-regresion.js` | `npm run test:regresion` | `docs/modulos/espacios-publicos/` |
-| UPAO-17 | Consultar ingresos recaudados | `tests/test-no-regresion.js`, `tests/test-auditoria-batalla.js` | `npm run test:regresion`, `npm run test:auditoria` | `docs/modulos/reportes/` |
-
-### Sprint 2 — Notas, Graficos, Ocupacion y Disponibilidad
-
-| Historia | Nombre | Archivo de prueba | Comando NPM | Documentacion de modulo |
-| --- | --- | --- | --- | --- |
-| UPAO-9 | Adjuntar notas | `tests/e2e-ingreso.js`, `tests/test-no-regresion.js` | `npm run test:e2e`, `npm run test:regresion` | `docs/modulos/ingresos/` |
-| UPAO-18 | Graficos de ingresos | `tests/e2e-graficos-estadisticos.js`, `tests/test-graficos-mes.js` | `npm run test:graficos`, `node tests/test-graficos-mes.js` | `docs/modulos/estadisticas/` |
-| UPAO-19 | Consultar nivel de ocupacion | `tests/test-no-regresion.js`, `tests/test-auditoria-batalla.js` | `npm run test:regresion`, `npm run test:auditoria` | `docs/modulos/ocupacion/` |
-| UPAO-20 | Ver espacios disponibles | `tests/e2e-disponibilidad.js` | `npm run test:disponibilidad` | `docs/modulos/espacios-publicos/` |
-
-### Sprint 3 — Reservas Web, Pagos Culqi y Auditoria Legal/Seguridad
-
-| Historia | Nombre | Archivo de prueba | Comando NPM | Documentacion de modulo |
-| --- | --- | --- | --- | --- |
-| UPAO-21 | Realizar reserva y pago Culqi | `tests/test-pasarela-culqi-unit.js`, `tests/test-reservas-sprint3.js` | `npm run test:culqi`, `npm run test:reservas` | `docs/modulos/reservas/` |
-| UPAO-22 | Anular reserva y reembolso Culqi | `tests/test-upao22-anulacion.js`, `tests/test-anulacion-reservas-e2e.js` | `npm run test:upao22` | `docs/modulos/reservas/` |
-| UPAO-8 | Buscar reservas y garita | `tests/test-upao8-garita.js`, `tests/test-upao8-garita-e2e.js` | `npm run test:upao8` | `docs/modulos/reservas/` |
-| UPAO-23 | Consultar historial de estados | `tests/test-upao23-historial.js`, `tests/test-upao23-historial-e2e.js` | `npm run test:upao23` | `docs/modulos/reservas/` |
-
-### Seguridad, Resiliencia y Auditoria Transversal (Batalla de Errores)
-
-| Cobertura | Archivo de prueba | Comando NPM | Documentacion |
+| Código | Historia de Usuario | Archivo individual | Comando NPM |
 | --- | --- | --- | --- |
-| Control de acceso (RBAC) y tokens | `tests/test-seguridad-api.js` | `npm run test:seguridad` | `docs/arquitectura/Arquitectura.md` |
-| Ataques automatizados (fuerza bruta 429, JSON bomb 413, SQLi, XSS, IDOR) | `tests/test-ataque-bot.js` | `npm run test:ataque` | `docs/modulos/reservas/auditoria-batalla-errores.md` |
-| Auditoria adversarial (INT4, timezone Lima, POS, usuarios, Libro de Reclamaciones, CSP) | `tests/test-auditoria-batalla.js` | `npm run test:auditoria` | `docs/modulos/reservas/auditoria-batalla-errores.md` |
-| Estres y concurrencia extrema | `tests/stress-judge-test.js` | `node tests/stress-judge-test.js` | `docs/modulos/reservas/` |
+| `UPAO-1` | Gestionar cuentas de usuario (Login, Roles, Logout, Cambio de clave) | `tests/historias/UPAO-1.test.js` | `npm run test:UPAO-1` |
+| `UPAO-2` | Registro de conductor y gestión de vehículos propios | `tests/historias/UPAO-2.test.js` | `npm run test:UPAO-2` |
+| `UPAO-3` | Gestión de usuarios de personal, roles, edición y estado | `tests/historias/UPAO-3.test.js` | `npm run test:UPAO-3` |
+| `UPAO-4` | Información legal y Libro de Reclamaciones Virtual | `tests/historias/UPAO-4.test.js` | `npm run test:UPAO-4` |
+| `UPAO-5` | Seguridad, protección anti-bot, XSS, SQLi y cabeceras HTTP | `tests/historias/UPAO-5.test.js` | `npm run test:UPAO-5` |
+| `UPAO-16` | Configurar tarifas por hora y fracción | `tests/historias/UPAO-16.test.js` | `npm run test:UPAO-16` |
+| `UPAO-6` | Registrar ingreso de vehículo y validación SUNARP/MTC | `tests/historias/UPAO-6.test.js` | `npm run test:UPAO-6` |
+| `UPAO-7` | Registrar salida, cobro e integridad ante doble clic | `tests/historias/UPAO-7.test.js` | `npm run test:UPAO-7` |
+| `UPAO-11` | Ver estado de espacios y configurar capacidad | `tests/historias/UPAO-11.test.js` | `npm run test:UPAO-11` |
+| `UPAO-17` | Consultar ingresos recaudados (Caja Diaria) | `tests/historias/UPAO-17.test.js` | `npm run test:UPAO-17` |
+| `UPAO-9` | Adjuntar notas al ingreso y visualizarlas en salida | `tests/historias/UPAO-9.test.js` | `npm run test:UPAO-9` |
+| `UPAO-18` | Gráficos estadísticos de ingresos y exportación CSV | `tests/historias/UPAO-18.test.js` | `npm run test:UPAO-18` |
+| `UPAO-19` | Consultar nivel de ocupación, CSV e Imprimir / PDF | `tests/historias/UPAO-19.test.js` | `npm run test:UPAO-19` |
+| `UPAO-20` | Ver espacios disponibles (Portada pública y modo panel) | `tests/historias/UPAO-20.test.js` | `npm run test:UPAO-20` |
+| `UPAO-21` | Realizar reserva y pago en línea con Culqi | `tests/historias/UPAO-21.test.js` | `npm run test:UPAO-21` |
+| `UPAO-22` | Anular reserva vigente y reembolso Culqi | `tests/historias/UPAO-22.test.js` | `npm run test:UPAO-22` |
+| `UPAO-8` | Buscar reservas en garita, confirmar y descontar adelanto | `tests/historias/UPAO-8.test.js` | `npm run test:UPAO-8` |
+| `UPAO-23` | Consultar historial cronológico de estadías del conductor | `tests/historias/UPAO-23.test.js` | `npm run test:UPAO-23` |
+
+---
+
+## Suites integradoras adicionales (`npm test`)
+
+- `tests/test-pasarela-culqi-unit.js` (`npm run test:culqi`)
+- `tests/test-upao22-anulacion.js` (`npm run test:upao22`)
+- `tests/test-upao8-garita.js` (`npm run test:upao8`)
+- `tests/test-upao23-historial.js` (`npm run test:upao23`)
+- `tests/test-reservas-sprint3.js` (`npm run test:reservas`)
+- `tests/test-ataque-bot.js` (`npm run test:ataque`)
+- `tests/test-seguridad-api.js` (`npm run test:seguridad`)
+- `tests/test-no-regresion.js` (`npm run test:regresion`)
+- `tests/test-auditoria-batalla.js` (`npm run test:auditoria`)
+- `tests/e2e-disponibilidad.js` (`npm run test:disponibilidad`)

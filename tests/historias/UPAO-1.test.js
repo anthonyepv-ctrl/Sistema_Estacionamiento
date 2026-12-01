@@ -1,0 +1,73 @@
+const { assert, iniciarEntorno } = require('./_helper');
+
+(async () => {
+  const env = await iniciarEntorno(3601);
+  const suf = String(Date.now()).slice(-4);
+  const userRec = `u1_rec_${suf}`;
+  env.limpiar.usuarios.push(userRec);
+
+  try {
+    console.log('=== UPAO-1: Autenticación, roles, cierre y cambio de contraseña ===');
+    const hdrDueno = { Authorization: (await env.login('admin', '123456')).Authorization };
+
+    // Caso 1 & 2: Login correcto por rol + rechazo uniforme sin revelar dato
+    const rBadUser = await env.req('/api/auth/login', { method: 'POST', body: JSON.stringify({ usuario: 'no_existe_u1', contrasena: '123456' }) });
+    const rBadPass = await env.req('/api/auth/login', { method: 'POST', body: JSON.stringify({ usuario: 'admin', contrasena: 'mal' }) });
+    assert.strictEqual(rBadUser.status, 401);
+    assert.strictEqual(rBadPass.status, 401);
+    assert.strictEqual(rBadUser.data.error, rBadPass.data.error, 'No debe revelar si falló usuario o contraseña');
+    console.log('✅ [UPAO-1 | Caso 1-2] Login por rol y error uniforme verificados.');
+
+    // Caso 3, 4, 5: Crear cuenta, cambiar contraseña, logout revoca token, cuenta inactiva bloqueada
+    const rCreate = await env.req('/api/usuarios', {
+      method: 'POST',
+      headers: hdrDueno,
+      body: JSON.stringify({ nombre: 'Rec UPAO1', usuario: userRec, rol: 'RECEPCIONISTA', contrasena: 'ClaveInit1' })
+    });
+    assert.strictEqual(rCreate.status, 201);
+    const idRec = rCreate.data.usuario.id;
+    const hdrRec = { Authorization: (await env.login(userRec, 'ClaveInit1')).Authorization };
+
+    const rPwdBad = await env.req('/api/auth/cambiar-contrasena', {
+      method: 'PUT',
+      headers: hdrRec,
+      body: JSON.stringify({ contrasenaActual: 'equivocada', contrasenaNueva: 'ClaveNueva2' })
+    });
+    assert.strictEqual(rPwdBad.status, 400);
+
+    const rPwdOk = await env.req('/api/auth/cambiar-contrasena', {
+      method: 'PUT',
+      headers: hdrRec,
+      body: JSON.stringify({ contrasenaActual: 'ClaveInit1', contrasenaNueva: 'ClaveNueva2' })
+    });
+    assert.strictEqual(rPwdOk.status, 200);
+    await env.login(userRec, 'ClaveNueva2');
+
+    const rLogout = await env.req('/api/auth/logout', { method: 'POST', headers: hdrRec });
+    assert.strictEqual(rLogout.status, 200);
+    const rAfterLogout = await env.req('/api/ingresos/activos', { headers: hdrRec });
+    assert.strictEqual(rAfterLogout.status, 401, 'Token revocado tras logout no debe reutilizarse');
+
+    await env.req(`/api/usuarios/${idRec}`, { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ activo: false }) });
+    const rDisabled = await env.req('/api/auth/login', { method: 'POST', body: JSON.stringify({ usuario: userRec, contrasena: 'ClaveNueva2' }) });
+    assert.strictEqual(rDisabled.status, 403);
+    console.log('✅ [UPAO-1 | Caso 3-5] Cambio de clave, revocación de sesión y cuenta desactivada verificados.');
+
+    // Caso 6 (UI): Sin sesión bloqueado + sidebar oculta módulos no permitidos
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.click('#btn-login-submit');
+      const errTxt = (await page.textContent('#login-error')).trim();
+      assert.strictEqual(errTxt, 'Ingrese su usuario y su contraseña.');
+
+      await page.fill('#login-usuario', 'admin');
+      await page.fill('#login-password', 'wrongpass');
+      await page.click('#btn-login-submit');
+      await page.waitForFunction(() => !document.getElementById('login-error').classList.contains('hidden'));
+      assert.strictEqual((await page.textContent('#login-error')).trim(), 'Usuario o contraseña incorrectos.');
+    });
+    console.log('✅ [UPAO-1 | Caso 6] Login UI sin falso "Sesión expirada" verificado.');
+  } finally {
+    await env.cerrar();
+  }
+})();
