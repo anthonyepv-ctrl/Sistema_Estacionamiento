@@ -1,0 +1,164 @@
+- generic [active] [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - button "SP COCHERA SP Estacionamiento y Reserva Online" [ref=f1e3] [cursor=pointer]:
+      - generic [ref=f1e4]: SP
+      - generic [ref=f1e5]:
+        - heading "COCHERA SP" [level=1] [ref=f1e6]
+        - paragraph [ref=f1e7]: Estacionamiento y Reserva Online
+    - navigation "Secciones de portada" [ref=f1e8]:
+      - link "Servicios y Aforo" [ref=f1e9] [cursor=pointer]:
+        - /url: "#seccion-aforo-publico"
+      - link "Acerca de Nosotros" [ref=f1e10] [cursor=pointer]:
+        - /url: "#footer-comercio-culqi"
+    - button "Iniciar Sesión" [ref=f1e12] [cursor=pointer]
+  - main [ref=f1e14]:
+    - generic [ref=f1e15]:
+      - generic [ref=f1e16]:
+        - generic [ref=f1e17]:
+          - generic [ref=f1e18]: Trujillo · Estacionamiento techado y reserva en línea
+          - heading "Reserva tu estacionamiento en segundos y asegura tu espacio" [level=1] [ref=f1e21]
+          - paragraph [ref=f1e22]: Cochera SP en Av. América Sur 3145. Consulta el aforo actual, aparta tu lugar con 30 minutos de tolerancia y paga el adelanto de forma segura con tarjeta o Yape.
+          - generic [ref=f1e23]:
+            - link "Ver Aforo y Reservar" [ref=f1e24] [cursor=pointer]:
+              - /url: "#seccion-aforo-publico"
+            - link "Cómo Funciona" [ref=f1e25] [cursor=pointer]:
+              - /url: "#seccion-como-funciona"
+          - generic [ref=f1e26]:
+            - generic [ref=f1e27]: Vigilancia 24/7
+            - generic [ref=f1e30]: Reembolso 100% dentro de 30 min
+            - generic [ref=f1e33]: Comprobante de reserva digital
+        - generic [ref=f1e37]:
+          - img "Fachada e ingreso vehicular de Cochera SP en Av. América Sur 3145, Trujillo" [ref=f1e38]
+          - generic [ref=f1e39]:
+            - generic [ref=f1e40]: Aforo actual
+            - generic [ref=f1e42]: Actualizando cupos...
+      - region "Servicios, Tarifas y Aforo en Tiempo Real" [ref=f1e43]:
+        - generic [ref=f1e45]:
+          - heading "Servicios, Tarifas y Aforo en Tiempo Real" [level=2] [ref=f1e46]
+          - paragraph [ref=f1e47]: Precios expresados en soles peruanos (PEN). Actualización automática cada 30 segundos.
+        - generic [ref=f1e48]:
+          - generic [ref=f1e49]:
+            - img "Servicio de estacionamiento para automóvil en cochera techada" [ref=f1e50]
+            - generic [ref=f1e51]:
+              - generic [ref=f1e53]:
+                - heading "Reserva de Espacio — Automóvil" [level=2] [ref=f1e54]
+                - paragraph [ref=f1e55]: Autos, SUV y camionetas · Cochera techada y vigilada
+              - generic [ref=f1e56]: DISPONIBLE
+            - generic [ref=f1e58]:
+              - generic [ref=f1e59]: S/ 4.70 / hora (adelanto de reserva)
+              - generic [ref=f1e60]: "Fracción adicional: S/ 2.50"
+            - paragraph [ref=f1e61]: Estacionamiento techado con vigilancia permanente y control de acceso por placa. Incluye 30 minutos de vigencia para tu llegada; el adelanto pagado se descuenta automáticamente al registrar tu salida.
+            - generic [ref=f1e62]:
+              - generic [ref=f1e63]:
+                - generic [ref=f1e64]: "Capacidad total:"
+                - generic [ref=f1e65]: "--"
+              - generic [ref=f1e66]:
+                - generic [ref=f1e67]: "En cochera:"
+                - generic [ref=f1e68]: "--"
+              - generic [ref=f1e69]:
+                - generic [ref=f1e70]: "Reservas vigentes:"
+                - generic [ref=f1e71]: "0"
+            - generic [ref=f1e72]:
+              - generic [ref=f1e73]: "--"
+              - generic [ref=f1e74]: espacios disponibles
+            - button "Reservar y Pagar Espacio (Auto)" [ref=f1e76] [cursor=pointer]
+            - generic [ref=f1e77]: "Actualizado: --:--:--"
+          - generic [ref=f1e79]:
+            - img "Servicio de estacionamiento para motocicleta en zona vigilada" [ref=f1e80]
+            - generic [ref=f1e81]:
+              - generic [ref=f1e83]:
+                - heading "Reserva de Espacio — Motocicleta" [level=2] [ref=f1e84]
+                - paragraph [ref=f1e85]: Motos lineales y afines · Zona exclusiva vigilada
+              - generic [ref=f1e86]: DISPONIBLE
+            - generic [ref=f1e88]:
+              - generic [ref=f1e89]: S/ 2.90 / hora (adelanto mín. S/ 3.00)
+              - generic [ref=f1e90]: "Fracción adicional: S/ 1.50"
+            - paragraph [ref=f1e91]: Zona techada exclusiva para motocicletas con monitoreo continuo y control de acceso. Incluye 30 minutos de vigencia para tu llegada; el adelanto mínimo en línea (S/ 3.00) se descuenta íntegramente al salir.
+            - generic [ref=f1e92]:
+              - generic [ref=f1e93]:
+                - generic [ref=f1e94]: "Capacidad total:"
+                - generic [ref=f1e95]: "--"
+              - generic [ref=f1e96]:
+                - generic [ref=f1e97]: "En cochera:"
+                - generic [ref=f1e98]: "--"
+              - generic [ref=f1e99]:
+                - generic [ref=f1e100]: "Reservas vigentes:"
+                - generic [ref=f1e101]: "0"
+            - generic [ref=f1e102]:
+              - generic [ref=f1e103]: "--"
+              - generic [ref=f1e104]: espacios disponibles
+            - button "Reservar y Pagar Espacio (Moto)" [ref=f1e106] [cursor=pointer]
+            - generic [ref=f1e107]: "Actualizado: --:--:--"
+      - region "Cómo Funciona el Pago Online y la Reserva" [ref=f1e109]:
+        - heading "Cómo Funciona el Pago Online y la Reserva" [level=2] [ref=f1e110]
+        - generic [ref=f1e111]:
+          - generic [ref=f1e112]:
+            - strong [ref=f1e113]: 1. Elige tipo de vehículo y verifica cupo
+            - text: Consulta la disponibilidad en tiempo real arriba y presiona Reservar y Pagar Espacio.
+          - generic [ref=f1e114]:
+            - strong [ref=f1e115]: 2. Confirma tu placa y resumen
+            - text: Inicia sesión o regístrate en segundos, elige tu placa y revisa el adelanto exacto en soles (PEN).
+          - generic [ref=f1e116]:
+            - strong [ref=f1e117]: 3. Paga seguro con Culqi
+            - text: Completa el pago con tarjeta o Yape. Si anulas dentro de los 30 minutos vigentes, el reembolso es automático.
+        - generic [ref=f1e118]:
+          - generic [ref=f1e119]: "Pagos procesados de forma segura mediante pasarela Culqi Perú:"
+          - generic [ref=f1e120]:
+            - generic [ref=f1e121]: Visa
+            - generic [ref=f1e122]: Mastercard
+            - generic [ref=f1e123]: American Express
+            - generic [ref=f1e124]: Diners Club
+            - generic [ref=f1e125]: Yape
+      - region "Respaldo y ventajas del servicio" [ref=f1e126]:
+        - generic [ref=f1e127]:
+          - heading "Cochera Techada y Vigilada" [level=3] [ref=f1e131]
+          - paragraph [ref=f1e132]: Control estricto de ingreso y salida por placa vehicular con registro horario exacto.
+        - generic [ref=f1e133]:
+          - heading "30 Minutos de Tolerancia" [level=3] [ref=f1e138]
+          - paragraph [ref=f1e139]: Tu cupo queda protegido desde que pagas hasta tu llegada en garita.
+        - generic [ref=f1e140]:
+          - heading "Descuento Directo al Salir" [level=3] [ref=f1e144]
+          - paragraph [ref=f1e145]: El adelanto de reserva se descuenta íntegramente del cálculo final en recepción.
+        - generic [ref=f1e146]:
+          - heading "Ubicación en Trujillo" [level=3] [ref=f1e151]
+          - paragraph [ref=f1e152]: Av. América Sur 3145, atención continua de lunes a domingo de 06:00 a 23:00 h.
+      - generic [ref=f1e154]:
+        - generic [ref=f1e155]:
+          - heading "Acerca de Nosotros — Cochera SP" [level=3] [ref=f1e156]
+          - paragraph [ref=f1e157]:
+            - strong [ref=f1e158]: "Titular legal:"
+            - text: FLORES LEONARDO ALBERTH JAIR
+          - paragraph [ref=f1e159]:
+            - strong [ref=f1e160]: "RUC:"
+            - text: "10607991664"
+          - paragraph [ref=f1e161]:
+            - strong [ref=f1e162]: "Dirección:"
+            - text: Av. América Sur 3145, Trujillo, La Libertad, Perú
+          - paragraph [ref=f1e163]:
+            - strong [ref=f1e164]: "Horario de atención:"
+            - text: Lunes a Domingo, 06:00 a 23:00 h
+          - paragraph [ref=f1e165]: Precios expresados en soles (PEN). Comprobante digital inmediato y boleta de venta a solicitud en recepción.
+        - generic [ref=f1e166]:
+          - heading "Contacto y Medios de Pago" [level=4] [ref=f1e167]
+          - paragraph [ref=f1e168]:
+            - strong [ref=f1e169]: "Teléfono / WhatsApp:"
+            - text: +51 988 940 558
+          - paragraph [ref=f1e170]:
+            - strong [ref=f1e171]: "Correo:"
+            - text: alberthflores47@gmail.com
+          - paragraph [ref=f1e172]:
+            - strong [ref=f1e173]: "Medios aceptados (Culqi):"
+            - text: Visa, Mastercard, American Express, Diners Club (desde S/ 3.00) y Yape (desde S/ 6.00).
+          - paragraph [ref=f1e174]:
+            - strong [ref=f1e175]: "Cancelación y devoluciones:"
+            - text: Anulación con reembolso automático 100% dentro de los 30 minutos de vigencia de la reserva.
+        - generic [ref=f1e176]:
+          - heading "Información Legal e Indecopi" [level=4] [ref=f1e177]
+          - list [ref=f1e178]:
+            - listitem [ref=f1e179]:
+              - button "Términos y Condiciones" [ref=f1e180] [cursor=pointer]
+            - listitem [ref=f1e181]:
+              - button "Política de Privacidad (Ley 29733)" [ref=f1e182] [cursor=pointer]
+            - listitem [ref=f1e183]:
+              - button "Política de Anulaciones y Reembolsos" [ref=f1e184] [cursor=pointer]
+          - button "Libro de Reclamaciones Virtual" [ref=f1e185] [cursor=pointer]
