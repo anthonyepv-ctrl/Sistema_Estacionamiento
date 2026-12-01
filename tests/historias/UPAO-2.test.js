@@ -1,0 +1,87 @@
+const { assert, iniciarEntorno } = require('./_helper');
+
+(async () => {
+  const env = await iniciarEntorno(3602);
+  const suf = String((Date.now() % 8999) + 1000);
+  const userA = `u2_a_${suf}`;
+  const userB = `u2_b_${suf}`;
+  const placaAuto = `CBA-${suf.slice(1)}`;
+  const placaMoto = `CBM-1${suf.slice(1)}`;
+  env.limpiar.usuarios.push(userA, userB);
+
+  try {
+    console.log('=== UPAO-2: Registro de Conductor y Vehículos ===');
+
+    // Caso 3: Datos inválidos en API
+    const rBad = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: 'A', dni: '123', celular: '812345678', usuario: 'ab', contrasena: '123' })
+    });
+    assert.strictEqual(rBad.status, 400);
+
+    // Caso 1 y 2: Registro UI validando inline en todos los campos + alta vehículo auto y moto
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.click('#btn-ir-registro-conductor');
+      await page.fill('#reg-nombre', 'A');
+      await page.fill('#reg-dni', '123');
+      await page.fill('#reg-celular', '812345678');
+      await page.fill('#reg-correo', 'mal');
+      await page.fill('#reg-usuario', 'ab');
+      await page.fill('#reg-password', '12');
+      await page.click('#btn-registro-conductor-submit');
+      const fbs = await page.evaluate(() => ['feedback-reg-nombre', 'feedback-reg-dni', 'feedback-reg-celular', 'feedback-reg-correo', 'feedback-reg-usuario', 'feedback-reg-password'].map((id) => document.getElementById(id)?.textContent?.trim() || ''));
+      assert.ok(fbs.every(Boolean), 'Todos los campos inválidos deben mostrar feedback inline');
+
+      await page.fill('#reg-nombre', 'Conductor UPAO2 A');
+      await page.fill('#reg-dni', `7301${suf}`);
+      await page.fill('#reg-celular', '987654321');
+      await page.fill('#reg-correo', `${userA}@test.pe`);
+      await page.fill('#reg-usuario', userA);
+      await page.fill('#reg-password', 'ClaveCond2');
+      await page.check('#reg-acepto-terminos');
+      await page.click('#btn-registro-conductor-submit');
+      await page.waitForFunction(() => document.getElementById('view-conductor-reservas')?.classList.contains('active'), null, { timeout: 10000 });
+    });
+    console.log('✅ [UPAO-2 | Caso 1 & 3] Registro UI inline y alta de Conductor A verificados.');
+
+    const hdrA = { Authorization: (await env.login(userA, 'ClaveCond2')).Authorization };
+    const rVA = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrA, body: JSON.stringify({ placa: placaAuto.replace('-', ''), tipo: 'auto' }) });
+    const rVM = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrA, body: JSON.stringify({ placa: placaMoto.replace('-', ''), tipo: 'moto' }) });
+    assert.strictEqual(rVA.status, 201);
+    assert.strictEqual(rVA.data.placa, placaAuto);
+    assert.strictEqual(rVM.status, 201);
+    assert.strictEqual(rVM.data.placa, placaMoto);
+    const idVehA = rVA.data.id;
+    console.log('✅ [UPAO-2 | Caso 2] Registro de vehículos auto y moto verificado.');
+
+    // Caso 4, 5, 6: Placa duplicada en otra cuenta (409), eliminar vehículo ajeno (404), eliminar en cochera (409)
+    const rRegB = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: 'Conductor UPAO2 B', dni: `7302${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond2', aceptoTerminos: true })
+    });
+    assert.strictEqual(rRegB.status, 201);
+    const hdrB = { Authorization: `Bearer ${rRegB.data.token}` };
+
+    const rDupOtro = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrB, body: JSON.stringify({ placa: placaAuto, tipo: 'auto' }) });
+    assert.strictEqual(rDupOtro.status, 409);
+
+    const rDelAjeno = await env.req(`/api/conductor/vehiculos/${idVehA}`, { method: 'DELETE', headers: hdrB });
+    assert.strictEqual(rDelAjeno.status, 404);
+
+    const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
+    const disp = (await env.req('/api/publico/disponibilidad')).data;
+    if (disp.autos.disponibles < 1) {
+      env.guardarCapacidad({ capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 2, capacidadMotos: disp.motos.capacidad });
+    }
+    const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaAuto, tipo: 'auto' }) });
+    assert.strictEqual(rIng.status, 201);
+    env.limpiar.estadiaIds.push(rIng.data.id);
+
+    const rDelEnCochera = await env.req(`/api/conductor/vehiculos/${idVehA}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rDelEnCochera.status, 409);
+    console.log('✅ [UPAO-2 | Caso 4-6] Placa compartida (409), aislamiento (404) y bloqueo en cochera (409) verificados.');
+  } finally {
+    await env.cerrar();
+  }
+})();
