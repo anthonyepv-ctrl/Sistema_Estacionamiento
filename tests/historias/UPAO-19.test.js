@@ -8,17 +8,28 @@ const { assert, iniciarEntorno } = require('./_helper');
     const hdrDueno = { Authorization: (await env.login('admin', '123456')).Authorization };
     const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
 
-    // Caso 5: Recepcionista denegado (403)
+    // Caso 5: Recepcionista y Conductor denegados (403)
     assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2026-11-10', { headers: hdrRecep })).status, 403);
+    const suf = String((Date.now() % 8999) + 1000);
+    const uCond = `u19_c_${suf}`;
+    env.limpiar.usuarios.push(uCond);
+    const rCond = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: 'Cond U19', dni: `7191${suf}`, celular: '987654321', correo: `${uCond}@test.pe`, usuario: uCond, contrasena: 'ClaveCond19', aceptoTerminos: true })
+    });
+    assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2026-11-10', { headers: { Authorization: `Bearer ${rCond.data.token}` } })).status, 403);
 
     // Caso 3 & 4: Rango invertido y fecha futura -> 400
     assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-25&fechaFin=2026-11-01', { headers: hdrDueno })).status, 400);
     assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2099-12-31', { headers: hdrDueno })).status, 400);
 
-    // Caso 1 & 2: Rango válido + exportación CSV + botón Imprimir/PDF presente en UI
+    // Caso 1 & 2: Rango válido (tarjetas resumen + bloques horarios) + exportación CSV + botón Imprimir/PDF presente en UI
     const rOk = await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2026-11-27', { headers: hdrDueno });
     assert.strictEqual(rOk.status, 200);
-    assert.ok(rOk.data.resumen && Array.isArray(rOk.data.bloquesHorarios));
+    assert.strictEqual(typeof rOk.data.resumen.totalAutos, 'number');
+    assert.strictEqual(typeof rOk.data.resumen.totalMotos, 'number');
+    assert.strictEqual(typeof rOk.data.resumen.aforoMaximoSimultaneo, 'number');
+    assert.ok(Array.isArray(rOk.data.bloquesHorarios));
 
     const rExp = await env.req('/api/ocupacion/exportar?fechaInicio=2026-11-01&fechaFin=2026-11-27', { headers: hdrDueno });
     assert.strictEqual(rExp.status, 200);

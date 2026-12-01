@@ -23,12 +23,18 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rBlank.status, 201);
     env.limpiar.estadiaIds.push(rBlank.data.id);
 
-    // Caso 1, 3, 5: Nota exactamente 250 chars con caracteres HTML guardada y escapada en Salida UI
+    // Caso 1, 3, 5: Nota exactamente 250 chars con caracteres HTML, vinculada a usuario, inmutable y escapada en Salida UI
     const notaXss = `<script>alert(1)</script> ${'A'.repeat(224)}`;
     assert.strictEqual(notaXss.length, 250);
     const rOk = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pNota, tipo: 'auto', nota: notaXss }) });
     assert.strictEqual(rOk.status, 201);
+    assert.ok(rOk.data.usuario, 'Debe vincular el recepcionista que registró la nota');
+    assert.strictEqual(rOk.data.nota, notaXss);
     env.limpiar.estadiaIds.push(rOk.data.id);
+    // Inmutabilidad: no existe ruta PUT/PATCH para editar o borrar la nota tras el ingreso
+    assert.strictEqual((await env.req(`/api/ingresos/${rOk.data.id}`, { method: 'PUT', headers: hdrRecep, body: JSON.stringify({ nota: 'Editada' }) })).status, 404);
+    const activos = (await env.req('/api/salidas/activos', { headers: hdrRecep })).data;
+    assert.strictEqual(activos.find((a) => a.id === rOk.data.id)?.nota, notaXss);
 
     await env.abrirBrowser(async (page) => {
       await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
