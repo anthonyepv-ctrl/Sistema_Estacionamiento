@@ -118,17 +118,17 @@ router.post('/login', async (req, res) => {
     });
 
     if (!encontrado) {
-      return res.status(401).json({ error: 'Credenciales inválidas.' });
-    }
-
-    if (encontrado.activo === false) {
-      return res.status(403).json({ error: 'Su cuenta se encuentra desactivada. Contacte al administrador.' });
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     }
 
     const esValida = await bcrypt.compare(contrasena, encontrado.contrasena);
 
     if (!esValida) {
-      return res.status(401).json({ error: 'Credenciales inválidas.' });
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    }
+
+    if (encontrado.activo === false) {
+      return res.status(403).json({ error: 'Su cuenta se encuentra desactivada. Contacte al administrador.' });
     }
 
     return res.json({
@@ -166,7 +166,7 @@ router.put('/cambiar-contrasena', autenticar, async (req, res) => {
     }
     const coincide = await bcrypt.compare(contrasenaActual, usuario.contrasena);
     if (!coincide) {
-      return res.status(401).json({ error: 'La contraseña actual no es correcta.' });
+      return res.status(400).json({ error: 'La contraseña actual no es correcta.' });
     }
     if (contrasenaActual === contrasenaNueva) {
       return res.status(400).json({ error: 'La nueva contraseña debe ser distinta a la actual.' });

@@ -49,6 +49,9 @@
             <button type="button" class="user-dropdown-item" id="btn-menu-mi-panel" role="menuitem">
               Ir a Mi Panel
             </button>
+            <button type="button" class="user-dropdown-item" id="btn-menu-cambiar-clave" role="menuitem">
+              Cambiar contraseña
+            </button>
             <button type="button" class="user-dropdown-item user-dropdown-logout" id="btn-logout" role="menuitem">
               Cerrar Sesión
             </button>
@@ -60,6 +63,67 @@
 
   <!-- Contenedor para Notificaciones Toast (3.5s - 4.0s) -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Cambiar contraseña: disponible para cualquier rol autenticado -->
+  <div id="modal-cambiar-contrasena" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-cambiar-contrasena">
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 id="titulo-cambiar-contrasena">Cambiar mi contraseña</h3>
+      </div>
+      <form id="form-cambiar-contrasena" novalidate style="margin-top: 14px;">
+        <div class="form-group">
+          <label for="pwd-actual" class="form-label"><span>Contraseña actual</span><span class="required">*</span></label>
+          <input type="password" id="pwd-actual" class="input-control" maxlength="72" autocomplete="current-password" required>
+        </div>
+        <div class="form-group">
+          <label for="pwd-nueva" class="form-label"><span>Nueva contraseña (mínimo 6 caracteres)</span><span class="required">*</span></label>
+          <input type="password" id="pwd-nueva" class="input-control" maxlength="72" autocomplete="new-password" required>
+        </div>
+        <div class="form-group">
+          <label for="pwd-confirmar" class="form-label"><span>Repetir nueva contraseña</span><span class="required">*</span></label>
+          <input type="password" id="pwd-confirmar" class="input-control" maxlength="72" autocomplete="new-password" required>
+        </div>
+        <div id="pwd-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" id="btn-cancelar-cambio-pwd" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-cambiar-contrasena" class="btn btn-primary">Actualizar contraseña</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Editar personal y restablecer contraseña (Dueño, HU-USR-01) -->
+  <div id="modal-editar-usuario" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-usuario">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 id="titulo-editar-usuario">Editar Cuenta de Personal</h3>
+        <p class="caption" id="edit-usr-usuario-label" style="margin-top: 2px;">—</p>
+      </div>
+      <form id="form-editar-usuario" novalidate style="margin-top: 14px;">
+        <input type="hidden" id="edit-usr-id">
+        <div class="form-group">
+          <label for="edit-usr-nombre" class="form-label"><span>Nombre completo</span><span class="required">*</span></label>
+          <input type="text" id="edit-usr-nombre" class="input-control" maxlength="100" required>
+        </div>
+        <div class="form-group">
+          <label for="edit-usr-rol" class="form-label"><span>Rol</span><span class="required">*</span></label>
+          <select id="edit-usr-rol" class="input-control">
+            <option value="RECEPCIONISTA">RECEPCIONISTA</option>
+            <option value="DUENO">DUENO</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="edit-usr-password" class="form-label"><span>Nueva contraseña (opcional, mín. 6 caracteres)</span></label>
+          <input type="password" id="edit-usr-password" class="input-control" maxlength="72" placeholder="Dejar vacío para mantener la clave actual" autocomplete="new-password">
+        </div>
+        <div id="edit-usr-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" id="btn-cancelar-edit-usr" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-guardar-edit-usr" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div class="app-layout">
     <!-- Barra Lateral Izquierda por Rol (tarjetas compactas al ingresar a un módulo) -->
@@ -139,7 +203,7 @@
           </div>
 
           <div class="login-header">
-            <div class="logo-badge">P</div>
+            <div class="logo-badge">SP</div>
             <h1>Iniciar Sesión</h1>
             <p>Ingrese sus credenciales para acceder al sistema</p>
             <div class="accent-bar"></div>
@@ -184,6 +248,9 @@
               </div>
               <div class="input-feedback"></div>
             </div>
+
+            <!-- Mensaje de error de acceso -->
+            <div id="login-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
 
             <!-- Botón de Ingreso -->
             <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block" style="margin-top: 24px;">
@@ -1166,7 +1233,7 @@
         <div class="card chart-card">
           <div class="card-header">
             <h2>Distribución por Método</h2>
-            <p class="caption">Proporción de ingresos: Efectivo vs. Yape</p>
+            <p class="caption">Proporción de ingresos por método de pago</p>
           </div>
           <div class="accent-bar-sm"></div>
           <div class="chart-wrapper" id="chart-dona"></div>
@@ -1559,11 +1626,13 @@
               <div class="form-group">
                 <label for="rec-servicio" class="form-label"><span>Servicio</span><span class="required">*</span></label>
                 <input type="text" id="rec-servicio" class="input-control" value="Reserva web / Estacionamiento" maxlength="100" required>
+                <div class="input-feedback" id="feedback-rec-servicio"></div>
               </div>
             </div>
             <div class="form-group">
               <label for="rec-nombre" class="form-label"><span>Nombre completo / Razón social</span><span class="required">*</span></label>
               <input type="text" id="rec-nombre" class="input-control" placeholder="Nombre del consumidor" maxlength="120" required>
+              <div class="input-feedback" id="feedback-rec-nombre"></div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
               <div class="form-group">
@@ -1577,33 +1646,50 @@
               <div class="form-group">
                 <label for="rec-num-doc" class="form-label"><span>Número</span><span class="required">*</span></label>
                 <input type="text" id="rec-num-doc" class="input-control mono" placeholder="12345678" maxlength="15" required>
+                <div class="input-feedback" id="feedback-rec-num-doc"></div>
               </div>
               <div class="form-group">
                 <label for="rec-telefono" class="form-label"><span>Teléfono</span><span class="required">*</span></label>
                 <input type="text" id="rec-telefono" class="input-control mono" placeholder="987654321" maxlength="15" required>
+                <div class="input-feedback" id="feedback-rec-telefono"></div>
               </div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
               <div class="form-group">
                 <label for="rec-correo" class="form-label"><span>Correo electrónico</span><span class="required">*</span></label>
                 <input type="email" id="rec-correo" class="input-control" placeholder="consumidor@correo.com" maxlength="120" required>
+                <div class="input-feedback" id="feedback-rec-correo"></div>
               </div>
               <div class="form-group">
                 <label for="rec-monto" class="form-label"><span>Monto reclamado (S/ opcional)</span></label>
                 <input type="number" step="0.01" min="0" id="rec-monto" class="input-control mono" placeholder="0.00">
+                <div class="input-feedback" id="feedback-rec-monto"></div>
               </div>
             </div>
             <div class="form-group">
               <label for="rec-domicilio" class="form-label"><span>Domicilio</span><span class="required">*</span></label>
               <input type="text" id="rec-domicilio" class="input-control" placeholder="Av. / Jr. / Calle y distrito" maxlength="200" required>
+              <div class="input-feedback" id="feedback-rec-domicilio"></div>
             </div>
             <div class="form-group">
               <label for="rec-detalle" class="form-label"><span>Detalle del reclamo o queja</span><span class="required">*</span></label>
               <textarea id="rec-detalle" class="input-control textarea-nota" rows="3" maxlength="1000" placeholder="Describa lo sucedido..." required></textarea>
+              <div class="input-feedback" id="feedback-rec-detalle"></div>
             </div>
             <div class="form-group">
               <label for="rec-pedido" class="form-label"><span>Pedido del consumidor</span><span class="required">*</span></label>
               <textarea id="rec-pedido" class="input-control textarea-nota" rows="2" maxlength="500" placeholder="¿Qué solución solicita?" required></textarea>
+              <div class="input-feedback" id="feedback-rec-pedido"></div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text2); cursor: pointer;">
+                <input type="checkbox" id="rec-acepto-privacidad" style="margin-top: 3px;" required>
+                <span>
+                  Declaro que los datos consignados son veraces y autorizo su tratamiento conforme a la
+                  <button type="button" class="link-legal-btn" data-legal="privacidad" style="font-size: 12px;">Política de Privacidad (Ley 29733)</button>.
+                </span>
+              </label>
+              <div class="input-feedback" id="feedback-rec-privacidad"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px;">
               <button type="button" id="btn-cancelar-reclamo" class="btn btn-secondary">Cancelar</button>
@@ -1969,6 +2055,14 @@
         </div>
         <div class="accent-bar-sm"></div>
 
+        <div class="form-group" style="margin: 12px 0 16px 0;">
+          <label for="input-nota-garita" class="form-label" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>Nota / Observación opcional al confirmar ingreso</span>
+            <span class="caption mono" id="contador-nota-garita">0/250</span>
+          </label>
+          <input type="text" id="input-nota-garita" class="input-control" maxlength="250" placeholder="Ej. Rayón leve en puerta derecha (opcional, máx. 250 caracteres)">
+        </div>
+
         <div class="table-container">
           <table class="data-table">
             <thead>
@@ -2112,8 +2206,8 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Usuario</th>
                   <th>Nombre</th>
+                  <th>Usuario</th>
                   <th>Rol</th>
                   <th>Estado</th>
                   <th class="text-right">Acción</th>
@@ -2157,24 +2251,6 @@
               <button type="submit" id="btn-crear-usuario-admin" class="btn btn-primary btn-block">Crear Cuenta</button>
             </form>
           </div>
-
-          <div class="card card-form">
-            <div class="card-header">
-              <h2>Cambiar Mi Contraseña</h2>
-            </div>
-            <div class="accent-bar-sm"></div>
-            <form id="form-cambiar-contrasena" novalidate>
-              <div class="form-group">
-                <label for="pwd-actual" class="form-label"><span>Contraseña actual</span><span class="required">*</span></label>
-                <input type="password" id="pwd-actual" class="input-control" maxlength="72" required>
-              </div>
-              <div class="form-group">
-                <label for="pwd-nueva" class="form-label"><span>Nueva contraseña</span><span class="required">*</span></label>
-                <input type="password" id="pwd-nueva" class="input-control" maxlength="72" required>
-              </div>
-              <button type="submit" id="btn-cambiar-contrasena" class="btn btn-secondary btn-block">Actualizar Contraseña</button>
-            </form>
-          </div>
         </div>
       </div>
 
@@ -2189,11 +2265,11 @@
             <thead>
               <tr>
                 <th>Código</th>
-                <th>Tipo</th>
+                <th>Fecha</th>
                 <th>Consumidor</th>
-                <th>Servicio</th>
-                <th>Estado</th>
-                <th class="text-right">Acción</th>
+                <th>Tipo</th>
+                <th>Detalle</th>
+                <th class="text-right">Estado / Acción</th>
               </tr>
             </thead>
             <tbody id="tbody-reclamos-admin">
