@@ -26,22 +26,29 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rCapOk = await env.req('/api/espacios/capacidad', { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ capacidadAutos: capPrueba, capacidadMotos: disp0.motos.capacidad }) });
     assert.strictEqual(rCapOk.status, 200);
 
-    const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa, tipo: 'auto' }) });
+    const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa, tipo: 'auto', nota: 'Nota aforo U11' }) });
     assert.strictEqual(rIng.status, 201);
     env.limpiar.estadiaIds.push(rIng.data.id);
 
-    const disp1 = (await env.req('/api/espacios', { headers: hdrDueno })).data;
+    let disp1 = (await env.req('/api/espacios', { headers: hdrDueno })).data;
     assert.strictEqual(disp1.autos.disponibles, 1);
+    assert.ok(disp1.vehiculosActivos.some((v) => v.placa === placa), 'vehiculosActivos debe listar la placa ingresada');
+    const cfgDb = await env.prisma.configuracionEspacios.findUnique({ where: { id: 1 } });
+    assert.strictEqual(cfgDb.capacidadAutos, capPrueba, 'Capacidad actualizada debe persistir en PostgreSQL');
 
-    if (disp1.autos.ocupados > 1) {
-      const rUnder = await env.req('/api/espacios/capacidad', {
-        method: 'PUT',
-        headers: hdrDueno,
-        body: JSON.stringify({ capacidadAutos: disp1.autos.ocupados - 1, capacidadMotos: disp1.motos.capacidad })
-      });
-      assert.strictEqual(rUnder.status, 400, 'No debe reducir capacidad por debajo del aforo ocupado');
+    if (disp1.autos.ocupados < 2) {
+      const rIng2 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `ALB-${suf}`, tipo: 'auto' }) });
+      assert.strictEqual(rIng2.status, 201);
+      env.limpiar.estadiaIds.push(rIng2.data.id);
+      disp1 = (await env.req('/api/espacios', { headers: hdrDueno })).data;
     }
-    console.log('✅ [UPAO-11 | Caso 1-5] Aforo tiempo real, persistencia BD, límites 1..5000 y RBAC verificados.');
+    const rUnder = await env.req('/api/espacios/capacidad', {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ capacidadAutos: disp1.autos.ocupados - 1, capacidadMotos: disp1.motos.capacidad })
+    });
+    assert.strictEqual(rUnder.status, 400, 'No debe reducir capacidad por debajo del aforo ocupado');
+    console.log('✅ [UPAO-11 | Caso 1-5] Aforo tiempo real, listado activo, persistencia BD, límites 1..5000 y RBAC verificados.');
   } finally {
     await env.cerrar();
   }

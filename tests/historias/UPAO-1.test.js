@@ -53,7 +53,18 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rDisabled.status, 403);
     console.log('✅ [UPAO-1 | Caso 3-5] Cambio de clave, revocación de sesión y cuenta desactivada verificados.');
 
-    // Caso 6 (UI): Sin sesión bloqueado + sidebar oculta módulos no permitidos
+    // Caso 6 (API + UI): Acceso directo sin sesión (401) + login UI uniforme + sidebar filtrado por rol
+    assert.strictEqual((await env.req('/api/tarifas')).status, 401);
+    assert.strictEqual((await env.req('/api/usuarios')).status, 401);
+
+    const userCond = `u1_cond_${suf}`;
+    env.limpiar.usuarios.push(userCond);
+    const rCond = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: 'Cond UPAO1', dni: `7101${suf}`, celular: '987654321', correo: `${userCond}@test.pe`, usuario: userCond, contrasena: 'ClaveCond1', aceptoTerminos: true })
+    });
+    assert.strictEqual(rCond.status, 201);
+
     await env.abrirBrowser(async (page) => {
       await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
       await page.click('#btn-login-submit');
@@ -65,8 +76,21 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.click('#btn-login-submit');
       await page.waitForFunction(() => !document.getElementById('login-error').classList.contains('hidden'));
       assert.strictEqual((await page.textContent('#login-error')).trim(), 'Usuario o contraseña incorrectos.');
+
+      await page.fill('#login-usuario', userCond);
+      await page.fill('#login-password', 'ClaveCond1');
+      await page.click('#btn-login-submit');
+      await page.waitForSelector('#view-dashboard.active');
+      await page.click('#card-modulo-conductor-reservas');
+      await page.waitForSelector('#view-conductor-reservas.active');
+      const linksVisibles = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#app-sidebar .sidebar-link'))
+          .filter((el) => getComputedStyle(el).display !== 'none')
+          .map((el) => el.getAttribute('data-view'))
+      );
+      assert.ok(!linksVisibles.includes('usuarios') && !linksVisibles.includes('tarifas') && !linksVisibles.includes('reportes'), `Sidebar Conductor no debe mostrar módulos admin: ${JSON.stringify(linksVisibles)}`);
     });
-    console.log('✅ [UPAO-1 | Caso 6] Login UI sin falso "Sesión expirada" verificado.');
+    console.log('✅ [UPAO-1 | Caso 1-6] Login por rol, error uniforme, cambio clave, logout, inactiva, 401 y sidebar RBAC verificados.');
   } finally {
     await env.cerrar();
   }

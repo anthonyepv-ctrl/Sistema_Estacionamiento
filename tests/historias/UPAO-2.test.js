@@ -1,7 +1,7 @@
 const { assert, iniciarEntorno } = require('./_helper');
 
 (async () => {
-  const env = await iniciarEntorno(3602);
+  const env = await iniciarEntorno(3602, { conCulqi: true });
   const suf = String((Date.now() % 8999) + 1000);
   const userA = `u2_a_${suf}`;
   const userB = `u2_b_${suf}`;
@@ -53,15 +53,21 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rVM.status, 201);
     assert.strictEqual(rVM.data.placa, placaMoto);
     const idVehA = rVA.data.id;
-    console.log('✅ [UPAO-2 | Caso 2] Registro de vehículos auto y moto verificado.');
+    const idVehM = rVM.data.id;
+    const listA = await env.req('/api/conductor/vehiculos', { headers: hdrA });
+    assert.strictEqual(listA.status, 200);
+    assert.strictEqual(listA.data.vehiculos.length, 2, 'Conductor A debe listar sus 2 vehículos');
+    console.log('✅ [UPAO-2 | Caso 2] Registro y listado de vehículos auto y moto verificado.');
 
-    // Caso 4, 5, 6: Placa duplicada en otra cuenta (409), eliminar vehículo ajeno (404), eliminar en cochera (409)
+    // Caso 4, 5, 6: Placa duplicada en otra cuenta (409), aislamiento (404), bloqueo con reserva vigente (409) y en cochera (409)
     const rRegB = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
       body: JSON.stringify({ nombre: 'Conductor UPAO2 B', dni: `7302${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond2', aceptoTerminos: true })
     });
     assert.strictEqual(rRegB.status, 201);
     const hdrB = { Authorization: `Bearer ${rRegB.data.token}` };
+    const listB = await env.req('/api/conductor/vehiculos', { headers: hdrB });
+    assert.strictEqual(listB.data.vehiculos.length, 0, 'Conductor B no debe ver vehículos de Conductor A');
 
     const rDupOtro = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrB, body: JSON.stringify({ placa: placaAuto, tipo: 'auto' }) });
     assert.strictEqual(rDupOtro.status, 409);
@@ -69,18 +75,28 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rDelAjeno = await env.req(`/api/conductor/vehiculos/${idVehA}`, { method: 'DELETE', headers: hdrB });
     assert.strictEqual(rDelAjeno.status, 404);
 
+    const hdrDueno = { Authorization: (await env.login('admin', '123456')).Authorization };
     const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
+    await env.req('/api/reservas/config-pasarela', { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ restaurarPorDefecto: true }) });
     const disp = (await env.req('/api/publico/disponibilidad')).data;
-    if (disp.autos.disponibles < 1) {
-      env.guardarCapacidad({ capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 2, capacidadMotos: disp.motos.capacidad });
+    if (disp.autos.disponibles < 1 || disp.motos.disponibles < 1) {
+      env.guardarCapacidad({
+        capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 2,
+        capacidadMotos: disp.motos.enCochera + disp.motos.reservasVigentes + 2
+      });
     }
+    const rResM = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: idVehM, sourceToken: 'tkn_test_u2moto01', email: `${userA}@test.pe` }) });
+    assert.strictEqual(rResM.status, 201);
+    const rDelConReserva = await env.req(`/api/conductor/vehiculos/${idVehM}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rDelConReserva.status, 409, 'No debe eliminar vehículo con reserva vigente');
+
     const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaAuto, tipo: 'auto' }) });
     assert.strictEqual(rIng.status, 201);
     env.limpiar.estadiaIds.push(rIng.data.id);
 
     const rDelEnCochera = await env.req(`/api/conductor/vehiculos/${idVehA}`, { method: 'DELETE', headers: hdrA });
     assert.strictEqual(rDelEnCochera.status, 409);
-    console.log('✅ [UPAO-2 | Caso 4-6] Placa compartida (409), aislamiento (404) y bloqueo en cochera (409) verificados.');
+    console.log('✅ [UPAO-2 | Caso 4-6] Placa compartida (409), aislamiento (404), bloqueo con reserva y en cochera (409) verificados.');
   } finally {
     await env.cerrar();
   }

@@ -71,6 +71,14 @@ jobs:
           PAYMENT_GATEWAY: culqi
         run: npm test
 
+      - name: Ejecutar pruebas de aceptación por Historia (UPAO-1 a UPAO-23)
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cochera_ci?schema=public
+          AUTH_SECRET: ci-ephemeral-auth-secret-cochera-upao-2026
+          PASARELA_ENCRYPTION_KEY: ci-ephemeral-encryption-key-cochera-32c
+          PAYMENT_GATEWAY: culqi
+        run: npm run test:historias
+
   deploy_blue:
     name: 2. Despliegue Automático a Blue (Pre-producción / develop)
     needs: ci_tests

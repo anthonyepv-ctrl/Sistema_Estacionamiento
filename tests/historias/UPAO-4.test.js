@@ -13,6 +13,7 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.goto(env.baseUrl, { waitUntil: 'networkidle' });
       const footerTxt = await page.textContent('#footer-comercio-culqi');
       assert.ok(footerTxt.includes('10607991664'), 'Footer debe mostrar RUC del titular');
+      assert.ok(/Términos/i.test(footerTxt) && /Privacidad/i.test(footerTxt) && /Anulaci|Reembolso/i.test(footerTxt), 'Footer debe mostrar enlaces legales');
 
       await page.click('#btn-abrir-libro-reclamaciones');
       await page.waitForFunction(() => !document.getElementById('modal-libro-reclamaciones').classList.contains('hidden'));
@@ -39,7 +40,9 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.click('#btn-enviar-reclamo');
       await page.waitForFunction(() => !document.getElementById('box-constancia-reclamo').classList.contains('hidden'));
       codigoRec = (await page.textContent('#rec-constancia-codigo')).trim();
+      const constanciaTxt = await page.textContent('#box-constancia-reclamo');
       assert.ok(/^LR-\d{4}-\d{4}$/.test(codigoRec), `Código correlativo inválido: ${codigoRec}`);
+      assert.ok(/15 días hábiles/i.test(constanciaTxt), 'Constancia debe indicar plazo legal de 15 días hábiles');
       env.limpiar.reclamoCodigos.push(codigoRec);
     });
     console.log(`✅ [UPAO-4 | Caso 1 & 3] Validación inline, privacidad y constancia ${codigoRec} verificados.`);

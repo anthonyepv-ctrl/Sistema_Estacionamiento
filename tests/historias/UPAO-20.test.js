@@ -7,12 +7,17 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('=== UPAO-20: Ver Espacios Disponibles (Portada Pública) ===');
     const apiDisp = (await env.req('/api/publico/disponibilidad')).data;
     assert.ok(apiDisp.autos.disponibles >= 0 && apiDisp.motos.disponibles >= 0);
+    assert.ok(apiDisp.ultimaActualizacion, 'Debe devolver marca temporal de actualización');
 
     await env.abrirBrowser(async (page) => {
-      // Caso 1 & 6: Portada pública sin login + Reservar lleva a Login
-      await page.setViewportSize({ width: 360, height: 740 });
+      // Caso 1, 5 & 6: Portada pública sin login (móvil 360px + escritorio 1366px sin overflow) + tarjetas auto/moto + Reservar lleva a Login
+      await page.setViewportSize({ width: 1366, height: 850 });
       await page.goto(env.baseUrl, { waitUntil: 'networkidle' });
-      await page.waitForFunction(() => document.getElementById('disp-cupos-autos')?.textContent?.trim() !== '--');
+      await page.waitForFunction(() => document.getElementById('disp-cupos-autos')?.textContent?.trim() !== '--' && document.getElementById('disp-cupos-motos')?.textContent?.trim() !== '--');
+      const overflowDesk = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflowDesk <= 2, `Escritorio 1366px no debe tener overflow (${overflowDesk}px)`);
+
+      await page.setViewportSize({ width: 360, height: 740 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(overflow <= 2, `Móvil 360px no debe tener overflow (${overflow}px)`);
 
@@ -35,8 +40,17 @@ const { assert, iniciarEntorno } = require('./_helper');
       assert.ok(await page.evaluate(() => document.getElementById('view-disponibilidad').classList.contains('modo-panel-aforo')));
       assert.ok(await page.evaluate(() => !document.getElementById('app-sidebar').classList.contains('hidden')));
 
-      // Caso 4: Aforo lleno -> tarjeta roja y botón bloqueado
-      env.guardarCapacidad({ capacidadAutos: Math.max(1, apiDisp.autos.enCochera), capacidadMotos: apiDisp.motos.capacidad });
+      // Caso 4: Aforo lleno -> tarjeta roja y botón bloqueado (funciona incluso en BD CI vacía)
+      let ocupAutos = apiDisp.autos.enCochera + apiDisp.autos.reservasVigentes;
+      if (ocupAutos < 1) {
+        const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
+        const suf20 = String((Date.now() % 899) + 100);
+        const rTmp = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `VPA-${suf20}`, tipo: 'auto' }) });
+        assert.strictEqual(rTmp.status, 201);
+        env.limpiar.estadiaIds.push(rTmp.data.id);
+        ocupAutos = 1;
+      }
+      env.guardarCapacidad({ capacidadAutos: ocupAutos, capacidadMotos: apiDisp.motos.capacidad });
       await page.goto(env.baseUrl, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => /Aforo lleno/i.test(document.getElementById('badge-estado-autos')?.textContent || ''));
       assert.ok(await page.isDisabled('#btn-reservar-auto'));

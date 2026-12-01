@@ -45,7 +45,8 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rAjeno = await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrB });
     assert.ok([403, 404].includes(rAjeno.status));
 
-    // Caso 1, 2, 4: Doble clic simultáneo en Anular -> exactamente 1 reembolso (200 + 409)
+    // Caso 1 & 2: Doble clic simultáneo en Anular -> exactamente 1 reembolso (200 + 409), estado ANULADA/REEMBOLSADO y +1 espacio liberado
+    const dispAntesAnu = (await env.req('/api/publico/disponibilidad')).data.autos.disponibles;
     const refundsAntes = env.mock.getRefunds();
     const [d1, d2] = await Promise.all([
       env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA }),
@@ -53,12 +54,21 @@ const { assert, iniciarEntorno } = require('./_helper');
     ]);
     assert.deepStrictEqual([d1.status, d2.status].sort((a, b) => a - b), [200, 409]);
     assert.strictEqual(env.mock.getRefunds() - refundsAntes, 1);
+    const ganadora = d1.status === 200 ? d1.data.reserva : d2.data.reserva;
+    assert.strictEqual(ganadora.estado, 'ANULADA');
+    assert.strictEqual(ganadora.estadoPago, 'REEMBOLSADO');
+    assert.strictEqual((await env.req('/api/publico/disponibilidad')).data.autos.disponibles, dispAntesAnu + 1, 'Anulación debe liberar +1 cupo inmediatamente');
+
+    // Caso 4: Re-anular reserva ya anulada -> 409
+    assert.strictEqual((await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA })).status, 409);
 
     // Caso 5: Si Culqi falla en refund -> 502 y reserva sigue VIGENTE
     env.mock.setForceRefundFail(true);
     const rFail = await env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA });
     assert.strictEqual(rFail.status, 502);
     env.mock.setForceRefundFail(false);
+    const mias = (await env.req('/api/reservas/mias', { headers: hdrA })).data.reservas;
+    assert.strictEqual(mias.find((r) => r.id === r2.id)?.estado, 'VIGENTE', 'Fallo Culqi debe mantener reserva VIGENTE');
 
     // Caso 3: Exclusión mutua Anular vs Confirmar Garita
     const [rAnu, rConf] = await Promise.all([
@@ -71,7 +81,10 @@ const { assert, iniciarEntorno } = require('./_helper');
     if (rConf.status === 201 && rConf.data?.estadiaId) {
       env.limpiar.estadiaIds.push(rConf.data.estadiaId);
     }
-    console.log('✅ [UPAO-22 | Caso 1-6] Anulación, doble clic, fallo Culqi, aislamiento y exclusión mutua verificados.');
+    // Caso 4b: Reserva vencida (>30 min) no puede anularse (409)
+    await env.prisma.reserva.update({ where: { id: r1.id }, data: { estado: 'VIGENTE', fechaLimite: new Date(Date.now() - 60000) } });
+    assert.strictEqual((await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA })).status, 409);
+    console.log('✅ [UPAO-22 | Caso 1-6] Anulación + reembolso + cupo, doble clic, re-anulación/vencida, fallo Culqi, aislamiento y exclusión mutua verificados.');
   } finally {
     await env.cerrar();
   }

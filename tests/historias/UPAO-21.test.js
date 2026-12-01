@@ -56,17 +56,40 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.ok(prepMoto.data.montoAdelanto >= 3.0);
     assert.strictEqual(prepMoto.data.yapeHabilitado, prepMoto.data.montoAdelanto >= 6.0);
 
-    // Caso 2, 5, 6: Reserva exitosa, bloqueo reserva duplicada (409) y vehículo ajeno (404)
+    // Caso 2, 5, 6: Reserva exitosa (descuenta 1 cupo y 30 min tolerancia), duplicada (409), aforo lleno (409), rechazo Culqi (402) y vehículo ajeno (404)
+    const dispAntes = (await env.req('/api/publico/disponibilidad')).data.autos.disponibles;
     const resOk = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: vA.id, sourceToken: 'tkn_test_u21mock01', email: `${userA}@test.pe` }) });
     assert.strictEqual(resOk.status, 201);
     assert.strictEqual(resOk.data.reserva.estado, 'VIGENTE');
+    assert.ok(/^RES-/.test(resOk.data.reserva.codigo), 'Debe generar código único RES-...');
+    const diffMin = (new Date(resOk.data.reserva.fechaLimite) - new Date(resOk.data.reserva.fechaReserva)) / 60000;
+    assert.ok(diffMin >= 29 && diffMin <= 31, `Tolerancia debe ser 30 min (fue ${diffMin})`);
+    const dispDespues = (await env.req('/api/publico/disponibilidad')).data.autos.disponibles;
+    assert.strictEqual(dispDespues, dispAntes - 1, 'La reserva confirmada debe descontar 1 cupo');
 
     const resDup = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: vA.id, sourceToken: 'tkn_test_u21mock02', email: `${userA}@test.pe` }) });
     assert.strictEqual(resDup.status, 409);
 
     const resAjeno = await env.req('/api/reservas', { method: 'POST', headers: hdrB, body: JSON.stringify({ idVehiculo: vA.id, sourceToken: 'tkn_test_ajeno01', email: `${userB}@test.pe` }) });
     assert.strictEqual(resAjeno.status, 404);
-    console.log('✅ [UPAO-21 | Caso 1-6] Config Culqi, mínimos S/ 3/6, reserva exitosa, duplicada y ajena verificados.');
+
+    // Caso 6b: Pago rechazado por pasarela Culqi -> 402 y no descuenta cupo ni crea reserva
+    const dispMotoAntes = (await env.req('/api/publico/disponibilidad')).data.motos.disponibles;
+    env.mock.setForceChargeFail(true);
+    const resRechazado = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: vM.id, sourceToken: 'tkn_test_u21fail01', email: `${userA}@test.pe` }) });
+    env.mock.setForceChargeFail(false);
+    assert.strictEqual(resRechazado.status, 402);
+    assert.strictEqual((await env.req('/api/publico/disponibilidad')).data.motos.disponibles, dispMotoAntes, 'Pago rechazado no debe descontar cupo');
+
+    // Caso 5b: Aforo lleno -> 409 bloquea nueva reserva antes de cobrar
+    const dispCur = (await env.req('/api/publico/disponibilidad')).data;
+    env.guardarCapacidad({
+      capacidadAutos: dispCur.autos.capacidad,
+      capacidadMotos: dispCur.motos.enCochera + dispCur.motos.reservasVigentes
+    });
+    const resLleno = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: vM.id, sourceToken: 'tkn_test_u21full01', email: `${userA}@test.pe` }) });
+    assert.strictEqual(resLleno.status, 409, 'Aforo lleno debe bloquear la reserva');
+    console.log('✅ [UPAO-21 | Caso 1-6] Config Culqi, mínimos S/ 3/6, reserva +30m, duplicada, aforo lleno, pago rechazado y ajeno verificados.');
   } finally {
     await env.cerrar();
   }

@@ -13,6 +13,7 @@ function esperar(ms) {
 function iniciarMockCulqi() {
   let chargeSeq = 0;
   let refundSeq = 0;
+  let forceChargeFail = false;
   let forceRefundFail = false;
 
   const server = http.createServer((req, res) => {
@@ -22,6 +23,10 @@ function iniciarMockCulqi() {
       let body = {};
       try { body = raw ? JSON.parse(raw) : {}; } catch (_) {}
       if (req.method === 'POST' && req.url === '/v2/charges') {
+        if (forceChargeFail) {
+          res.writeHead(402, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ user_message: 'Operación rechazada por la entidad emisora (simulado).' }));
+        }
         chargeSeq += 1;
         res.writeHead(201, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ id: `chr_hist_${Date.now()}_${chargeSeq}`, object: 'charge', amount: body.amount }));
@@ -45,7 +50,9 @@ function iniciarMockCulqi() {
       resolve({
         server,
         url: `http://127.0.0.1:${server.address().port}/v2`,
+        getCharges: () => chargeSeq,
         getRefunds: () => refundSeq,
+        setForceChargeFail: (val) => { forceChargeFail = Boolean(val); },
         setForceRefundFail: (val) => { forceRefundFail = Boolean(val); }
       });
     });
@@ -81,7 +88,10 @@ async function iniciarEntorno(puerto, opciones = {}) {
   for (let i = 0; i < 40; i++) {
     try {
       const r = await fetch(`${baseUrl}/api/publico/disponibilidad`);
-      if (r.ok) break;
+      if (r.ok) {
+        await esperar(500);
+        break;
+      }
     } catch (_) {}
     await esperar(250);
   }
