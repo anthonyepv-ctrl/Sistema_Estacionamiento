@@ -1,0 +1,31 @@
+- generic [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - button "SP COCHERA SP Estacionamiento y Reserva Online" [ref=f1e3] [cursor=pointer]:
+      - generic [ref=f1e4]: SP
+      - generic [ref=f1e5]:
+        - heading "COCHERA SP" [level=1] [ref=f1e6]
+        - paragraph [ref=f1e7]: Estacionamiento y Reserva Online
+  - main [ref=f1e9]:
+    - generic [ref=f1e12]:
+      - button "← Volver a Disponibilidad" [ref=f1e14] [cursor=pointer]
+      - generic [ref=f1e15]:
+        - generic [ref=f1e16]: P
+        - heading "Iniciar Sesión" [level=1] [ref=f1e17]
+        - paragraph [ref=f1e18]: Ingrese sus credenciales para acceder al sistema
+      - generic [ref=f1e20]:
+        - generic [ref=f1e21]:
+          - generic [ref=f1e22]:
+            - generic [ref=f1e23]: Usuario
+            - generic [ref=f1e24]: "*"
+          - textbox "Usuario *" [active] [ref=f1e25]:
+            - /placeholder: ej. admin
+        - generic [ref=f1e26]:
+          - generic [ref=f1e27]:
+            - generic [ref=f1e28]: Contraseña
+            - generic [ref=f1e29]: "*"
+          - generic [ref=f1e30]:
+            - textbox "Contraseña *" [ref=f1e31]:
+              - /placeholder: ••••••••
+            - button "Mostrar" [ref=f1e32] [cursor=pointer]
+        - button "Ingresar al Sistema" [ref=f1e33] [cursor=pointer]
+        - button "¿Eres conductor? Crear cuenta para reservar" [ref=f1e35] [cursor=pointer]

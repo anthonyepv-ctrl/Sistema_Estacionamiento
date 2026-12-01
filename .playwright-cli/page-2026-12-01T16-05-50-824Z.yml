@@ -1,0 +1,52 @@
+- generic [active] [ref=f3e1]:
+  - banner [ref=f3e2]:
+    - button "SP COCHERA SP Estacionamiento y Reserva Online" [ref=f3e3] [cursor=pointer]:
+      - generic [ref=f3e4]: SP
+      - generic [ref=f3e5]:
+        - heading "COCHERA SP" [level=1] [ref=f3e6]
+        - paragraph [ref=f3e7]: Estacionamiento y Reserva Online
+    - button "RE Recepcionista Recepcionista" [ref=f3e11] [cursor=pointer]:
+      - generic [ref=f3e12]: RE
+      - generic [ref=f3e13]:
+        - generic [ref=f3e14]: Recepcionista
+        - generic [ref=f3e15]: Recepcionista
+  - generic [ref=f3e18]:
+    - complementary "Navegación de módulos" [ref=f3e19]:
+      - generic [ref=f3e20]: Módulos
+      - navigation [ref=f3e21]:
+        - button "Registrar Ingreso" [ref=f3e22] [cursor=pointer]
+        - button "Registrar Salida" [ref=f3e29] [cursor=pointer]
+        - button "Visualizar Aforo" [ref=f3e35] [cursor=pointer]
+        - button "Buscar Reservas" [ref=f3e40] [cursor=pointer]
+        - button "Espacios Disponibles" [ref=f3e46] [cursor=pointer]
+    - main [ref=f3e52]:
+      - generic [ref=f3e53]:
+        - button "← Volver al Menú Principal" [ref=f3e55] [cursor=pointer]
+        - generic [ref=f3e56]:
+          - heading "Visualización de Aforo" [level=1] [ref=f3e57]
+          - paragraph [ref=f3e58]: Control de disponibilidad de espacios e indicadores visuales de ocupación
+        - generic [ref=f3e59]:
+          - generic [ref=f3e60]:
+            - generic [ref=f3e61]:
+              - heading "Sector Autos" [level=2] [ref=f3e62]
+              - generic [ref=f3e63]:
+                - paragraph [ref=f3e64]:
+                  - text: "Disponibles:"
+                  - generic [ref=f3e65]: "0"
+                - paragraph [ref=f3e66]:
+                  - text: "Ocupados:"
+                  - generic [ref=f3e67]: "0"
+            - generic [ref=f3e69]:
+              - heading "Sector Motos" [level=2] [ref=f3e70]
+              - generic [ref=f3e71]:
+                - paragraph [ref=f3e72]:
+                  - text: "Disponibles:"
+                  - generic [ref=f3e73]: "0"
+                - paragraph [ref=f3e74]:
+                  - text: "Ocupados:"
+                  - generic [ref=f3e75]: "0"
+          - generic [ref=f3e77]:
+            - generic [ref=f3e78]:
+              - heading "Vehículos en Cochera" [level=2] [ref=f3e79]
+              - paragraph [ref=f3e80]: Placas de vehículos actualmente dentro del establecimiento
+            - generic [ref=f3e82]: Cargando estado de la cochera...

@@ -1,0 +1,50 @@
+- generic [ref=f2e1]:
+  - banner [ref=f2e2]:
+    - button "SP COCHERA SP Estacionamiento y Reserva Online" [ref=f2e3] [cursor=pointer]:
+      - generic [ref=f2e4]: SP
+      - generic [ref=f2e5]:
+        - heading "COCHERA SP" [level=1] [ref=f2e6]
+        - paragraph [ref=f2e7]: Estacionamiento y Reserva Online
+    - button "RE Recepcionista Recepcionista" [ref=f2e11] [cursor=pointer]:
+      - generic [ref=f2e12]: RE
+      - generic [ref=f2e13]:
+        - generic [ref=f2e14]: Recepcionista
+        - generic [ref=f2e15]: Recepcionista
+  - generic [ref=f2e18]:
+    - complementary "Navegación de módulos" [ref=f2e19]:
+      - generic [ref=f2e20]: Módulos
+      - navigation [ref=f2e21]:
+        - button "Registrar Ingreso" [ref=f2e22] [cursor=pointer]
+        - button "Registrar Salida" [ref=f2e29] [cursor=pointer]
+        - button "Visualizar Aforo" [ref=f2e35] [cursor=pointer]
+        - button "Buscar Reservas" [ref=f2e40] [cursor=pointer]
+        - button "Espacios Disponibles" [ref=f2e46] [cursor=pointer]
+    - main [ref=f2e52]:
+      - generic [ref=f2e53]:
+        - button "← Volver al Menú Principal" [ref=f2e55] [cursor=pointer]
+        - generic [ref=f2e56]:
+          - heading "Registrar Salida" [level=1] [ref=f2e57]
+          - paragraph [ref=f2e58]: Busque el vehículo en cochera y registre el cobro
+        - generic [ref=f2e59]:
+          - generic [ref=f2e60]:
+            - generic [ref=f2e61]:
+              - heading "Vehículos en Cochera" [level=2] [ref=f2e62]
+              - paragraph [ref=f2e63]: Busque por placa y seleccione el vehículo
+            - generic [ref=f2e65]:
+              - generic [ref=f2e66]: Buscar por Placa
+              - textbox "Buscar por Placa" [active] [ref=f2e68]:
+                - /placeholder: ABC-123
+              - text: La lista se filtra automáticamente al escribir
+            - table [ref=f2e70]:
+              - rowgroup [ref=f2e71]:
+                - row [ref=f2e72]:
+                  - columnheader "Placa" [ref=f2e73]
+                  - columnheader "Tipo" [ref=f2e74]
+                  - columnheader "Ingreso" [ref=f2e75]
+                  - columnheader "Acción" [ref=f2e76]
+              - rowgroup
+          - generic [ref=f2e77]:
+            - generic [ref=f2e78]:
+              - heading "Resumen de Salida" [level=2] [ref=f2e79]
+              - paragraph [ref=f2e80]: Cálculo automático del tiempo y del monto
+            - paragraph [ref=f2e82]: Seleccione un vehículo para ver el resumen del cobro.
