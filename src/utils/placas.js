@@ -1,6 +1,6 @@
 const TIPO_VEHICULO = {
   auto: { nombre: 'Automóvil / Camioneta', regex: /^[A-Z][A-Z0-9]{2}-?\d{3}$/ },
-  moto: { nombre: 'Motocicleta', regex: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/ }
+  moto: { nombre: 'Motocicleta', regex: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z][A-Z0-9][A-Z]-?\d{4})$/ }
 };
 
 function analizarPlaca(limpio) {

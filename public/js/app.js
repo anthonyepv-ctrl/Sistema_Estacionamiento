@@ -802,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const PLACA_REGEX = {
     auto: /^[A-Z][A-Z0-9]{2}-?\d{3}$/,
-    moto: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z]{3}-?\d{4})$/
+    moto: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z][A-Z0-9][A-Z]-?\d{4})$/
   };
 
   const ETIQUETA_TIPO = {

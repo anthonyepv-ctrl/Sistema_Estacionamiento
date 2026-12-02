@@ -5,19 +5,17 @@ const { assert, iniciarEntorno } = require('./_helper');
   const suf = String((Date.now() % 8999) + 1000);
   const userA = `u22_a_${suf}`;
   const userB = `u22_b_${suf}`;
-  const placa1 = `DBA-${suf.slice(1)}`;
-  const placa2 = `DBB-${suf.slice(1)}`;
   env.limpiar.usuarios.push(userA, userB);
 
   try {
-    console.log('=== UPAO-22: Anular Reserva y Reembolso Culqi ===');
+    console.log('=== UPAO-22: Anular reserva ===');
     const hdrDueno = { Authorization: (await env.login('admin', '123456')).Authorization };
     const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
     await env.req('/api/reservas/config-pasarela', { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ restaurarPorDefecto: true }) });
 
     const disp = (await env.req('/api/publico/disponibilidad')).data;
-    if (disp.autos.disponibles < 3) {
-      env.guardarCapacidad({ capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 5, capacidadMotos: disp.motos.capacidad });
+    if (disp.autos.disponibles < 5) {
+      env.guardarCapacidad({ capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 8, capacidadMotos: disp.motos.capacidad });
     }
 
     const regA = await env.req('/api/auth/registro-conductor', {
@@ -31,49 +29,50 @@ const { assert, iniciarEntorno } = require('./_helper');
     const hdrA = { Authorization: `Bearer ${regA.data.token}` };
     const hdrB = { Authorization: `Bearer ${regB.data.token}` };
 
-    const rV1 = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrA, body: JSON.stringify({ placa: placa1, tipo: 'auto' }) });
-    const rV2 = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrA, body: JSON.stringify({ placa: placa2, tipo: 'auto' }) });
-    assert.strictEqual(rV1.status, 201);
-    assert.strictEqual(rV2.status, 201);
-    const v1 = rV1.data;
-    const v2 = rV2.data;
+    const crearReserva = async (prefijo, idx) => {
+      const rv = await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrA, body: JSON.stringify({ placa: `${prefijo}-${suf.slice(1)}`, tipo: 'auto' }) });
+      assert.strictEqual(rv.status, 201);
+      const rr = await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: rv.data.id, sourceToken: `tkn_test_u22mock${idx}`, email: `${userA}@test.pe` }) });
+      assert.strictEqual(rr.status, 201);
+      return rr.data.reserva;
+    };
 
-    const r1 = (await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: v1.id, sourceToken: 'tkn_test_u22mock1', email: `${userA}@test.pe` }) })).data.reserva;
-    const r2 = (await env.req('/api/reservas', { method: 'POST', headers: hdrA, body: JSON.stringify({ idVehiculo: v2.id, sourceToken: 'tkn_test_u22mock2', email: `${userA}@test.pe` }) })).data.reserva;
+    const r1 = await crearReserva('DBA', 1);
+    const r2 = await crearReserva('DBB', 2);
+    const r3 = await crearReserva('DBC', 3);
+    const r4 = await crearReserva('DBD', 4);
 
-    // Caso 6: Conductor B no puede anular reserva de Conductor A (403/404)
-    const rAjeno = await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrB });
-    assert.ok([403, 404].includes(rAjeno.status));
-
-    // Caso 1 & 2: Doble clic simultáneo en Anular -> exactamente 1 reembolso (200 + 409), estado ANULADA/REEMBOLSADO y +1 espacio liberado
+    // ============================================================================
+    // CASO DE PRUEBA 1: Anulación exitosa con reembolso y liberación de cupo
+    // ============================================================================
     const dispAntesAnu = (await env.req('/api/publico/disponibilidad')).data.autos.disponibles;
     const refundsAntes = env.mock.getRefunds();
+    const rAnu1 = await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rAnu1.status, 200);
+    assert.strictEqual(rAnu1.data.reserva.estado, 'ANULADA');
+    assert.strictEqual(rAnu1.data.reserva.estadoPago, 'REEMBOLSADO');
+    assert.strictEqual(env.mock.getRefunds() - refundsAntes, 1);
+    assert.strictEqual((await env.req('/api/publico/disponibilidad')).data.autos.disponibles, dispAntesAnu + 1, 'Anulación debe liberar +1 cupo inmediatamente');
+    console.log('✅ [UPAO-22 | Caso 1] Anulación exitosa con reembolso y liberación de cupo');
+
+    // ============================================================================
+    // CASO DE PRUEBA 2: Doble clic simultáneo en el botón Anular
+    // ============================================================================
+    const refundsAntes2 = env.mock.getRefunds();
     const [d1, d2] = await Promise.all([
-      env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA }),
-      env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA })
+      env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA }),
+      env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA })
     ]);
     assert.deepStrictEqual([d1.status, d2.status].sort((a, b) => a - b), [200, 409]);
-    assert.strictEqual(env.mock.getRefunds() - refundsAntes, 1);
-    const ganadora = d1.status === 200 ? d1.data.reserva : d2.data.reserva;
-    assert.strictEqual(ganadora.estado, 'ANULADA');
-    assert.strictEqual(ganadora.estadoPago, 'REEMBOLSADO');
-    assert.strictEqual((await env.req('/api/publico/disponibilidad')).data.autos.disponibles, dispAntesAnu + 1, 'Anulación debe liberar +1 cupo inmediatamente');
+    assert.strictEqual(env.mock.getRefunds() - refundsAntes2, 1);
+    console.log('✅ [UPAO-22 | Caso 2] Doble clic simultáneo en el botón Anular');
 
-    // Caso 4: Re-anular reserva ya anulada -> 409
-    assert.strictEqual((await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA })).status, 409);
-
-    // Caso 5: Si Culqi falla en refund -> 502 y reserva sigue VIGENTE
-    env.mock.setForceRefundFail(true);
-    const rFail = await env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA });
-    assert.strictEqual(rFail.status, 502);
-    env.mock.setForceRefundFail(false);
-    const mias = (await env.req('/api/reservas/mias', { headers: hdrA })).data.reservas;
-    assert.strictEqual(mias.find((r) => r.id === r2.id)?.estado, 'VIGENTE', 'Fallo Culqi debe mantener reserva VIGENTE');
-
-    // Caso 3: Exclusión mutua Anular vs Confirmar Garita
+    // ============================================================================
+    // CASO DE PRUEBA 3: Anular al mismo tiempo que recepción confirma el ingreso
+    // ============================================================================
     const [rAnu, rConf] = await Promise.all([
-      env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA }),
-      env.req(`/api/reservas/${r2.id}/confirmar`, { method: 'POST', headers: hdrRecep, body: JSON.stringify({}) })
+      env.req(`/api/reservas/${r3.id}`, { method: 'DELETE', headers: hdrA }),
+      env.req(`/api/reservas/${r3.id}/confirmar`, { method: 'POST', headers: hdrRecep, body: JSON.stringify({}) })
     ]);
     const ganoAnu = rAnu.status === 200 ? 1 : 0;
     const ganoConf = rConf.status === 201 ? 1 : 0;
@@ -81,10 +80,33 @@ const { assert, iniciarEntorno } = require('./_helper');
     if (rConf.status === 201 && rConf.data?.estadiaId) {
       env.limpiar.estadiaIds.push(rConf.data.estadiaId);
     }
-    // Caso 4b: Reserva vencida (>30 min) no puede anularse (409)
-    await env.prisma.reserva.update({ where: { id: r1.id }, data: { estado: 'VIGENTE', fechaLimite: new Date(Date.now() - 60000) } });
+    console.log('✅ [UPAO-22 | Caso 3] Anular al mismo tiempo que recepción confirma el ingreso');
+
+    // ============================================================================
+    // CASO DE PRUEBA 4: Intentar anular reserva ya anulada, utilizada o vencida
+    // ============================================================================
     assert.strictEqual((await env.req(`/api/reservas/${r1.id}`, { method: 'DELETE', headers: hdrA })).status, 409);
-    console.log('✅ [UPAO-22 | Caso 1-6] Anulación + reembolso + cupo, doble clic, re-anulación/vencida, fallo Culqi, aislamiento y exclusión mutua verificados.');
+    await env.prisma.reserva.update({ where: { id: r2.id }, data: { estado: 'VIGENTE', fechaLimite: new Date(Date.now() - 60000) } });
+    assert.strictEqual((await env.req(`/api/reservas/${r2.id}`, { method: 'DELETE', headers: hdrA })).status, 409);
+    console.log('✅ [UPAO-22 | Caso 4] Intentar anular reserva ya anulada, utilizada o vencida');
+
+    // ============================================================================
+    // CASO DE PRUEBA 5: Fallo de comunicación con Culqi durante el reembolso
+    // ============================================================================
+    env.mock.setForceRefundFail(true);
+    const rFail = await env.req(`/api/reservas/${r4.id}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rFail.status, 502);
+    env.mock.setForceRefundFail(false);
+    const mias = (await env.req('/api/reservas/mias', { headers: hdrA })).data.reservas;
+    assert.strictEqual(mias.find((r) => r.id === r4.id)?.estado, 'VIGENTE', 'Fallo Culqi debe mantener reserva VIGENTE');
+    console.log('✅ [UPAO-22 | Caso 5] Fallo de comunicación con Culqi durante el reembolso');
+
+    // ============================================================================
+    // CASO DE PRUEBA 6: Intentar anular reserva de otro conductor
+    // ============================================================================
+    const rAjeno = await env.req(`/api/reservas/${r4.id}`, { method: 'DELETE', headers: hdrB });
+    assert.ok([403, 404].includes(rAjeno.status));
+    console.log('✅ [UPAO-22 | Caso 6] Intentar anular reserva de otro conductor');
   } finally {
     await env.cerrar();
   }
