@@ -5,41 +5,64 @@ const { assert, iniciarEntorno } = require('./_helper');
   const suf = String((Date.now() % 899) + 100);
   const placaAuto = `ISA-${suf}`;
   const placaMoto6 = `1${suf}-AB`;
+  const placaMoto6L = `IP-1${suf}`;
   const placaMoto7 = `ISM-1${suf}`;
+  const placaMoto7A = `I1M-1${suf}`;
   const placaRes = `RSA-${suf}`;
   const userRes = `u6_res_${suf}`;
   env.limpiar.usuarios.push(userRes);
 
   try {
-    console.log('=== UPAO-6: Registrar Ingreso y Validación SUNARP/MTC ===');
+    console.log('=== UPAO-6: Registrar ingreso ===');
     const hdrDueno = { Authorization: (await env.login('admin', '123456')).Authorization };
     const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
     await env.req('/api/reservas/config-pasarela', { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ restaurarPorDefecto: true }) });
     const disp = (await env.req('/api/publico/disponibilidad')).data;
-    if (disp.autos.disponibles < 3 || disp.motos.disponibles < 2) {
+    if (disp.autos.disponibles < 3 || disp.motos.disponibles < 4) {
       env.guardarCapacidad({
         capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 5,
-        capacidadMotos: disp.motos.enCochera + disp.motos.reservasVigentes + 4
+        capacidadMotos: disp.motos.enCochera + disp.motos.reservasVigentes + 6
       });
     }
 
-    // Caso 1 & 2: Ingreso auto y moto (6 y 7 chars) sin guion
+    // ============================================================================
+    // CASO DE PRUEBA 1: Ingreso válido de automóvil sin escribir guion
+    // ============================================================================
     const rA = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaAuto.replace('-', '').toLowerCase(), tipo: 'auto' }) });
-    const rM6 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto6.replace('-', '').toLowerCase(), tipo: 'moto' }) });
-    const rM7 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto7.replace('-', '').toLowerCase(), tipo: 'moto' }) });
     assert.strictEqual(rA.status, 201);
     assert.strictEqual(rA.data.placa, placaAuto);
+    env.limpiar.estadiaIds.push(rA.data.id);
+    console.log('✅ [UPAO-6 | Caso 1] Ingreso válido de automóvil sin escribir guion');
+
+    // ============================================================================
+    // CASO DE PRUEBA 2: Ingreso válido de motocicleta (6 y 7 caracteres)
+    // ============================================================================
+    const rM6 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto6.replace('-', '').toLowerCase(), tipo: 'moto' }) });
+    const rM6L = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto6L.replace('-', '').toLowerCase(), tipo: 'moto' }) });
+    const rM7 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto7.replace('-', '').toLowerCase(), tipo: 'moto' }) });
+    const rM7A = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto7A.replace('-', '').toLowerCase(), tipo: 'moto' }) });
     assert.strictEqual(rM6.status, 201);
     assert.strictEqual(rM6.data.placa, placaMoto6);
+    assert.strictEqual(rM6L.status, 201);
+    assert.strictEqual(rM6L.data.placa, placaMoto6L);
     assert.strictEqual(rM7.status, 201);
     assert.strictEqual(rM7.data.placa, placaMoto7);
-    env.limpiar.estadiaIds.push(rA.data.id, rM6.data.id, rM7.data.id);
-    console.log('✅ [UPAO-6 | Caso 1-2] Ingreso normalizado auto y moto (6 y 7 chars) verificados.');
+    assert.strictEqual(rM7A.status, 201);
+    assert.strictEqual(rM7A.data.placa, placaMoto7A);
+    env.limpiar.estadiaIds.push(rM6.data.id, rM6L.data.id, rM7.data.id, rM7A.data.id);
+    console.log('✅ [UPAO-6 | Caso 2] Ingreso válido de motocicleta (6 y 7 caracteres)');
 
-    // Caso 3 & 4: Duplicado activo (409), placas prohibidas/vacías/Poka-Yoke (400)
+    // ============================================================================
+    // CASO DE PRUEBA 3: Placa que ya tiene estadía activa en cochera
+    // ============================================================================
     const rDup = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaAuto, tipo: 'auto' }) });
     assert.strictEqual(rDup.status, 409);
     assert.ok(rDup.data.error.includes('ya registra un ingreso activo'));
+    console.log('✅ [UPAO-6 | Caso 3] Placa que ya tiene estadía activa en cochera');
+
+    // ============================================================================
+    // CASO DE PRUEBA 4: Placa inválida, prohibida o campos vacíos
+    // ============================================================================
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: 'AAA-000', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '123456', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '123456', tipo: 'moto' }) })).status, 400);
@@ -47,20 +70,11 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '12', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaAuto, tipo: 'moto' }) })).status, 400);
+    console.log('✅ [UPAO-6 | Caso 4] Placa inválida, prohibida o campos vacíos');
 
-    // Caso 6: Placa con reserva web vigente bloqueada en ingreso normal (409)
-    const regC = await env.req('/api/auth/registro-conductor', {
-      method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U6', dni: `76010${suf}`, celular: '987654321', correo: `${userRes}@test.pe`, usuario: userRes, contrasena: 'ClaveCond6', aceptoTerminos: true })
-    });
-    const hdrCond = { Authorization: `Bearer ${regC.data.token}` };
-    const vehRes = (await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrCond, body: JSON.stringify({ placa: placaRes, tipo: 'auto' }) })).data;
-    const resVig = await env.req('/api/reservas', { method: 'POST', headers: hdrCond, body: JSON.stringify({ idVehiculo: vehRes.id, sourceToken: 'tkn_test_u6res001', email: `${userRes}@test.pe` }) });
-    assert.strictEqual(resVig.status, 201);
-    const rBlockRes = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaRes, tipo: 'auto' }) });
-    assert.strictEqual(rBlockRes.status, 409, 'Ingreso normal debe bloquear placa con reserva vigente');
-
-    // Caso 5: Aforo lleno en concurrencia (1 espacio restante)
+    // ============================================================================
+    // CASO DE PRUEBA 5: Aforo lleno o dos ingresos simultáneos con último cupo
+    // ============================================================================
     const disp2 = (await env.req('/api/publico/disponibilidad')).data;
     env.guardarCapacidad({
       capacidadAutos: disp2.autos.enCochera + disp2.autos.reservasVigentes + 1,
@@ -76,7 +90,85 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.deepStrictEqual(statuses, [201, 409], `Concurrencia último cupo debe ser [201, 409]: ${JSON.stringify(statuses)}`);
     if (rc1.status === 201) env.limpiar.estadiaIds.push(rc1.data.id);
     if (rc2.status === 201) env.limpiar.estadiaIds.push(rc2.data.id);
-    console.log('✅ [UPAO-6 | Caso 3-6] Duplicado 409, placa 000/vacía/Poka-Yoke, bloqueo reserva vigente y concurrencia verificados.');
+    console.log('✅ [UPAO-6 | Caso 5] Aforo lleno o dos ingresos simultáneos con último cupo');
+
+    // ============================================================================
+    // CASO DE PRUEBA 6: Placa con reserva web vigente en ingreso normal
+    // ============================================================================
+    const disp3 = (await env.req('/api/publico/disponibilidad')).data;
+    env.guardarCapacidad({
+      capacidadAutos: disp3.autos.enCochera + disp3.autos.reservasVigentes + 4,
+      capacidadMotos: disp3.motos.capacidad
+    });
+    const regC = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: 'Cond U6', dni: `76010${suf}`, celular: '987654321', correo: `${userRes}@test.pe`, usuario: userRes, contrasena: 'ClaveCond6', aceptoTerminos: true })
+    });
+    const hdrCond = { Authorization: `Bearer ${regC.data.token}` };
+    const vehRes = (await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrCond, body: JSON.stringify({ placa: placaRes, tipo: 'auto' }) })).data;
+    const resVig = await env.req('/api/reservas', { method: 'POST', headers: hdrCond, body: JSON.stringify({ idVehiculo: vehRes.id, sourceToken: 'tkn_test_u6res001', email: `${userRes}@test.pe` }) });
+    assert.strictEqual(resVig.status, 201);
+    const rBlockRes = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaRes, tipo: 'auto' }) });
+    assert.strictEqual(rBlockRes.status, 409, 'Ingreso normal debe bloquear placa con reserva vigente');
+    console.log('✅ [UPAO-6 | Caso 6] Placa con reserva web vigente en ingreso normal');
+
+    // ============================================================================
+    // VERIFICACIONES COMPLEMENTARIAS (UI PLAYWRIGHT EN VIVO)
+    // ============================================================================
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.fill('#login-usuario', 'recepcion');
+      await page.fill('#login-password', '123456');
+      await page.click('#btn-login-submit');
+      await page.waitForSelector('#view-dashboard.active');
+      await page.click('#card-modulo-ingreso');
+      await page.waitForSelector('#view-ingreso.active');
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('t1m1234', { delay: 15 });
+      await page.locator('#input-placa').blur();
+      const m7Ui = await page.evaluate(() => ({
+        val: document.getElementById('input-placa').value,
+        tipo: document.getElementById('select-tipo-ingreso').value,
+        err: document.getElementById('input-placa').classList.contains('error')
+      }));
+      assert.strictEqual(m7Ui.val, 'T1M-1234');
+      assert.strictEqual(m7Ui.tipo, 'moto');
+      assert.strictEqual(m7Ui.err, false, 'Moto 7 chars alfanumérica T1M-1234 debe aceptarse sin error');
+
+      for (const invalida of ['123456', 'abcdef']) {
+        await page.click('#btn-limpiar-ingreso');
+        await page.locator('#input-placa').pressSequentially(invalida, { delay: 15 });
+        await page.locator('#input-placa').blur();
+        assert.strictEqual(await page.evaluate(() => document.getElementById('input-placa').classList.contains('error')), true, `${invalida} debe mostrar error inline`);
+      }
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('aaa000', { delay: 15 });
+      await page.locator('#input-placa').blur();
+      const err000 = await page.evaluate(() => ({
+        err: document.getElementById('input-placa').classList.contains('error'),
+        msg: document.getElementById('input-placa').parentElement.querySelector('.input-feedback')?.textContent?.trim() || ''
+      }));
+      assert.strictEqual(err000.err, true);
+      assert.ok(err000.msg.includes('000/0000'));
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('tpx123', { delay: 15 });
+      await page.selectOption('#select-tipo-ingreso', 'moto');
+      assert.strictEqual(await page.evaluate(() => document.getElementById('input-placa').classList.contains('error')), true, 'Poka-Yoke debe marcar incoherencia auto vs moto');
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('tpm1234', { delay: 15 });
+      await page.keyboard.press('Backspace');
+      const backUi = await page.evaluate(() => ({
+        val: document.getElementById('input-placa').value,
+        tipo: document.getElementById('select-tipo-ingreso').value
+      }));
+      assert.strictEqual(backUi.val, 'TPM-123');
+      assert.strictEqual(backUi.tipo, 'auto');
+    });
+    console.log('✅ [UPAO-6 | Extra] Formatos SUNARP/MTC en UI Playwright verificados.');
   } finally {
     await env.cerrar();
   }

@@ -738,7 +738,7 @@
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
     const PLACA_REGEX_VEH = {
       auto: /^[A-Z][A-Z0-9]{2}-[0-9]{3}$/,
-      moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z]{3}-[0-9]{4})$/
+      moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9][A-Z]-[0-9]{4})$/
     };
 
     function validarPlacaVehiculoConductor(mostrarMensaje) {
