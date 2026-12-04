@@ -2,7 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 
 const prisma = require('../config/prisma');
-const { firmarToken, autenticar, leerTokenDeCabecera, revocarToken } = require('../config/auth');
+const { firmarToken, autenticar, leerTokenDeCabecera, revocarToken, revocarSesionesDeUsuario } = require('../config/auth');
+const { esDniValido, tieneLetrasReales } = require('../utils/validaciones');
 
 const router = express.Router();
 
@@ -41,11 +42,11 @@ router.post('/registro-conductor', async (req, res) => {
   const usuarioLimpio = usuario.trim();
   const clave = contrasena;
 
-  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio)) {
-    return res.status(400).json({ error: 'Ingrese su nombre completo (3 a 100 caracteres, sin símbolos < ni >).' });
+  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio) || !tieneLetrasReales(nombreLimpio, 2)) {
+    return res.status(400).json({ error: 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).' });
   }
-  if (!REGEX_DNI.test(dniLimpio)) {
-    return res.status(400).json({ error: 'Ingrese un número de documento válido (DNI: 8 dígitos).' });
+  if (!esDniValido(dniLimpio)) {
+    return res.status(400).json({ error: 'Ingrese un número de documento válido (DNI: 8 dígitos reales).' });
   }
   if (!REGEX_CELULAR.test(celularLimpio)) {
     return res.status(400).json({ error: 'Ingrese un número celular válido de 9 dígitos que inicie con 9.' });
@@ -55,6 +56,9 @@ router.post('/registro-conductor', async (req, res) => {
   }
   if (clave.length < 6 || clave.length > 72 || clave.trim().length < 6) {
     return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
+  }
+  if (aceptoTerminos !== true) {
+    return res.status(400).json({ error: 'Debe aceptar los Términos de Uso y la Política de Privacidad.' });
   }
 
   try {
@@ -80,7 +84,7 @@ router.post('/registro-conductor', async (req, res) => {
         dni: dniLimpio,
         celular: celularLimpio,
         correo: correoLimpio,
-        aceptoTerminosEn: aceptoTerminos === true ? new Date() : null
+        aceptoTerminosEn: new Date()
       }
     });
 
@@ -176,7 +180,9 @@ router.put('/cambiar-contrasena', autenticar, async (req, res) => {
       where: { id: usuario.id },
       data: { contrasena: hash }
     });
-    return res.json({ mensaje: 'Contraseña actualizada correctamente.' });
+    revocarSesionesDeUsuario(usuario.id);
+    const token = firmarToken(usuario);
+    return res.json({ mensaje: 'Contraseña actualizada correctamente.', token });
   } catch (error) {
     console.error('Error al cambiar contraseña:', error);
     return res.status(500).json({ error: 'No se pudo actualizar la contraseña.' });

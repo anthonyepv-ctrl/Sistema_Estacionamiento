@@ -8,7 +8,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const formCapacidad = document.getElementById('form-config-capacidad');
     const inputCapAutos = document.getElementById('input-cap-autos');
     const inputCapMotos = document.getElementById('input-cap-motos');
+    const inputCapDiscapacidad = document.getElementById('input-cap-discapacidad');
+    const hintCapDiscapacidad = document.getElementById('hint-cap-discapacidad');
     const btnGuardarCapacidad = document.getElementById('btn-guardar-capacidad');
+
+    function calcularMinimoA120Client(capacidadAutos) {
+        const total = Number(capacidadAutos);
+        if (!Number.isFinite(total) || total <= 0) return 0;
+        if (total <= 20) return 1;
+        if (total <= 50) return 2;
+        if (total <= 400) return Math.ceil(total / 50) * 2;
+        return 16 + Math.ceil((total - 400) / 100);
+    }
+
+    function actualizarHintDiscapacidad() {
+        const autos = Number(inputCapAutos ? inputCapAutos.value : 0);
+        const min = calcularMinimoA120Client(autos);
+        if (hintCapDiscapacidad) {
+            hintCapDiscapacidad.textContent = min > 0
+                ? `Mínimo legal Norma A.120: ${min} (entre ${min} y ${autos})`
+                : 'Mínimo legal Norma A.120: —';
+        }
+        if (inputCapDiscapacidad) {
+            inputCapDiscapacidad.min = String(min || 0);
+        }
+    }
+
+    if (inputCapAutos) {
+        inputCapAutos.addEventListener('input', actualizarHintDiscapacidad);
+    }
 
     if (cardModuloAforo && viewDashboard && viewAforo) {
         cardModuloAforo.addEventListener('click', (e) => {
@@ -70,6 +98,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const motosDisp = data.motos.disponibles;
             const motosOcup = data.motos.ocupados;
             const totalMotos = data.motos.capacidad;
+            const discDisp = data.discapacidad ? data.discapacidad.disponibles : 0;
+            const totalDisc = data.discapacidad ? data.discapacidad.capacidad : 1;
 
             const rolActual = window.sesionActual && window.sesionActual.rol;
             const esDueno = rolActual === 'DUENO' || rolActual === 'DUEÑO';
@@ -78,6 +108,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (esDueno) {
                     if (inputCapAutos) inputCapAutos.value = totalAutos;
                     if (inputCapMotos) inputCapMotos.value = totalMotos;
+                    if (inputCapDiscapacidad) inputCapDiscapacidad.value = totalDisc;
+                    actualizarHintDiscapacidad();
                 }
             }
 
@@ -86,6 +118,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (document.getElementById('autos-ocupados')) document.getElementById('autos-ocupados').textContent = autosOcup;
             if (document.getElementById('motos-disponibles')) document.getElementById('motos-disponibles').textContent = motosDisp;
             if (document.getElementById('motos-ocupados')) document.getElementById('motos-ocupados').textContent = motosOcup;
+            if (document.getElementById('discapacidad-disponibles')) document.getElementById('discapacidad-disponibles').textContent = discDisp;
+            if (document.getElementById('discapacidad-capacidad')) document.getElementById('discapacidad-capacidad').textContent = totalDisc;
 
             // 2. Barras de progreso de disponibilidad
             if (document.getElementById('progress-autos')) {
@@ -128,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="row-left-group" style="display: flex; align-items: center; gap: 12px;">
                         <span class="spot-icon" style="font-size: 1.4rem;">${icono}</span>
                         <div>
-                            <div class="spot-id-badge mono" style="font-size: 1.1rem; font-weight: 700; color: #111827; letter-spacing: 0.5px;">${esc(v.placa)}</div>
+                            <div class="spot-id-badge mono" style="font-size: 1.1rem; font-weight: 700; color: #111827; letter-spacing: 0.5px;">${esc(v.placa)}${v.esPreferencial ? ' <span class="badge badge-primary" style="font-size:0.7rem;vertical-align:middle;">♿ Preferencial</span>' : ''}</div>
                             <div style="font-size: 0.8rem; color: #6b7280; font-weight: normal; margin-top: 2px;">${esc(v.tipo)} · Entrada: ${esc(hora)}</div>
                         </div>
                     </div>
@@ -149,9 +183,17 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const capacidadAutos = Number(inputCapAutos ? inputCapAutos.value : 0);
             const capacidadMotos = Number(inputCapMotos ? inputCapMotos.value : 0);
+            const capacidadDiscapacidad = Number(inputCapDiscapacidad ? inputCapDiscapacidad.value : 0);
+            const minA120 = calcularMinimoA120Client(capacidadAutos);
             if (!Number.isInteger(capacidadAutos) || capacidadAutos < 1 || !Number.isInteger(capacidadMotos) || capacidadMotos < 1) {
                 if (typeof window.mostrarToast === 'function') {
                     window.mostrarToast('Ingrese capacidades enteras mayores a 0.', true);
+                }
+                return;
+            }
+            if (!Number.isInteger(capacidadDiscapacidad) || capacidadDiscapacidad < minA120 || capacidadDiscapacidad > capacidadAutos) {
+                if (typeof window.mostrarToast === 'function') {
+                    window.mostrarToast(`Espacios accesibles (Ley 29973 / A.120): mínimo ${minA120} y máximo ${capacidadAutos}.`, true);
                 }
                 return;
             }
@@ -167,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         'Content-Type': 'application/json',
                         ...(token ? { Authorization: `Bearer ${token}` } : {})
                     },
-                    body: JSON.stringify({ capacidadAutos, capacidadMotos })
+                    body: JSON.stringify({ capacidadAutos, capacidadMotos, capacidadDiscapacidad })
                 });
                 const body = await res.json().catch(() => ({}));
                 if (!res.ok) {

@@ -3,12 +3,13 @@ const express = require('express');
 const prisma = require('../config/prisma');
 const { obtenerCapacidad, guardarCapacidad } = require('../config/espacios');
 const { autorizar } = require('../config/auth');
-const { parsearEnteroRango } = require('../utils/validaciones');
+const { parsearEnteroRango, calcularMinimoEspaciosDiscapacidadA120 } = require('../utils/validaciones');
 const { expirarReservasVencidas } = require('./reservas');
 
 const router = express.Router();
 
 const CAPACIDAD_MAXIMA = 5000;
+const LLAVE_LOCK_AFORO = 770000;
 
 async function sincronizarCapacidadDesdeBD() {
   try {
@@ -16,7 +17,8 @@ async function sincronizarCapacidadDesdeBD() {
     if (cfg) {
       guardarCapacidad({
         capacidadAutos: cfg.capacidadAutos,
-        capacidadMotos: cfg.capacidadMotos
+        capacidadMotos: cfg.capacidadMotos,
+        capacidadDiscapacidad: cfg.capacidadDiscapacidad
       });
     }
   } catch (error) {
@@ -32,14 +34,15 @@ async function obtenerEstadiasActivasPorTipo() {
     prisma.tipoVehiculo.findUnique({ where: { nombre: 'Motocicleta' } })
   ]);
 
-  const [ocupadosAutos, ocupadosMotos, reservasVigentesAutos, reservasVigentesMotos] = await Promise.all([
+  const [ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos] = await Promise.all([
     tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
     tipoMoto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
+    tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
     tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
     tipoMoto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0
   ]);
 
-  return { ocupadosAutos, ocupadosMotos, reservasVigentesAutos, reservasVigentesMotos };
+  return { ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos };
 }
 
 function calcularEstadoAforo(capacidad, ocupados) {
@@ -73,6 +76,11 @@ function calcularEstadoAforo(capacidad, ocupados) {
     nivelAforo = 'MEDIO';
   }
 
+  const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
+  const capDisc = capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120;
+  const ocupadosDisc = ocupados.ocupadosDiscapacidad || 0;
+  const disponiblesDisc = Math.max(0, Math.min(disponiblesAutos, capDisc - ocupadosDisc));
+
   return {
     autos: {
       capacidad: capacidad.capacidadAutos,
@@ -87,6 +95,12 @@ function calcularEstadoAforo(capacidad, ocupados) {
       reservasVigentes: reservasMotos,
       disponibles: disponiblesMotos,
       porcentaje: porcentajeMotos
+    },
+    discapacidad: {
+      capacidad: capDisc,
+      ocupados: ocupadosDisc,
+      disponibles: disponiblesDisc,
+      minimoLegalA120
     },
     total: {
       capacidad: totalCapacidad,
@@ -117,6 +131,7 @@ router.get('/', async (req, res) => {
         id: estadia.id,
         placa: estadia.placa,
         tipo: estadia.tipoVehiculo.nombre,
+        esPreferencial: Boolean(estadia.esPreferencial),
         horaIngreso: estadia.horaIngreso
       }))
     });
@@ -128,16 +143,17 @@ router.get('/', async (req, res) => {
 
 // Cambiar la capacidad es una función exclusiva del DUEÑO (DEF-77-07).
 router.put('/capacidad', autorizar('DUENO'), async (req, res) => {
-  const { capacidadAutos, capacidadMotos } = req.body || {};
+  const { capacidadAutos, capacidadMotos, capacidadDiscapacidad } = req.body || {};
 
-  if (capacidadAutos === undefined && capacidadMotos === undefined) {
+  if (capacidadAutos === undefined && capacidadMotos === undefined && capacidadDiscapacidad === undefined) {
     return res.status(400).json({
-      error: 'Debe especificar al menos una capacidad a actualizar (capacidadAutos o capacidadMotos).'
+      error: 'Debe especificar al menos una capacidad a actualizar (capacidadAutos, capacidadMotos o capacidadDiscapacidad).'
     });
   }
 
   const autosVal = capacidadAutos !== undefined ? parsearEnteroRango(capacidadAutos, 1, CAPACIDAD_MAXIMA) : undefined;
   const motosVal = capacidadMotos !== undefined ? parsearEnteroRango(capacidadMotos, 1, CAPACIDAD_MAXIMA) : undefined;
+  const discVal = capacidadDiscapacidad !== undefined ? parsearEnteroRango(capacidadDiscapacidad, 0, CAPACIDAD_MAXIMA) : undefined;
 
   if (capacidadAutos !== undefined && autosVal === null) {
     return res.status(400).json({ error: `La capacidad de autos debe ser un número entero entre 1 y ${CAPACIDAD_MAXIMA}.` });
@@ -147,42 +163,120 @@ router.put('/capacidad', autorizar('DUENO'), async (req, res) => {
     return res.status(400).json({ error: `La capacidad de motos debe ser un número entero entre 1 y ${CAPACIDAD_MAXIMA}.` });
   }
 
+  if (capacidadDiscapacidad !== undefined && discVal === null) {
+    return res.status(400).json({ error: `La capacidad para personas con discapacidad debe ser un entero entre 0 y ${CAPACIDAD_MAXIMA}.` });
+  }
+
   try {
-    const ocupados = await obtenerEstadiasActivasPorTipo();
-    const comprometidosAutos = ocupados.ocupadosAutos + ocupados.reservasVigentesAutos;
-    const comprometidosMotos = ocupados.ocupadosMotos + ocupados.reservasVigentesMotos;
+    await expirarReservasVencidas();
 
-    if (autosVal !== undefined && autosVal < comprometidosAutos) {
-      return res.status(400).json({
-        error: `La capacidad de autos (${autosVal}) no puede ser menor a los espacios comprometidos (${comprometidosAutos}: en cochera + reservas vigentes).`
-      });
-    }
+    const [tipoAuto, tipoMoto] = await Promise.all([
+      prisma.tipoVehiculo.findUnique({ where: { nombre: 'Automóvil / Camioneta' } }),
+      prisma.tipoVehiculo.findUnique({ where: { nombre: 'Motocicleta' } })
+    ]);
 
-    if (motosVal !== undefined && motosVal < comprometidosMotos) {
-      return res.status(400).json({
-        error: `La capacidad de motos (${motosVal}) no puede ser menor a los espacios comprometidos (${comprometidosMotos}: en cochera + reservas vigentes).`
+    const idsOrdenados = [tipoAuto?.id, tipoMoto?.id]
+      .filter((v) => Number.isInteger(v))
+      .sort((a, b) => a - b);
+
+    const txResultado = await prisma.$transaction(async (tx) => {
+      for (const idTipo of idsOrdenados) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LLAVE_LOCK_AFORO + idTipo})`;
+      }
+
+      const [ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos] = await Promise.all([
+        tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
+        tipoMoto ? tx.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
+        tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
+        tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
+        tipoMoto ? tx.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0
+      ]);
+
+      const ocupados = { ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos };
+      const comprometidosAutos = ocupadosAutos + reservasVigentesAutos;
+      const comprometidosMotos = ocupadosMotos + reservasVigentesMotos;
+
+      if (autosVal !== undefined && autosVal < comprometidosAutos) {
+        return {
+          errorStatus: 400,
+          errorMsg: `La capacidad de autos (${autosVal}) no puede ser menor a los espacios comprometidos (${comprometidosAutos}: en cochera + reservas vigentes).`
+        };
+      }
+
+      if (motosVal !== undefined && motosVal < comprometidosMotos) {
+        return {
+          errorStatus: 400,
+          errorMsg: `La capacidad de motos (${motosVal}) no puede ser menor a los espacios comprometidos (${comprometidosMotos}: en cochera + reservas vigentes).`
+        };
+      }
+
+      const capActual = obtenerCapacidad();
+      const capAutosFinal = autosVal !== undefined ? autosVal : capActual.capacidadAutos;
+      const capMotosFinal = motosVal !== undefined ? motosVal : capActual.capacidadMotos;
+      const minimoLegalA120 = Math.min(capAutosFinal, calcularMinimoEspaciosDiscapacidadA120(capAutosFinal));
+
+      let capDiscFinal;
+      if (discVal !== undefined) {
+        if (discVal > capAutosFinal) {
+          return {
+            errorStatus: 400,
+            errorMsg: `Los espacios accesibles (${discVal}) no pueden superar la capacidad total de autos (${capAutosFinal}).`
+          };
+        }
+        if (discVal < minimoLegalA120) {
+          return {
+            errorStatus: 400,
+            errorMsg: `Conforme a la Ley N.° 29973 y la Norma Técnica A.120 del RNE, para ${capAutosFinal} espacios de autos se requiere mínimo ${minimoLegalA120} espacio(s) accesible(s).`
+          };
+        }
+        if (discVal < ocupadosDiscapacidad) {
+          return {
+            errorStatus: 400,
+            errorMsg: `No puede reducir los espacios accesibles por debajo de los ocupados actualmente (${ocupadosDiscapacidad}).`
+          };
+        }
+        capDiscFinal = discVal;
+      } else {
+        capDiscFinal = Math.max(
+          ocupadosDiscapacidad,
+          Math.min(capAutosFinal, Math.max(capActual.capacidadDiscapacidad || 0, minimoLegalA120))
+        );
+      }
+
+      await tx.configuracionEspacios.upsert({
+        where: { id: 1 },
+        update: {
+          capacidadAutos: capAutosFinal,
+          capacidadMotos: capMotosFinal,
+          capacidadDiscapacidad: capDiscFinal
+        },
+        create: {
+          id: 1,
+          capacidadAutos: capAutosFinal,
+          capacidadMotos: capMotosFinal,
+          capacidadDiscapacidad: capDiscFinal
+        }
       });
+
+      return {
+        capacidadAutos: capAutosFinal,
+        capacidadMotos: capMotosFinal,
+        capacidadDiscapacidad: capDiscFinal,
+        ocupados
+      };
+    }, { maxWait: 10000, timeout: 15000 });
+
+    if (txResultado.errorStatus) {
+      return res.status(txResultado.errorStatus).json({ error: txResultado.errorMsg });
     }
 
     const nuevaCapacidad = guardarCapacidad({
-      capacidadAutos: autosVal,
-      capacidadMotos: motosVal
+      capacidadAutos: txResultado.capacidadAutos,
+      capacidadMotos: txResultado.capacidadMotos,
+      capacidadDiscapacidad: txResultado.capacidadDiscapacidad
     });
 
-    await prisma.configuracionEspacios.upsert({
-      where: { id: 1 },
-      update: {
-        capacidadAutos: nuevaCapacidad.capacidadAutos,
-        capacidadMotos: nuevaCapacidad.capacidadMotos
-      },
-      create: {
-        id: 1,
-        capacidadAutos: nuevaCapacidad.capacidadAutos,
-        capacidadMotos: nuevaCapacidad.capacidadMotos
-      }
-    });
-
-    const estadoActualizado = calcularEstadoAforo(nuevaCapacidad, ocupados);
+    const estadoActualizado = calcularEstadoAforo(nuevaCapacidad, txResultado.ocupados);
 
     return res.json({
       mensaje: 'Capacidad de espacios actualizada correctamente.',

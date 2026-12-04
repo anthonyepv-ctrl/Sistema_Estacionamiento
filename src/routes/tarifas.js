@@ -24,6 +24,7 @@ router.get('/', async (req, res) => {
   try {
     const tarifas = await prisma.tarifa.findMany({
       where: {
+        estado: true,
         tipoVehiculo: {
           nombre: { not: 'Reserva Web' }
         }
@@ -59,14 +60,45 @@ router.put('/:id', autorizar('DUENO'), async (req, res) => {
   if (!validarMonto(precioHora) || !validarMonto(precioFraccion)) {
     return res.status(400).json({ error: 'Ingrese un monto numérico válido mayor a 0.00 (ej. 4.50).' });
   }
+  if (Number(precioFraccion) > Number(precioHora)) {
+    return res.status(400).json({ error: 'La tarifa por fracción no puede ser mayor que la tarifa por hora.' });
+  }
 
   try {
-    const tarifa = await prisma.tarifa.update({
-      where: { id },
-      data: {
-        precioHora: Number(precioHora),
-        precioFraccion: Number(precioFraccion)
+    const tarifa = await prisma.$transaction(async (tx) => {
+      const actual = await tx.tarifa.findUnique({ where: { id } });
+      if (!actual) {
+        const err = new Error('Tarifa no encontrada.');
+        err.code = 'P2025';
+        throw err;
       }
+
+      const estadiasActivas = await tx.estadia.count({
+        where: { idTarifa: id, horaSalida: null }
+      });
+
+      if (estadiasActivas > 0) {
+        await tx.tarifa.updateMany({
+          where: { idTipoVehiculo: actual.idTipoVehiculo, estado: true },
+          data: { estado: false }
+        });
+        return tx.tarifa.create({
+          data: {
+            idTipoVehiculo: actual.idTipoVehiculo,
+            precioHora: Number(precioHora),
+            precioFraccion: Number(precioFraccion),
+            estado: true
+          }
+        });
+      }
+
+      return tx.tarifa.update({
+        where: { id },
+        data: {
+          precioHora: Number(precioHora),
+          precioFraccion: Number(precioFraccion)
+        }
+      });
     });
 
     return res.json({

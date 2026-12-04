@@ -158,7 +158,8 @@ async function ejecutarPruebas() {
         dni: dniTest,
         celular: '987654321',
         usuario: usuarioTest,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const sesionConductor = await resReg.json();
@@ -251,10 +252,10 @@ async function ejecutarPruebas() {
     const resVehInvalido = await fetch(`${BASE_URL}/api/conductor/vehiculos`, {
       method: 'POST',
       headers: headersConductor,
-      body: JSON.stringify({ placa: 'AAA-000', tipo: 'auto' })
+      body: JSON.stringify({ placa: '123-ABC', tipo: 'auto' })
     });
     if (resVehInvalido.status !== 400) {
-      throw new Error('Se permitió registrar una placa repetitiva inválida AAA-000.');
+      throw new Error('Se permitió registrar una placa con formato inválido 123-ABC.');
     }
 
     const resVeh = await fetch(`${BASE_URL}/api/conductor/vehiculos`, {
@@ -506,7 +507,8 @@ async function ejecutarPruebas() {
         dni: dniTestB,
         celular: '987654322',
         usuario: usuarioTestB,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const sesionB = await resRegB.json();

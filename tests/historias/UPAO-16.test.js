@@ -31,9 +31,16 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `TFA-${suf.slice(1)}`, tipo: 'auto' }) });
     assert.strictEqual(rIng.status, 201);
     env.limpiar.estadiaIds.push(rIng.data.id);
-    const rSal = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIng.data.id, metodoPago: 'Efectivo' }) });
+    const rSal = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIng.data.id, metodoPago: 'POS' }) });
     assert.strictEqual(rSal.status, 200);
-    assert.strictEqual(Number(rSal.data.salida.monto), 3.25, 'La salida debe aplicar la tarifa recién actualizada');
+    assert.strictEqual(Number(rSal.data.salida.monto), 3.25, 'La salida electrónica debe aplicar el monto exacto de la tarifa recién actualizada');
+
+    const rIngEfec = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `TFB-${suf.slice(1)}`, tipo: 'auto' }) });
+    assert.strictEqual(rIngEfec.status, 201);
+    env.limpiar.estadiaIds.push(rIngEfec.data.id);
+    const rSalEfec = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIngEfec.data.id, metodoPago: 'Efectivo' }) });
+    assert.strictEqual(rSalEfec.status, 200);
+    assert.strictEqual(Number(rSalEfec.data.salida.monto), 3.20, 'El cobro en Efectivo debe aplicar redondeo BCRP a S/ 0.10 a favor del consumidor');
     console.log('✅ [UPAO-16 | Caso 1] Actualizar tarifa válida de automóvil');
 
     // ============================================================================

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const prisma = require('./prisma');
 
 // Secreto de firma. En producción se lee de AUTH_SECRET.
 // Cuenta con un fallback persistente para evitar que las sesiones de usuario mueran
@@ -12,6 +13,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET) {
 }
 
 const tokensRevocados = new Map();
+const revocadoAntesDe = new Map();
+let ultimoTickToken = 0;
+
+function siguienteMarcaTemporal() {
+  const ahora = Date.now();
+  ultimoTickToken = ahora > ultimoTickToken ? ahora : ultimoTickToken + 1;
+  return ultimoTickToken;
+}
+
 const limpiarRevocadosTimer = setInterval(() => {
   const ahora = Date.now();
   for (const [jti, exp] of tokensRevocados.entries()) {
@@ -37,6 +47,7 @@ function firmarToken(usuario) {
     usuario: usuario.usuario,
     nombre: usuario.nombre,
     rol: usuario.rol,
+    iat: siguienteMarcaTemporal(),
     exp: Date.now() + VIGENCIA_MS
   };
 
@@ -71,6 +82,10 @@ function verificarToken(token) {
 
   if (!payload || typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
   if (payload.jti && tokensRevocados.has(payload.jti)) return null;
+  if (payload.sub !== undefined && revocadoAntesDe.has(Number(payload.sub))) {
+    const corte = revocadoAntesDe.get(Number(payload.sub));
+    if (typeof payload.iat !== 'number' || payload.iat < corte) return null;
+  }
 
   return payload;
 }
@@ -90,18 +105,45 @@ function revocarToken(token) {
   return true;
 }
 
-/**
- * Middleware: exige un token válido y deja la sesión en req.sesion.
- */
-function autenticar(req, res, next) {
-  const sesion = verificarToken(leerTokenDeCabecera(req));
+function revocarSesionesDeUsuario(idUsuario) {
+  const id = Number(idUsuario);
+  if (!Number.isInteger(id) || id <= 0) return false;
+  revocadoAntesDe.set(id, siguienteMarcaTemporal());
+  return true;
+}
 
-  if (!sesion) {
+/**
+ * Middleware: exige un token válido y verifica en BD que el usuario siga activo.
+ */
+async function autenticar(req, res, next) {
+  const sesion = verificarToken(leerTokenDeCabecera(req));
+  const idUsuario = Number(sesion?.sub);
+
+  if (!sesion || !Number.isInteger(idUsuario) || idUsuario <= 0) {
     return res.status(401).json({ error: 'Sesión no válida o expirada. Inicie sesión nuevamente.' });
   }
 
-  req.sesion = sesion;
-  return next();
+  try {
+    const usuarioActual = await prisma.usuario.findUnique({
+      where: { id: idUsuario },
+      select: { id: true, usuario: true, nombre: true, rol: true, activo: true }
+    });
+
+    if (!usuarioActual || usuarioActual.activo === false) {
+      return res.status(401).json({ error: 'Sesión no válida o usuario deshabilitado. Inicie sesión nuevamente.' });
+    }
+
+    req.sesion = {
+      ...sesion,
+      usuario: usuarioActual.usuario,
+      nombre: usuarioActual.nombre,
+      rol: usuarioActual.rol
+    };
+    return next();
+  } catch (error) {
+    console.error('Error al validar sesión en base de datos:', error);
+    return res.status(500).json({ error: 'No se pudo validar la sesión actual.' });
+  }
 }
 
 /**
@@ -126,6 +168,7 @@ module.exports = {
   verificarToken,
   leerTokenDeCabecera,
   revocarToken,
+  revocarSesionesDeUsuario,
   autenticar,
   autorizar,
   ROLES: { DUENO: 'DUENO', RECEPCIONISTA: 'RECEPCIONISTA', CONDUCTOR: 'CONDUCTOR' }

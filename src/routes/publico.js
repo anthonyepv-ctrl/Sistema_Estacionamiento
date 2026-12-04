@@ -1,6 +1,7 @@
 const express = require('express');
 const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
+const { calcularMinimoEspaciosDiscapacidadA120 } = require('../utils/validaciones');
 const { expirarReservasVencidas } = require('./reservas');
 
 const router = express.Router();
@@ -43,6 +44,9 @@ async function obtenerEstadiasActivasPorTipo() {
 
   const ocupadosAutos = conteoPorId.get(idAutos) || 0;
   const ocupadosMotos = conteoPorId.get(idMotos) || 0;
+  const ocupadosDiscapacidad = idAutos
+    ? await prisma.estadia.count({ where: { idTipoVehiculo: idAutos, horaSalida: null, esPreferencial: true } })
+    : 0;
   const reservasVigentesAutos = reservasPorId.get(idAutos) || 0;
   const reservasVigentesMotos = reservasPorId.get(idMotos) || 0;
   const totalActivas = agrupado.reduce((acumulado, fila) => acumulado + fila._count._all, 0);
@@ -51,6 +55,7 @@ async function obtenerEstadiasActivasPorTipo() {
   return {
     ocupadosAutos,
     ocupadosMotos,
+    ocupadosDiscapacidad,
     otrosEnCochera,
     reservasVigentesAutos,
     reservasVigentesMotos,
@@ -77,6 +82,7 @@ router.get('/disponibilidad', async (req, res) => {
     const {
       ocupadosAutos,
       ocupadosMotos,
+      ocupadosDiscapacidad,
       otrosEnCochera,
       reservasVigentesAutos,
       reservasVigentesMotos,
@@ -86,6 +92,9 @@ router.get('/disponibilidad', async (req, res) => {
 
     const disponiblesAutos = calcularDisponibles(capacidad.capacidadAutos, ocupadosAutos, reservasVigentesAutos);
     const disponiblesMotos = calcularDisponibles(capacidad.capacidadMotos, ocupadosMotos, reservasVigentesMotos);
+    const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
+    const capDiscapacidad = capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120;
+    const disponiblesDiscapacidad = Math.max(0, Math.min(disponiblesAutos, capDiscapacidad - ocupadosDiscapacidad));
 
     const totalCapacidad = capacidad.capacidadAutos + capacidad.capacidadMotos;
     const totalEnCochera = ocupadosAutos + ocupadosMotos + otrosEnCochera;
@@ -118,6 +127,12 @@ router.get('/disponibilidad', async (req, res) => {
         disponibles: disponiblesMotos,
         precioHora: tarifaMotos.precioHora,
         precioFraccion: tarifaMotos.precioFraccion
+      },
+      discapacidad: {
+        capacidad: capDiscapacidad,
+        enCochera: ocupadosDiscapacidad,
+        disponibles: disponiblesDiscapacidad,
+        minimoLegalA120
       },
       total: {
         capacidad: totalCapacidad,

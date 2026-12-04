@@ -85,6 +85,7 @@
   function analizarPlacaMtc(limpio) {
     if (limpio.length >= 7) return { tipo: 'moto', corte: 3 };
     if (/^\d/.test(limpio)) return { tipo: 'moto', corte: 4 };
+    if (limpio.length === 6 && /^(CD|CC|MI|TA)\d{4}$/.test(limpio)) return { tipo: 'auto', corte: 2 };
     if (limpio.length === 6 && /\d{4}$/.test(limpio)) return { tipo: 'moto', corte: 2 };
     if (limpio.length === 6) {
       if (/^[A-Z][A-Z0-9]{2}\d{3}$/.test(limpio)) return { tipo: 'auto', corte: 3 };
@@ -386,12 +387,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cardDisponibilidad) cardDisponibilidad.style.display = '';
   }
 
+  let ultimoToastSesionExpiradaMs = 0;
+
   function mostrarToast(mensaje, esError = false) {
     if (!toastContainer) return;
 
+    const texto = String(mensaje ?? '').trim();
+    if (!texto) return;
+
+    if (texto === 'Sesión expirada.' && (Date.now() - ultimoToastSesionExpiradaMs) < 5000) {
+      return;
+    }
+
+    const yaVisible = Array.from(toastContainer.querySelectorAll('.toast'))
+      .some((el) => el.textContent === texto);
+    if (yaVisible) return;
+
     const toast = document.createElement('div');
     toast.className = `toast ${esError ? 'toast-error' : ''}`;
-    toast.textContent = mensaje;
+    toast.textContent = texto;
     toastContainer.appendChild(toast);
 
     setTimeout(() => {
@@ -476,8 +490,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sessionUserRole) sessionUserRole.textContent = '';
       if (sessionUserBadge) sessionUserBadge.textContent = '';
       mostrarPantalla('login');
-      mostrarToast('Su sesión expiró. Vuelva a iniciar sesión.', true);
-      throw new Error('Sesión expirada.');
+      const ahoraMs = Date.now();
+      if ((ahoraMs - ultimoToastSesionExpiradaMs) >= 4000) {
+        ultimoToastSesionExpiradaMs = ahoraMs;
+        mostrarToast('Su sesión expiró. Vuelva a iniciar sesión.', true);
+      }
+      const errSesion = new Error('Sesión expirada.');
+      errSesion.esSesionExpirada = true;
+      throw errSesion;
     }
 
     const datos = await respuesta.json().catch(() => ({}));
@@ -788,6 +808,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const previewTipo = document.getElementById('preview-tipo');
   const inputNotaIngreso = document.getElementById('input-nota-ingreso');
   const contadorNota = document.getElementById('contador-nota');
+  const checkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
+  const grupoPreferencialIngreso = document.getElementById('grupo-preferencial-ingreso');
 
   function actualizarContadorNota() {
     if (!inputNotaIngreso || !contadorNota) return;
@@ -801,7 +823,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const PLACA_REGEX = {
-    auto: /^[A-Z][A-Z0-9]{2}-?\d{3}$/,
+    auto: /^([A-Z][A-Z0-9]{2}-?\d{3}|(?:CD|CC|MI|TA)-?\d{4})$/,
     moto: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z][A-Z0-9][A-Z]-?\d{4})$/
   };
 
@@ -817,6 +839,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (/^\d/.test(limpio)) {
       return { tipo: 'moto', corte: 4 };
+    }
+
+    if (limpio.length === 6 && /^(CD|CC|MI|TA)\d{4}$/.test(limpio)) {
+      return { tipo: 'auto', corte: 2 };
     }
 
     if (limpio.length === 6 && /\d{4}$/.test(limpio)) {
@@ -892,13 +918,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return false;
     }
 
-    if (/-0{3,4}$/.test(valor) || /^0{4}-/.test(valor)) {
-      if (mostrarMensaje) {
-        mostrarErrorCampo(inputPlaca, 'La numeración 000/0000 no es válida en placas SUNARP/MTC.');
-      }
-      return false;
-    }
-
     limpiarErrores(inputPlaca);
     return true;
   }
@@ -906,6 +925,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function limpiarFormularioIngreso() {
     inputPlaca.value = '';
     selectTipoIngreso.value = 'auto';
+    if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
+    if (grupoPreferencialIngreso) grupoPreferencialIngreso.classList.remove('hidden');
     if (inputNotaIngreso) inputNotaIngreso.value = '';
     actualizarContadorNota();
     limpiarErrores(inputPlaca);
@@ -967,6 +988,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (selectTipoIngreso) {
     selectTipoIngreso.addEventListener('change', () => {
+      if (grupoPreferencialIngreso && checkPreferencialIngreso) {
+        const esAuto = selectTipoIngreso.value === 'auto';
+        grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
+        if (!esAuto) checkPreferencialIngreso.checked = false;
+      }
       actualizarVistaPrevia();
       if (inputPlaca.value.trim()) validarPlaca(true);
     });
@@ -975,6 +1001,64 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnLimpiarIngreso) {
     btnLimpiarIngreso.addEventListener('click', limpiarFormularioIngreso);
   }
+
+  function mostrarConstanciaIngreso({ placa, tipo, nota, esPreferencial, horaIngreso, codigoReserva }) {
+    const box = document.getElementById('box-ticket-ingreso');
+    const det = document.getElementById('ticket-ingreso-detalle');
+    if (!box || !det) return;
+    const fechaTxt = formatearFechaHoraLima(horaIngreso || new Date().toISOString());
+    const esc = window.escaparHtml;
+    const htmlInterno = `
+      <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
+      <div><strong>Placa:</strong> <span class="mono">${esc(placa)}</span> · <strong>Vehículo:</strong> ${esc(tipo || 'Automóvil')}${esPreferencial ? ' (Espacio Accesible Ley 29973)' : ''}</div>
+      <div><strong>Ingreso:</strong> <span class="mono">${esc(fechaTxt)}</span>${codigoReserva ? ` · <strong>Reserva:</strong> ${esc(codigoReserva)}` : ''}</div>
+      ${nota ? `<div><strong>Bienes / Observaciones declaradas:</strong> ${esc(nota)}</div>` : ''}
+      <div style="margin-top:4px;font-size:11px;">Ley N.° 29461: el establecimiento responde por la custodia del vehículo. En caso de extravío del ticket, se verifica con DNI y Tarjeta de Propiedad sin multas arbitrarias.</div>
+    `;
+    det.innerHTML = htmlInterno;
+    box.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-imprimir-ticket-ingreso')?.addEventListener('click', () => {
+    const det = document.getElementById('ticket-ingreso-detalle');
+    if (!det) return;
+    const win = window.open('', '_blank', 'width=420,height=520');
+    if (!win) { window.print(); return; }
+    win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Constancia de Ingreso — Cochera SP</title><style>body{font-family:sans-serif;padding:18px;font-size:13px;line-height:1.5;}</style></head><body><h3>Constancia de Ingreso Vehicular</h3>${det.innerHTML}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  });
+
+  function mostrarConstanciaSalida(salida) {
+    const box = document.getElementById('box-comprobante-salida');
+    const det = document.getElementById('comprobante-salida-detalle');
+    if (!box || !det || !salida) return;
+    const esc = window.escaparHtml;
+    const monto = Number(salida.monto || 0).toFixed(2);
+    const adelanto = Number(salida.adelantoReserva || 0);
+    const notaSunat = Number(salida.monto || 0) > 5
+      ? 'Emitir boleta de venta obligatoria (R.S. N.° 007-99/SUNAT · Nuevo RUS).'
+      : 'Boleta de venta a solicitud del consumidor (operación hasta S/ 5.00 · Nuevo RUS).';
+    det.innerHTML = `
+      <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
+      <div><strong>Placa:</strong> <span class="mono">${esc(salida.placa)}</span> · <strong>Método:</strong> ${esc(salida.metodoPago)}</div>
+      <div><strong>Permanencia:</strong> ${esc(String(salida.tiempoHoras ?? 0))}h ${esc(String(salida.tiempoFraccion ?? 0))}m · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}</div>
+      <div style="margin-top:4px;font-size:11px;">${esc(notaSunat)}</div>
+    `;
+    box.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-imprimir-comprobante-salida')?.addEventListener('click', () => {
+    const det = document.getElementById('comprobante-salida-detalle');
+    if (!det) return;
+    const win = window.open('', '_blank', 'width=420,height=520');
+    if (!win) { window.print(); return; }
+    win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Constancia de Salida — Cochera SP</title><style>body{font-family:sans-serif;padding:18px;font-size:13px;line-height:1.5;}</style></head><body><h3>Constancia de Salida y Pago</h3>${det.innerHTML}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  });
 
   if (formIngreso) {
     formIngreso.addEventListener('submit', async (e) => {
@@ -992,7 +1076,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const datosIngreso = {
         placa,
         tipo,
-        nota: notaValor.length > 0 ? notaValor : null
+        nota: notaValor.length > 0 ? notaValor : null,
+        esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto')
       };
 
       const reservaActiva = window.reservasModulo
@@ -1028,6 +1113,14 @@ document.addEventListener('DOMContentLoaded', () => {
         mostrarToast(
           ingreso.mensaje || (reservaActiva ? 'Reserva confirmada e ingreso registrado.' : `Ingreso registrado: Placa [${placa}]`)
         );
+        mostrarConstanciaIngreso({
+          placa: ingreso.placa || placa,
+          tipo: ingreso.tipo || (tipo === 'auto' ? 'Automóvil / Camioneta' : 'Motocicleta'),
+          nota: ingreso.nota ?? (notaValor || ''),
+          esPreferencial: Boolean(ingreso.esPreferencial ?? datosIngreso.esPreferencial),
+          horaIngreso: ingreso.horaIngreso,
+          codigoReserva: reservaActiva?.codigo || null
+        });
         limpiarFormularioIngreso();
       } catch (error) {
         mostrarToast(error.message, true);
@@ -1073,7 +1166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const diffMs = Math.max(0, ahoraMs - new Date(horaIngreso).getTime());
     const horas = Math.floor(diffMs / 3600000);
     const minutos = Math.floor((diffMs % 3600000) / 60000);
-    const hayFraccion = diffMs % 3600000 > 0;
+    const hayFraccion = (diffMs % 3600000 > 0) || horas === 0;
     return { horas, minutos, hayFraccion };
   }
 
@@ -1259,7 +1352,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (tarifaAplicada) {
       const bruto = montoDeCobro(tarifaAplicada, cobro);
-      const neto = Math.max(0, Number((bruto - adelanto).toFixed(2)));
+      const netoExacto = Math.max(0, Number((bruto - adelanto).toFixed(2)));
+      const metodoActual = selectMetodoPago?.value || 'Efectivo';
+      const neto = metodoActual === 'Efectivo'
+        ? Number((Math.floor((netoExacto * 10) + 1e-9) / 10).toFixed(2))
+        : netoExacto;
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
     } else {
@@ -1333,6 +1430,12 @@ document.addEventListener('DOMContentLoaded', () => {
     btnCancelarSalida.addEventListener('click', limpiarSalida);
   }
 
+  if (selectMetodoPago) {
+    selectMetodoPago.addEventListener('change', () => {
+      if (activoSeleccionado) mostrarResumen(activoSeleccionado);
+    });
+  }
+
   if (btnRegistrarSalida) {
     btnRegistrarSalida.addEventListener('click', async () => {
       if (!activoSeleccionado) {
@@ -1357,6 +1460,9 @@ document.addEventListener('DOMContentLoaded', () => {
         eliminarNotaLocal(activoSeleccionado.placa);
 
         mostrarToast(respuesta.mensaje || 'Salida registrada exitosamente.');
+        if (respuesta?.salida) {
+          mostrarConstanciaSalida(respuesta.salida);
+        }
         await cargarSalida();
       } catch (error) {
         mostrarToast(error.message, true);
@@ -1549,7 +1655,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         data-id="${Number(u.id)}"
                         data-usuario="${window.escaparHtml(u.usuario)}"
                         data-nombre="${window.escaparHtml(u.nombre)}"
-                        data-rol="${window.escaparHtml(u.rol)}">
+                        data-rol="${window.escaparHtml(u.rol)}"
+                        data-celular="${window.escaparHtml(u.celular || '')}">
                         Editar
                       </button>
                     ` : ''}
@@ -1571,7 +1678,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: b.getAttribute('data-id'),
                 usuario: b.getAttribute('data-usuario'),
                 nombre: b.getAttribute('data-nombre'),
-                rol: b.getAttribute('data-rol')
+                rol: b.getAttribute('data-rol'),
+                celular: b.getAttribute('data-celular') || ''
               });
             });
           });
@@ -1605,16 +1713,16 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
           tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => `
             <tr>
-              <td class="mono">${window.escaparHtml(r.codigo)}</td>
+              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small></td>
               <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
-              <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small></td>
-              <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span></td>
-              <td>${window.escaparHtml(r.detalle)}</td>
+              <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
+              <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
+              <td>${window.escaparHtml(r.detalle)}${r.respuestaProveedor ? `<br><small style="color:#065F46;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</small>` : ''}</td>
               <td>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
                   <span class="badge ${r.estado === 'ATENDIDO' ? 'badge-success' : 'badge-danger'}">${window.escaparHtml(r.estado)}</span>
                   <button type="button" class="btn btn-secondary btn-sm btn-estado-reclamo"
-                    data-id="${Number(r.id)}" data-estado="${window.escaparHtml(r.estado)}">
+                    data-id="${Number(r.id)}" data-codigo="${window.escaparHtml(r.codigo)}" data-estado="${window.escaparHtml(r.estado)}" data-respuesta="${window.escaparHtml(r.respuestaProveedor || '')}">
                     ${r.estado === 'ATENDIDO' ? 'Reabrir' : 'Marcar atendido'}
                   </button>
                 </div>
@@ -1626,8 +1734,16 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', async (e) => {
               const boton = e.currentTarget;
               const id = Number(boton.getAttribute('data-id'));
+              const codigo = boton.getAttribute('data-codigo') || '';
               const estadoActual = boton.getAttribute('data-estado');
+              const respPrevia = boton.getAttribute('data-respuesta') || '';
               const nuevoEstado = estadoActual === 'ATENDIDO' ? 'PENDIENTE' : 'ATENDIDO';
+
+              if (nuevoEstado === 'ATENDIDO' && typeof abrirModalResponderReclamo === 'function') {
+                abrirModalResponderReclamo({ id, codigo, respuestaProveedor: respPrevia });
+                return;
+              }
+
               boton.disabled = true;
               try {
                 await pedirApi(`/api/reclamos/${id}`, {
@@ -1718,13 +1834,14 @@ document.addEventListener('DOMContentLoaded', () => {
     editUsrErrorEl.classList.remove('hidden');
   }
 
-  function abrirModalEditarUsuario({ id, usuario, nombre, rol }) {
+  function abrirModalEditarUsuario({ id, usuario, nombre, rol, celular }) {
     if (!modalEditarUsuario) return;
     limpiarErrorEditUsr();
     const idEl = document.getElementById('edit-usr-id');
     const lblEl = document.getElementById('edit-usr-usuario-label');
     const nomEl = document.getElementById('edit-usr-nombre');
     const rolEl = document.getElementById('edit-usr-rol');
+    const celEl = document.getElementById('edit-usr-celular');
     const pwdEl = document.getElementById('edit-usr-password');
     const esMismo = window.sesionActual && usuario === window.sesionActual.usuario;
 
@@ -1735,6 +1852,7 @@ document.addEventListener('DOMContentLoaded', () => {
       rolEl.value = rol === 'DUENO' ? 'DUENO' : 'RECEPCIONISTA';
       rolEl.disabled = Boolean(esMismo);
     }
+    if (celEl) celEl.value = celular || '';
     if (pwdEl) pwdEl.value = '';
     modalEditarUsuario.classList.remove('hidden');
     if (nomEl) nomEl.focus();
@@ -1743,6 +1861,86 @@ document.addEventListener('DOMContentLoaded', () => {
   function cerrarModalEditarUsuario() {
     if (modalEditarUsuario) modalEditarUsuario.classList.add('hidden');
     limpiarErrorEditUsr();
+  }
+
+  const modalResponderReclamo = document.getElementById('modal-responder-reclamo');
+  const formResponderReclamo = document.getElementById('form-responder-reclamo');
+  const respRecErrorEl = document.getElementById('resp-rec-error');
+  const btnCancelarRespRec = document.getElementById('btn-cancelar-resp-rec');
+
+  function limpiarErrorRespRec() {
+    if (respRecErrorEl) {
+      respRecErrorEl.textContent = '';
+      respRecErrorEl.classList.add('hidden');
+    }
+  }
+
+  function mostrarErrorRespRec(mensaje) {
+    if (!respRecErrorEl) return;
+    respRecErrorEl.textContent = mensaje;
+    respRecErrorEl.classList.remove('hidden');
+  }
+
+  function abrirModalResponderReclamo({ id, codigo, respuestaProveedor }) {
+    if (!modalResponderReclamo) return;
+    limpiarErrorRespRec();
+    const idEl = document.getElementById('resp-rec-id');
+    const lblEl = document.getElementById('resp-rec-codigo-label');
+    const txtEl = document.getElementById('resp-rec-texto');
+    if (idEl) idEl.value = String(id || '');
+    if (lblEl) lblEl.textContent = `Hoja de reclamación: ${codigo || '—'}`;
+    if (txtEl) txtEl.value = respuestaProveedor || '';
+    modalResponderReclamo.classList.remove('hidden');
+    if (txtEl) txtEl.focus();
+  }
+
+  function cerrarModalResponderReclamo() {
+    if (modalResponderReclamo) modalResponderReclamo.classList.add('hidden');
+    limpiarErrorRespRec();
+  }
+
+  if (btnCancelarRespRec) {
+    btnCancelarRespRec.addEventListener('click', cerrarModalResponderReclamo);
+  }
+  if (modalResponderReclamo) {
+    modalResponderReclamo.addEventListener('click', (e) => {
+      if (e.target === modalResponderReclamo) cerrarModalResponderReclamo();
+    });
+  }
+  if (formResponderReclamo) {
+    formResponderReclamo.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      limpiarErrorRespRec();
+      const id = Number(document.getElementById('resp-rec-id')?.value || 0);
+      const respuestaProveedor = (document.getElementById('resp-rec-texto')?.value || '').trim();
+      const btnGuardar = document.getElementById('btn-guardar-resp-rec');
+      if (!id) return;
+      if (!respuestaProveedor || /[<>]/.test(respuestaProveedor)) {
+        mostrarErrorRespRec('Ingrese una respuesta válida para el consumidor (sin símbolos < ni >).');
+        return;
+      }
+      if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.classList.add('loading');
+      }
+      try {
+        await pedirApi(`/api/reclamos/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ estado: 'ATENDIDO', respuestaProveedor })
+        });
+        cerrarModalResponderReclamo();
+        mostrarToast('Reclamo atendido y respuesta registrada');
+        await cargarModuloUsuarios();
+      } catch (err) {
+        mostrarErrorRespRec(err.message);
+        mostrarToast(err.message, true);
+      } finally {
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          btnGuardar.classList.remove('loading');
+        }
+      }
+    });
   }
 
   if (btnCancelarEditUsr) {
@@ -1762,12 +1960,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const nombre = (document.getElementById('edit-usr-nombre')?.value || '').trim();
       const rolSelect = document.getElementById('edit-usr-rol');
       const rol = rolSelect ? rolSelect.value : 'RECEPCIONISTA';
+      const celular = (document.getElementById('edit-usr-celular')?.value || '').trim();
       const contrasena = document.getElementById('edit-usr-password')?.value || '';
       const btnGuardar = document.getElementById('btn-guardar-edit-usr');
 
       if (!id) return;
-      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
-        const msg = 'Ingrese un nombre válido (3 a 100 caracteres, sin símbolos < ni >).';
+      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+        const msg = 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).';
+        mostrarErrorEditUsr(msg);
+        mostrarToast(msg, true);
+        return;
+      }
+      if (celular && !/^9\d{8}$/.test(celular)) {
+        const msg = 'El celular debe tener 9 dígitos e iniciar con 9.';
         mostrarErrorEditUsr(msg);
         mostrarToast(msg, true);
         return;
@@ -1779,7 +1984,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const payload = { nombre };
+      const payload = { nombre, celular: celular || null };
       if (rolSelect && !rolSelect.disabled) {
         payload.rol = rol;
       }
@@ -1797,7 +2002,11 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify(payload)
         });
         if (window.sesionActual && resp?.usuario && resp.usuario.usuario === window.sesionActual.usuario) {
+          if (resp.token) {
+            window.sesionActual.token = resp.token;
+          }
           window.sesionActual.nombre = resp.usuario.nombre;
+          guardarSesion(window.sesionActual);
           if (sessionUserName) sessionUserName.textContent = resp.usuario.nombre;
           actualizarAvatarUsuario(resp.usuario.nombre);
         }
@@ -1893,10 +2102,14 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       try {
-        await pedirApi('/api/auth/cambiar-contrasena', {
+        const resp = await pedirApi('/api/auth/cambiar-contrasena', {
           method: 'PUT',
           body: JSON.stringify({ contrasenaActual, contrasenaNueva })
         });
+        if (resp?.token && window.sesionActual) {
+          window.sesionActual.token = resp.token;
+          guardarSesion(window.sesionActual);
+        }
         formCambiarContrasena.reset();
         cerrarModalCambiarContrasena();
         mostrarToast('Contraseña actualizada correctamente');

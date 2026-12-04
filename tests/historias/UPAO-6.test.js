@@ -63,7 +63,8 @@ const { assert, iniciarEntorno } = require('./_helper');
     // ============================================================================
     // CASO DE PRUEBA 4: Placa inválida, prohibida o campos vacíos
     // ============================================================================
-    assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: 'AAA-000', tipo: 'auto' }) })).status, 400);
+    assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '123-ABC', tipo: 'auto' }) })).status, 400);
+    assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: 'A-12345', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '123456', tipo: 'auto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: '123456', tipo: 'moto' }) })).status, 400);
     assert.strictEqual((await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: 'ABCDEF', tipo: 'auto' }) })).status, 400);
@@ -146,12 +147,31 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.click('#btn-limpiar-ingreso');
       await page.locator('#input-placa').pressSequentially('aaa000', { delay: 15 });
       await page.locator('#input-placa').blur();
-      const err000 = await page.evaluate(() => ({
-        err: document.getElementById('input-placa').classList.contains('error'),
-        msg: document.getElementById('input-placa').parentElement.querySelector('.input-feedback')?.textContent?.trim() || ''
+      const ok000 = await page.evaluate(() => ({
+        val: document.getElementById('input-placa').value,
+        tipo: document.getElementById('select-tipo-ingreso').value,
+        err: document.getElementById('input-placa').classList.contains('error')
       }));
-      assert.strictEqual(err000.err, true);
-      assert.ok(err000.msg.includes('000/0000'));
+      assert.strictEqual(ok000.val, 'AAA-000');
+      assert.strictEqual(ok000.tipo, 'auto');
+      assert.strictEqual(ok000.err, false, 'Serie terminada en -000 debe aceptarse según D.S. 017-2008-MTC');
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('cd0123', { delay: 15 });
+      await page.locator('#input-placa').blur();
+      const okDipl = await page.evaluate(() => ({
+        val: document.getElementById('input-placa').value,
+        tipo: document.getElementById('select-tipo-ingreso').value,
+        err: document.getElementById('input-placa').classList.contains('error')
+      }));
+      assert.strictEqual(okDipl.val, 'CD-0123');
+      assert.strictEqual(okDipl.tipo, 'auto');
+      assert.strictEqual(okDipl.err, false, 'Placa diplomática CD-0123 debe aceptarse como auto');
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.locator('#input-placa').pressSequentially('123abc', { delay: 15 });
+      await page.locator('#input-placa').blur();
+      assert.strictEqual(await page.evaluate(() => document.getElementById('input-placa').classList.contains('error')), true, 'Formato invertido 123-ABC debe marcar error inline');
 
       await page.click('#btn-limpiar-ingreso');
       await page.locator('#input-placa').pressSequentially('tpx123', { delay: 15 });

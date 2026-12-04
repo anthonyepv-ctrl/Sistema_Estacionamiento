@@ -17,7 +17,7 @@
     <div class="brand-section" id="btn-brand-inicio" role="button" tabindex="0" title="Ir a la portada pública de Cochera SP">
       <div class="brand-logo">SP</div>
       <div class="brand-info">
-        <h1>COCHERA NO ES</h1>
+        <h1>COCHERA SP</h1>
         <p>Estacionamiento y Reserva Online</p>
       </div>
     </div>
@@ -113,6 +113,10 @@
           </select>
         </div>
         <div class="form-group">
+          <label for="edit-usr-celular" class="form-label"><span>Celular (opcional, 9 dígitos)</span></label>
+          <input type="tel" id="edit-usr-celular" class="input-control mono" maxlength="9" inputmode="numeric" placeholder="Ej. 987654321">
+        </div>
+        <div class="form-group">
           <label for="edit-usr-password" class="form-label"><span>Nueva contraseña (opcional, mín. 6 caracteres)</span></label>
           <input type="password" id="edit-usr-password" class="input-control" maxlength="72" placeholder="Dejar vacío para mantener la clave actual" autocomplete="new-password">
         </div>
@@ -120,6 +124,28 @@
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
           <button type="button" id="btn-cancelar-edit-usr" class="btn btn-secondary">Cancelar</button>
           <button type="submit" id="btn-guardar-edit-usr" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Responder y marcar atendido un reclamo (Dueño, Anexo I D.S. 011-2011-PCM) -->
+  <div id="modal-responder-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-responder-reclamo">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 id="titulo-responder-reclamo">Registrar Respuesta al Reclamo</h3>
+        <p class="caption" id="resp-rec-codigo-label" style="margin-top: 2px;">—</p>
+      </div>
+      <form id="form-responder-reclamo" novalidate style="margin-top: 14px;">
+        <input type="hidden" id="resp-rec-id">
+        <div class="form-group">
+          <label for="resp-rec-texto" class="form-label"><span>Acciones adoptadas y respuesta al consumidor</span><span class="required">*</span></label>
+          <textarea id="resp-rec-texto" class="input-control textarea-nota" rows="4" maxlength="1000" placeholder="Detalle las acciones adoptadas y la solución brindada dentro del plazo legal de 15 días hábiles..." required></textarea>
+        </div>
+        <div id="resp-rec-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" id="btn-cancelar-resp-rec" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-guardar-resp-rec" class="btn btn-primary">Confirmar y Marcar Atendido</button>
         </div>
       </form>
     </div>
@@ -739,6 +765,13 @@
               </select>
             </div>
 
+            <div class="form-group" id="grupo-preferencial-ingreso">
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text1); cursor: pointer;">
+                <input type="checkbox" id="check-preferencial-ingreso">
+                <span>Espacio accesible / preferencial (CONADIS · Ley N.° 29973)</span>
+              </label>
+            </div>
+
             <!-- Notas / Observaciones del Vehículo (UPAO-9) -->
             <div class="form-group">
               <label for="input-nota-ingreso" class="form-label">
@@ -785,6 +818,12 @@
           <div class="preview-row">
             <span class="caption">Estado</span>
             <span class="badge badge-success" id="preview-estado">OCUPADO</span>
+          </div>
+
+          <div id="box-ticket-ingreso" class="hidden" style="margin-top: 16px; background: #F0FDF4; border: 1px solid #86EFAC; border-radius: 8px; padding: 12px;">
+            <strong style="color: #166534; display: block; margin-bottom: 6px;">Constancia de Ingreso (Ley N.° 29461)</strong>
+            <div id="ticket-ingreso-detalle" class="caption" style="color: #14532D; line-height: 1.45;"></div>
+            <button type="button" id="btn-imprimir-ticket-ingreso" class="btn btn-secondary btn-sm" style="margin-top: 10px;">Imprimir Constancia de Ingreso</button>
           </div>
         </div>
 
@@ -914,6 +953,12 @@
               </button>
             </div>
           </div>
+
+          <div id="box-comprobante-salida" class="hidden" style="margin-top: 16px; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 12px;">
+            <strong style="color: #1E3A8A; display: block; margin-bottom: 6px;">Constancia de Salida y Pago</strong>
+            <div id="comprobante-salida-detalle" class="caption" style="color: #1E3A8A; line-height: 1.45;"></div>
+            <button type="button" id="btn-imprimir-comprobante-salida" class="btn btn-secondary btn-sm" style="margin-top: 10px;">Imprimir Constancia de Salida</button>
+          </div>
         </div>
 
       </div>
@@ -947,6 +992,7 @@
               <p>Disponibles: <span class="badge badge-success mono" id="autos-disponibles">0</span></p>
               <p>Ocupados: <span class="badge badge-danger mono" id="autos-ocupados">0</span></p>
             </div>
+            <p class="caption" id="aforo-discapacidad-resumen" style="margin: 6px 0 8px;">Accesibles (Ley 29973): <span class="mono" id="discapacidad-disponibles">0</span> / <span class="mono" id="discapacidad-capacidad">1</span> libres</p>
             <div class="progress-container">
               <div class="progress-bar bar-autos" id="progress-autos" style="width: 0%;"></div>
             </div>
@@ -980,6 +1026,11 @@
             <div class="form-group" style="flex: 1; min-width: 160px; margin-bottom: 0;">
               <label for="input-cap-motos" class="form-label"><span>Capacidad Motos</span><span class="required">*</span></label>
               <input type="number" id="input-cap-motos" class="input-control mono" min="1" max="5000" required>
+            </div>
+            <div class="form-group" style="flex: 1; min-width: 190px; margin-bottom: 0;">
+              <label for="input-cap-discapacidad" class="form-label"><span>Espacios Accesibles (A.120)</span><span class="required">*</span></label>
+              <input type="number" id="input-cap-discapacidad" class="input-control mono" min="1" max="5000" required>
+              <small class="caption" id="hint-cap-discapacidad" style="display:block;margin-top:4px;">Mínimo legal Norma A.120: 1</small>
             </div>
             <button type="submit" id="btn-guardar-capacidad" class="btn btn-primary">Guardar Capacidad</button>
           </form>
@@ -1423,10 +1474,14 @@
                 <span class="caption">Reservas vigentes:</span>
                 <span class="info-val mono" id="disp-reservas-autos">0</span>
               </div>
+              <div class="info-row">
+                <span class="caption">Accesibles (Ley 29973):</span>
+                <span class="info-val mono" id="disp-discapacidad-info">--</span>
+              </div>
             </div>
 
             <!-- Caja destacada de cupos disponibles -->
-            <div class="cupos-destacados-box" id="cupos-box-autos">
+            <div class="cupos-destacados-box" id="cupos-box-autos" role="status" aria-live="polite">
               <span class="cupos-numero mono" id="disp-cupos-autos">--</span>
               <span class="cupos-texto" id="disp-texto-autos">espacios disponibles</span>
             </div>
@@ -1484,7 +1539,7 @@
             </div>
 
             <!-- Caja destacada de cupos disponibles -->
-            <div class="cupos-destacados-box" id="cupos-box-motos">
+            <div class="cupos-destacados-box" id="cupos-box-motos" role="status" aria-live="polite">
               <span class="cupos-numero mono" id="disp-cupos-motos">--</span>
               <span class="cupos-texto" id="disp-texto-motos">espacios disponibles</span>
             </div>
@@ -1557,7 +1612,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
           </div>
           <h3>Ubicación en Trujillo</h3>
-          <p class="caption">Av. América Sur 3145, atención continua de lunes a domingo de 06:00 a 23:00 h.</p>
+          <p class="caption">Av. América Sur 3145, atención continua las 24 horas de lunes a domingo.</p>
         </div>
       </section>
 
@@ -1568,8 +1623,8 @@
             <p class="caption"><strong>Titular legal:</strong> FLORES LEONARDO ALBERTH JAIR</p>
             <p class="caption"><strong>RUC:</strong> <span class="mono">10607991664</span></p>
             <p class="caption"><strong>Dirección:</strong> Av. América Sur 3145, Trujillo, La Libertad, Perú</p>
-            <p class="caption"><strong>Horario de atención:</strong> Lunes a Domingo, 06:00 a 23:00 h</p>
-            <p class="caption">Precios expresados en soles (PEN). Comprobante digital inmediato y boleta de venta a solicitud en recepción.</p>
+            <p class="caption"><strong>Horario de atención:</strong> Lunes a Domingo, 24 horas (Ley N.° 29461)</p>
+            <p class="caption">Precios expresados en soles (PEN). Nuevo RUS: boleta de venta obligatoria desde S/ 5.00 (R.S. N.° 007-99/SUNAT) y a solicitud por montos menores.</p>
           </div>
           <div>
             <h4>Contacto y Medios de Pago</h4>
@@ -1613,7 +1668,7 @@
             <button type="button" class="btn btn-secondary btn-sm" id="btn-cerrar-modal-reclamo">Cerrar</button>
           </div>
           <form id="form-libro-reclamaciones" style="margin-top: 14px;" novalidate>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
               <div class="form-group">
                 <label for="rec-tipo" class="form-label"><span>Tipo</span><span class="required">*</span></label>
                 <select id="rec-tipo" class="input-control" required>
@@ -1622,7 +1677,14 @@
                 </select>
               </div>
               <div class="form-group">
-                <label for="rec-servicio" class="form-label"><span>Servicio</span><span class="required">*</span></label>
+                <label for="rec-tipo-bien" class="form-label"><span>Bien contratado</span><span class="required">*</span></label>
+                <select id="rec-tipo-bien" class="input-control" required>
+                  <option value="SERVICIO">Servicio</option>
+                  <option value="PRODUCTO">Producto</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rec-servicio" class="form-label"><span>Descripción del bien</span><span class="required">*</span></label>
                 <input type="text" id="rec-servicio" class="input-control" value="Reserva web / Estacionamiento" maxlength="100" required>
                 <div class="input-feedback" id="feedback-rec-servicio"></div>
               </div>
@@ -1632,6 +1694,26 @@
               <input type="text" id="rec-nombre" class="input-control" placeholder="Nombre del consumidor" maxlength="120" required>
               <div class="input-feedback" id="feedback-rec-nombre"></div>
             </div>
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); cursor: pointer;">
+                <input type="checkbox" id="rec-es-menor">
+                <span>El consumidor afectado es menor de edad (consignar padre, madre o apoderado)</span>
+              </label>
+            </div>
+            <div id="box-rec-apoderado" class="hidden" style="background: #F9FAFB; padding: 10px; border-radius: 8px; border: 1px solid #E5E7EB; margin-bottom: 12px;">
+              <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="rec-nombre-apoderado" class="form-label"><span>Padre, madre o apoderado</span><span class="required">*</span></label>
+                  <input type="text" id="rec-nombre-apoderado" class="input-control" placeholder="Nombre completo del adulto responsable" maxlength="120">
+                  <div class="input-feedback" id="feedback-rec-nombre-apoderado"></div>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="rec-doc-apoderado" class="form-label"><span>Doc. del apoderado (DNI/CE/Pas.)</span><span class="required">*</span></label>
+                  <input type="text" id="rec-doc-apoderado" class="input-control mono" placeholder="DNI 8 dígitos" maxlength="15">
+                  <div class="input-feedback" id="feedback-rec-doc-apoderado"></div>
+                </div>
+              </div>
+            </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
               <div class="form-group">
                 <label for="rec-tipo-doc" class="form-label"><span>Documento</span><span class="required">*</span></label>
@@ -1639,6 +1721,7 @@
                   <option value="DNI">DNI</option>
                   <option value="CE">CE</option>
                   <option value="RUC">RUC</option>
+                  <option value="PASAPORTE">Pasaporte</option>
                 </select>
               </div>
               <div class="form-group">
@@ -1689,6 +1772,9 @@
               </label>
               <div class="input-feedback" id="feedback-rec-privacidad"></div>
             </div>
+            <p class="caption" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px 10px;color:#1E3A8A;margin-top:8px;">
+              La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI. El proveedor dará respuesta en un plazo máximo de 15 días hábiles improrrogables (Ley N.° 31435).
+            </p>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px;">
               <button type="button" id="btn-cancelar-reclamo" class="btn btn-secondary">Cancelar</button>
               <button type="submit" id="btn-enviar-reclamo" class="btn btn-primary">Registrar Hoja de Reclamación</button>
@@ -1700,6 +1786,8 @@
             <p style="margin: 4px 0;"><strong>Código:</strong> <span id="rec-constancia-codigo" class="mono" style="font-size: 16px; color: #1E3A8A; font-weight: 700;">—</span></p>
             <p style="margin: 4px 0;"><strong>Consumidor:</strong> <span id="rec-constancia-nombre">—</span></p>
             <p style="margin: 4px 0;"><strong>Fecha:</strong> <span id="rec-constancia-fecha" class="mono">—</span></p>
+            <p style="margin: 4px 0;"><strong>Fecha límite de respuesta:</strong> <span id="rec-constancia-limite" class="mono">—</span></p>
+            <p class="caption" style="color: #065F46; margin-top: 8px;">La formulación del reclamo no impide acudir a otras vías ni es requisito previo para denunciar ante el INDECOPI. Imprima o guarde esta constancia como cargo de recepción (copia referencial para el correo registrado).</p>
             <div style="display: flex; gap: 10px; margin-top: 12px;">
               <button type="button" id="btn-imprimir-constancia-reclamo" class="btn btn-secondary btn-sm">Imprimir Constancia</button>
               <button type="button" id="btn-nuevo-reclamo" class="btn btn-primary btn-sm">Registrar otro</button>

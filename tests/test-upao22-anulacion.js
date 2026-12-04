@@ -122,7 +122,7 @@ async function ejecutarSuiteUpao22() {
       const r = await fetch(`${BASE_URL}/api/auth/registro-conductor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre: `Cond ${usuario}`, dni, celular: '987654321', usuario, contrasena: 'password123' })
+        body: JSON.stringify({ nombre: `Cond ${usuario}`, dni, celular: '987654321', usuario, contrasena: 'password123', aceptoTerminos: true })
       });
       const d = await r.json();
       if (r.status !== 201 || !d.token) throw new Error(`Fallo registro ${usuario}: ${JSON.stringify(d)}`);

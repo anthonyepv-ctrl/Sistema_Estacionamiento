@@ -11,11 +11,18 @@ const router = express.Router();
 const LLAVE_LOCK_AFORO = 770000;
 
 router.post('/', async (req, res) => {
-  const { placa: placaRaw, tipo, nota } = req.body || {};
+  const { placa: placaRaw, tipo, nota, esPreferencial = false } = req.body || {};
   const validacion = validarPlacaYTipo(placaRaw, tipo);
 
   if (!validacion.ok) {
     return res.status(400).json({ error: validacion.error });
+  }
+
+  if (typeof esPreferencial !== 'boolean') {
+    return res.status(400).json({ error: 'El indicador de espacio preferencial debe ser verdadero o falso.' });
+  }
+  if (esPreferencial && tipo !== 'auto') {
+    return res.status(400).json({ error: 'Los espacios accesibles (Ley N.° 29973) aplican únicamente para automóviles.' });
   }
 
   const { placa, config } = validacion;
@@ -111,6 +118,17 @@ router.post('/', async (req, res) => {
         throw err;
       }
 
+      if (esPreferencial) {
+        const ocupadosPreferenciales = await tx.estadia.count({
+          where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null, esPreferencial: true }
+        });
+        if (ocupadosPreferenciales >= (capacidadConfig.capacidadDiscapacidad || 0)) {
+          const err = new Error('No hay espacios accesibles (Ley N.° 29973) disponibles en este momento.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
       return tx.estadia.create({
         data: {
           placa,
@@ -118,7 +136,8 @@ router.post('/', async (req, res) => {
           idTarifa: tarifa.id,
           idUsuario: usuario.id,
           horaIngreso: new Date(),
-          nota: notaFinal
+          nota: notaFinal,
+          esPreferencial: Boolean(esPreferencial)
         }
       });
     });
@@ -127,6 +146,7 @@ router.post('/', async (req, res) => {
       id: estadia.id,
       placa: estadia.placa,
       tipo: tipoVehiculo.nombre,
+      esPreferencial: Boolean(estadia.esPreferencial),
       horaIngreso: estadia.horaIngreso,
       nota: estadia.nota,
       idUsuario: usuario.id,

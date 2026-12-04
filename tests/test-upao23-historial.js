@@ -64,7 +64,8 @@ async function runUpao23() {
         dni: dniA,
         celular: '987111222',
         usuario: userA,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     assert.strictEqual(rA.status, 201);
@@ -77,7 +78,8 @@ async function runUpao23() {
         dni: dniB,
         celular: '987333444',
         usuario: userB,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     assert.strictEqual(rB.status, 201);

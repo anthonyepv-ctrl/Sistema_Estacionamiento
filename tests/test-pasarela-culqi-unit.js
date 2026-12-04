@@ -171,7 +171,8 @@ async function ejecutarPruebasUnitarias() {
         dni: dniTest,
         celular: '987650001',
         usuario: usuarioTest,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const sesionCond = await resReg.json();

@@ -47,7 +47,8 @@ async function runE2EHistorial() {
         dni: `7512${suf}`,
         celular: '987654321',
         usuario: usuarioCond,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const sesCond = await rCond.json();

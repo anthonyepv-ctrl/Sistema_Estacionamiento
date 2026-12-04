@@ -1,7 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/prisma');
-const { parsearIdEntero } = require('../utils/validaciones');
+const { parsearIdEntero, tieneLetrasReales } = require('../utils/validaciones');
+const { firmarToken, revocarSesionesDeUsuario } = require('../config/auth');
 
 const router = express.Router();
 const REGEX_USUARIO = /^[a-zA-Z0-9._-]{4,50}$/;
@@ -44,8 +45,8 @@ router.post('/', async (req, res) => {
   if (!REGEX_USUARIO.test(usuarioLimpio)) {
     return res.status(400).json({ error: 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.' });
   }
-  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio)) {
-    return res.status(400).json({ error: 'Ingrese un nombre válido (3 a 100 caracteres, sin símbolos < ni >).' });
+  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio) || !tieneLetrasReales(nombreLimpio, 2)) {
+    return res.status(400).json({ error: 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).' });
   }
   if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
     return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
@@ -110,7 +111,7 @@ router.put('/:id', async (req, res) => {
     return res.status(400).json({ error: 'Identificador de usuario inválido.' });
   }
 
-  const { nombre, rol, activo, contrasena, correo } = req.body || {};
+  const { nombre, rol, activo, contrasena, correo, celular } = req.body || {};
 
   try {
     const objetivo = await prisma.usuario.findUnique({ where: { id } });
@@ -124,8 +125,8 @@ router.put('/:id', async (req, res) => {
 
     const data = {};
     if (nombre !== undefined) {
-      if (typeof nombre !== 'string' || nombre.trim().length < 3 || nombre.trim().length > 100 || /[<>]/.test(nombre)) {
-        return res.status(400).json({ error: 'Nombre inválido.' });
+      if (typeof nombre !== 'string' || nombre.trim().length < 3 || nombre.trim().length > 100 || /[<>]/.test(nombre) || !tieneLetrasReales(nombre, 2)) {
+        return res.status(400).json({ error: 'Nombre inválido (3 a 100 caracteres, mínimo 2 letras).' });
       }
       data.nombre = nombre.trim();
     }
@@ -160,6 +161,18 @@ router.put('/:id', async (req, res) => {
       }
     }
 
+    if (celular !== undefined) {
+      if (celular === null || String(celular).trim() === '') {
+        data.celular = null;
+      } else {
+        const cel = String(celular).trim();
+        if (!/^9\d{8}$/.test(cel)) {
+          return res.status(400).json({ error: 'El celular debe tener 9 dígitos e iniciar con 9.' });
+        }
+        data.celular = cel;
+      }
+    }
+
     if (contrasena !== undefined && contrasena !== null && contrasena !== '') {
       if (typeof contrasena !== 'string' || contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
         return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
@@ -191,7 +204,18 @@ router.put('/:id', async (req, res) => {
       }
     });
 
-    return res.json({ usuario: actualizado, mensaje: `Usuario ${actualizado.usuario} actualizado.` });
+    const cambioRol = data.rol !== undefined && data.rol !== objetivo.rol;
+    const debeRevocar = data.activo === false || cambioRol || data.contrasena !== undefined;
+    if (debeRevocar) {
+      revocarSesionesDeUsuario(actualizado.id);
+    }
+
+    const respuesta = { usuario: actualizado, mensaje: `Usuario ${actualizado.usuario} actualizado.` };
+    if (debeRevocar && actualizado.id === req.sesion.sub && actualizado.activo !== false) {
+      respuesta.token = firmarToken(actualizado);
+    }
+
+    return res.json(respuesta);
   } catch (error) {
     console.error('Error al actualizar usuario:', error);
     return res.status(500).json({ error: 'No se pudo actualizar el usuario.' });

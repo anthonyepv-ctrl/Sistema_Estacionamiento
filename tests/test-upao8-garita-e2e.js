@@ -56,7 +56,8 @@ async function runE2EGarita() {
         dni: dniCond,
         celular: '987654321',
         usuario: usuarioCond,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const ses = await rReg.json();

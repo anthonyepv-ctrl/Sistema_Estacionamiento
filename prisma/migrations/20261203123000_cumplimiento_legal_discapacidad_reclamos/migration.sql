@@ -1,0 +1,11 @@
+ALTER TABLE "estadia" ADD COLUMN IF NOT EXISTS "es_preferencial" BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE "configuracion_espacios" ADD COLUMN IF NOT EXISTS "capacidad_discapacidad" INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE "reclamo"
+  ADD COLUMN IF NOT EXISTS "tipo_bien" VARCHAR(15) NOT NULL DEFAULT 'SERVICIO',
+  ADD COLUMN IF NOT EXISTS "es_menor_edad" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "nombre_apoderado" VARCHAR(120),
+  ADD COLUMN IF NOT EXISTS "documento_apoderado" VARCHAR(20),
+  ADD COLUMN IF NOT EXISTS "respuesta_proveedor" VARCHAR(1000),
+  ADD COLUMN IF NOT EXISTS "fecha_respuesta" TIMESTAMP(3);
