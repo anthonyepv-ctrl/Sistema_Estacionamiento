@@ -109,7 +109,8 @@ async function ejecutarSuiteUpao8() {
         dni: dniCond,
         celular: '987654321',
         usuario: usuarioCond,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const dReg = await rReg.json();

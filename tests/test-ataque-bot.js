@@ -160,7 +160,7 @@ async function ejecutarSuiteAtaqueBot() {
       const r = await fetch(`${BASE_URL}/api/auth/registro-conductor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
-        body: JSON.stringify({ nombre: `Test ${usuario}`, dni, celular: '987654321', usuario, contrasena: 'password123' })
+        body: JSON.stringify({ nombre: `Test ${usuario}`, dni, celular: '987654321', usuario, contrasena: 'password123', aceptoTerminos: true })
       });
       const d = await r.json();
       if (r.status !== 201 || !d.token) throw new Error(`Fallo registro ${usuario}: ${JSON.stringify(d)}`);

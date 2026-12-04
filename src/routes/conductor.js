@@ -59,12 +59,17 @@ router.post('/vehiculos', async (req, res) => {
   }
 
   try {
-    const [tipoVehiculo, placaEnOtraCuenta] = await Promise.all([
+    const [tipoVehiculo, placaExistente, estadiaActiva] = await Promise.all([
       prisma.tipoVehiculo.findUnique({
         where: { nombre: validacion.config.nombre }
       }),
       prisma.vehiculoConductor.findFirst({
-        where: { placa: validacion.placa, idUsuario: { not: req.sesion.sub } }
+        where: { placa: validacion.placa },
+        select: { idUsuario: true }
+      }),
+      prisma.estadia.findFirst({
+        where: { placa: validacion.placa, horaSalida: null },
+        select: { id: true }
       })
     ]);
 
@@ -72,8 +77,15 @@ router.post('/vehiculos', async (req, res) => {
       return res.status(500).json({ error: 'Tipo de vehículo no configurado en el sistema.' });
     }
 
-    if (placaEnOtraCuenta) {
-      return res.status(409).json({ error: `La placa ${validacion.placa} ya está registrada en otra cuenta de conductor.` });
+    if (placaExistente) {
+      if (placaExistente.idUsuario !== req.sesion.sub) {
+        return res.status(409).json({ error: `La placa ${validacion.placa} ya está registrada en otra cuenta de conductor.` });
+      }
+      return res.status(409).json({ error: `La placa ${validacion.placa} ya está registrada en tu cuenta.` });
+    }
+
+    if (estadiaActiva) {
+      return res.status(409).json({ error: `La placa ${validacion.placa} tiene una estadía activa en cochera y no puede vincularse en este momento.` });
     }
 
     const creado = await prisma.vehiculoConductor.create({

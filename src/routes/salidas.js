@@ -20,7 +20,7 @@ function calcularTiempoYCobro(horaIngreso, horaSalida, precioHora, precioFraccio
   const diffMs = Math.max(0, horaSalida.getTime() - horaIngreso.getTime());
   const horasCompletas = Math.floor(diffMs / 3600000);
   const minutos = Math.floor((diffMs % 3600000) / 60000);
-  const hayFraccion = (diffMs % 3600000) > 0;
+  const hayFraccion = (diffMs % 3600000) > 0 || horasCompletas === 0;
 
   const monto = (horasCompletas * precioHora) + (hayFraccion ? precioFraccion : 0);
 
@@ -152,10 +152,20 @@ router.post('/', async (req, res) => {
       Number(tarifa.precioFraccion)
     );
     const adelanto = estadia.reserva ? Number(estadia.reserva.montoAdelanto) : 0;
+    const montoNetoExacto = Math.max(0, Number((cobroBase.monto - adelanto).toFixed(2)));
+    const montoFinal = metodoPago === 'Efectivo'
+      ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
+      : montoNetoExacto;
     const cobro = {
       ...cobroBase,
-      monto: Math.max(0, Number((cobroBase.monto - adelanto).toFixed(2)))
+      monto: montoFinal
     };
+
+    if (metodoPago === 'Efectivo' && cobro.monto >= 2000) {
+      return res.status(400).json({
+        error: 'Por Ley N.° 28194 (Bancarización), montos iguales o mayores a S/ 2,000.00 deben cobrarse mediante Yape o POS, no en Efectivo.'
+      });
+    }
 
     const resultado = await prisma.$transaction(async (tx) => {
       // Cierre condicional: únicamente la petición que encuentre la estadía todavía abierta

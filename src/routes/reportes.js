@@ -120,16 +120,16 @@ router.get('/diario', async (req, res) => {
 
       if (metodoNorm.includes('efectivo')) {
         totalEfectivo += monto;
-        cantidadEfectivo += 1;
+        if (monto > 0) cantidadEfectivo += 1;
       } else if (metodoNorm.includes('yape')) {
         totalYape += monto;
-        cantidadYape += 1;
+        if (monto > 0) cantidadYape += 1;
       } else if (metodoNorm.includes('pos') || metodoNorm.includes('tarjeta')) {
         totalPos += monto;
-        cantidadPos += 1;
+        if (monto > 0) cantidadPos += 1;
       } else {
         totalOtros += monto;
-        cantidadOtros += 1;
+        if (monto > 0) cantidadOtros += 1;
       }
 
       const horaSalida = new Date(p.fechaHora).toLocaleTimeString('es-PE', {
@@ -184,7 +184,7 @@ router.get('/diario', async (req, res) => {
     const totalDigital = Number((totalYape + totalPos + totalCulqi + totalOtros).toFixed(2));
     const cantidadDigital = cantidadYape + cantidadPos + cantidadCulqi + cantidadOtros;
     const totalGeneral = Number((totalEfectivo + totalDigital).toFixed(2));
-    const totalTransacciones = pagos.length + cantidadCulqi;
+    const totalTransacciones = cantidadEfectivo + cantidadDigital;
 
     const porcentajeFisico = totalGeneral > 0 ? Number(((totalEfectivo / totalGeneral) * 100).toFixed(1)) : 0;
     const porcentajeDigital = totalGeneral > 0 ? Number(((totalDigital / totalGeneral) * 100).toFixed(1)) : 0;

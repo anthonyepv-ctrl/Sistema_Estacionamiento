@@ -40,9 +40,141 @@ function esFechaValida(texto) {
     && fecha.getUTCDate() === dia;
 }
 
+const FERIADOS_FIJOS_PERU = new Set([
+  '01-01',
+  '05-01',
+  '06-07',
+  '06-29',
+  '07-23',
+  '07-28',
+  '07-29',
+  '08-06',
+  '08-30',
+  '10-08',
+  '11-01',
+  '12-08',
+  '12-09',
+  '12-25'
+]);
+
+function esDniValido(dni) {
+  const valor = String(dni || '').trim();
+  if (!/^\d{8}$/.test(valor)) return false;
+  return !/^(\d)\1{7}$/.test(valor);
+}
+
+function esRucValido(ruc) {
+  const valor = String(ruc || '').trim();
+  if (!/^(10|15|17|20)\d{9}$/.test(valor)) return false;
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let suma = 0;
+  for (let i = 0; i < 10; i++) {
+    suma += Number(valor[i]) * pesos[i];
+  }
+  const resto = 11 - (suma % 11);
+  const digitoEsperado = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
+  return Number(valor[10]) === digitoEsperado;
+}
+
+function esPasaporteValido(pasaporte) {
+  const valor = String(pasaporte || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{6,12}$/.test(valor)) return false;
+  return !/^([A-Z0-9])\1+$/.test(valor);
+}
+
+function tieneLetrasReales(texto, minimoLetras = 2) {
+  const valor = String(texto || '').trim();
+  if (!valor) return false;
+  const letras = valor.match(/\p{L}/gu) || [];
+  return letras.length >= minimoLetras;
+}
+
+function obtenerFechaLimaISO(fecha = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(fecha);
+}
+
+function obtenerAnioPeru(fecha = new Date()) {
+  return Number(obtenerFechaLimaISO(fecha).slice(0, 4));
+}
+
+function calcularDomingoPascuaUTC(anio) {
+  const a = anio % 19;
+  const b = Math.floor(anio / 100);
+  const c = anio % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(anio, mes - 1, dia));
+}
+
+function obtenerFeriadosMovilesPeru(anio, cache) {
+  if (!cache.has(anio)) {
+    const pascua = calcularDomingoPascuaUTC(anio);
+    const juevesSanto = new Date(pascua.getTime() - 3 * 86400000).toISOString().slice(0, 10);
+    const viernesSanto = new Date(pascua.getTime() - 2 * 86400000).toISOString().slice(0, 10);
+    cache.set(anio, new Set([juevesSanto, viernesSanto]));
+  }
+  return cache.get(anio);
+}
+
+function esFeriadoPeruUTC(fechaUTC, cacheMoviles) {
+  const iso = fechaUTC.toISOString().slice(0, 10);
+  const mmdd = iso.slice(5);
+  if (FERIADOS_FIJOS_PERU.has(mmdd)) return true;
+  const anio = fechaUTC.getUTCFullYear();
+  return obtenerFeriadosMovilesPeru(anio, cacheMoviles).has(iso);
+}
+
+function calcularFechaLimiteHabilPeru(fechaBase = new Date(), diasHabiles = 15) {
+  const [anio, mes, dia] = obtenerFechaLimaISO(fechaBase).split('-').map(Number);
+  const cursor = new Date(Date.UTC(anio, mes - 1, dia));
+  const cacheMoviles = new Map();
+  let contados = 0;
+
+  while (contados < diasHabiles) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const diaSemana = cursor.getUTCDay();
+    if (diaSemana === 0 || diaSemana === 6) continue;
+    if (esFeriadoPeruUTC(cursor, cacheMoviles)) continue;
+    contados += 1;
+  }
+
+  return cursor.toISOString().slice(0, 10);
+}
+
+function calcularMinimoEspaciosDiscapacidadA120(capacidadAutos) {
+  const total = Number(capacidadAutos);
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  if (total <= 20) return 1;
+  if (total <= 50) return 2;
+  if (total <= 400) return Math.ceil(total / 50) * 2;
+  return 16 + Math.ceil((total - 400) / 100);
+}
+
 module.exports = {
   MAX_INT4,
   parsearEnteroRango,
   parsearIdEntero,
-  esFechaValida
+  esFechaValida,
+  esDniValido,
+  esRucValido,
+  esPasaporteValido,
+  tieneLetrasReales,
+  obtenerFechaLimaISO,
+  obtenerAnioPeru,
+  calcularFechaLimiteHabilPeru,
+  calcularMinimoEspaciosDiscapacidadA120
 };

@@ -133,7 +133,8 @@ async function ejecutarAuditoriaBatalla() {
         dni: dniCond,
         celular: '987654321',
         usuario: usuarioCond,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     assert.strictEqual(regCond.status, 201, `Registro conductor falló: ${JSON.stringify(regCond.data)}`);
@@ -218,24 +219,26 @@ async function ejecutarAuditoriaBatalla() {
     assert.strictEqual(rFechaInv.status, 400, `2026-02-30 devolvió ${rFechaInv.status}`);
     console.log('✅ [CP-AUD-04] Fecha de calendario inválida (2026-02-30) rechazada con HTTP 400.');
 
-    // [CP-AUD-05] Placas MTC: rechazar AAA-000 y exceso de caracteres (ABC123999) tanto en placas.js como en /api/ingresos
+    // [CP-AUD-05] Placas MTC: aceptar AAA-000/CD-0123 y rechazar formato inválido (123-ABC) y exceso de caracteres (ABC123999)
+    assert.strictEqual(validarPlacaYTipo('AAA-000', 'auto').ok, true, 'Serie -000 válida según D.S. 017-2008-MTC');
+    assert.strictEqual(validarPlacaYTipo('CD-0123', 'auto').ok, true, 'Placa diplomática CD válida como auto');
     assert.strictEqual(validarPlacaYTipo('ABC123999', 'auto').ok, false, 'Debe rechazar exceso de caracteres');
     assert.strictEqual(normalizarPlaca('1234AB'), '1234-AB', 'Debe normalizar moto 1234-AB');
     assert.strictEqual(normalizarPlaca('ABC1234'), 'ABC-1234', 'Debe normalizar moto 7 chars ABC-1234');
 
-    const rIng000 = await req('/api/ingresos', {
+    const rIngInv = await req('/api/ingresos', {
       method: 'POST',
       headers: hdrRecep,
-      body: JSON.stringify({ placa: 'AAA-000', tipo: 'auto' })
+      body: JSON.stringify({ placa: '123-ABC', tipo: 'auto' })
     });
     const rIngLarga = await req('/api/ingresos', {
       method: 'POST',
       headers: hdrRecep,
       body: JSON.stringify({ placa: 'ABC123999', tipo: 'auto' })
     });
-    assert.strictEqual(rIng000.status, 400, `AAA-000 en /api/ingresos devolvió ${rIng000.status}`);
+    assert.strictEqual(rIngInv.status, 400, `123-ABC en /api/ingresos devolvió ${rIngInv.status}`);
     assert.strictEqual(rIngLarga.status, 400, `ABC123999 en /api/ingresos devolvió ${rIngLarga.status}`);
-    console.log('✅ [CP-AUD-05] Validación MTC: AAA-000 y exceso de caracteres rechazados (400); motos 1234-AB/ABC-1234 soportadas.');
+    console.log('✅ [CP-AUD-05] Validación MTC: 123-ABC y exceso rechazados (400); AAA-000, CD-0123 y motos soportadas.');
 
     // [CP-AUD-06] Spoofing de operador en /api/ingresos ignorado; siempre usa req.sesion.sub
     const rIngSpoof = await req('/api/ingresos', {
@@ -750,10 +753,10 @@ async function ejecutarAuditoriaBatalla() {
       await page.click('#btn-registro-conductor-submit');
       await page.waitForFunction(() => document.getElementById('view-conductor-reservas')?.classList.contains('active'), null, { timeout: 10000 });
 
-      await page.fill('#vehiculo-placa', 'AAA000');
+      await page.fill('#vehiculo-placa', '123ABC');
       await page.click('#btn-guardar-vehiculo');
       const fbVeh = (await page.textContent('#feedback-vehiculo-placa')).trim();
-      assert.ok(fbVeh.includes('000/0000'), `Debe mostrar feedback inline en placa prohibida sin llamar API: "${fbVeh}"`);
+      assert.ok(fbVeh.length > 0, `Debe mostrar feedback inline en placa inválida sin llamar API: "${fbVeh}"`);
 
       // RBAC estricto de sidebar y vistas para CONDUCTOR (debe mostrar exactamente 3 links y bloquear usuarios sin 403)
       const sidebarCond = await page.evaluate(() => {
@@ -903,7 +906,8 @@ async function ejecutarAuditoriaBatalla() {
         dni: `7398${suf}`,
         celular: '987654329',
         usuario: usrCond2,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     assert.strictEqual(regCond2.status, 201, 'CP-AUD-14: registro conductor 2 falló');

@@ -737,7 +737,7 @@
     const inputPlacaVehiculo = document.getElementById('vehiculo-placa');
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
     const PLACA_REGEX_VEH = {
-      auto: /^[A-Z][A-Z0-9]{2}-[0-9]{3}$/,
+      auto: /^([A-Z][A-Z0-9]{2}-[0-9]{3}|(?:CD|CC|MI|TA)-[0-9]{4})$/,
       moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9][A-Z]-[0-9]{4})$/
     };
 
@@ -766,12 +766,6 @@
       if (!PLACA_REGEX_VEH[tipo].test(placa)) {
         if (mostrarMensaje) {
           setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese una placa peruana válida (ej. ABC-123, 1234-AB o ABC-1234).');
-        }
-        return false;
-      }
-      if (/-0{3,4}$/.test(placa) || /^0{4}-/.test(placa)) {
-        if (mostrarMensaje) {
-          setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'La numeración 000/0000 no es válida en placas SUNARP/MTC.');
         }
         return false;
       }

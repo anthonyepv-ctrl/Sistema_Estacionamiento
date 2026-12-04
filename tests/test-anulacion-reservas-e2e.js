@@ -95,7 +95,8 @@ async function runE2EAnulacion() {
         dni: dniE2E,
         celular: '987654321',
         usuario: usuarioE2E,
-        contrasena: 'password123'
+        contrasena: 'password123',
+        aceptoTerminos: true
       })
     });
     const sesion = await rReg.json();

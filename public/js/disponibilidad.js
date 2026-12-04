@@ -155,6 +155,10 @@
       if (data.motos) {
         renderizarPanel('motos', data.motos, horaStr);
       }
+      const dispDiscEl = document.getElementById('disp-discapacidad-info');
+      if (dispDiscEl && data.discapacidad) {
+        dispDiscEl.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libres`;
+      }
 
       const heroCuposTotales = document.getElementById('hero-cupos-totales');
       if (heroCuposTotales && data.total) {
@@ -255,20 +259,23 @@
 
     const TEXTOS_LEGALES = {
       terminos: {
-        titulo: 'Términos y Condiciones — Cochera SP',
+        titulo: 'Términos y Condiciones — Cochera SP (Ley N.° 29461)',
         html: `
-          <p><strong>1. Titular del servicio:</strong> FLORES LEONARDO ALBERTH JAIR (Cochera SP, RUC 10607991664), ubicado en Av. América Sur 3145, Urb. Monserrate, Trujillo, La Libertad.</p>
-          <p><strong>2. Servicio de reserva:</strong> El conductor puede reservar un espacio de estacionamiento (Automóvil o Motocicleta) abonando por adelantado el equivalente a 1 hora de tarifa vigente (mínimo S/ 3.00 en línea). Todos los precios incluyen impuestos de ley; se entrega comprobante de reserva digital y boleta de venta a solicitud en recepción.</p>
-          <p><strong>3. Vigencia de la reserva:</strong> La reserva tiene una vigencia máxima de 30 minutos desde su confirmación de pago. Transcurrido ese plazo sin ingreso en recepción, la reserva expira automáticamente.</p>
-          <p><strong>4. Descuento en salida:</strong> Al ingresar dentro del plazo vigente, el monto abonado por adelantado se descuenta íntegramente del total calculado al registrar la salida del vehículo.</p>
+          <p><strong>1. Titular del servicio y horario:</strong> FLORES LEONARDO ALBERTH JAIR (Cochera SP, RUC 10607991664), ubicado en Av. América Sur 3145, Urb. Monserrate, Trujillo, La Libertad. Atención continua las 24 horas de lunes a domingo; todas las permanencias se computan por hora o fracción conforme a la tarifa exhibida al ingreso.</p>
+          <p><strong>2. Tarifas y comprobantes SUNAT:</strong> Todos los precios incluyen tributos de ley (PEN S/) y se informan antes del ingreso. Por cada servicio se emite constancia de ingreso y salida; conforme a la R.S. N.° 007-99/SUNAT y régimen Nuevo RUS, se emite boleta de venta física de manera obligatoria en operaciones mayores a S/ 5.00 y a solicitud del consumidor en montos menores.</p>
+          <p><strong>3. Reserva web y vigencia:</strong> El conductor puede reservar pagando por adelantado el equivalente a 1 hora de tarifa vigente (mínimo S/ 3.00 tarjeta / S/ 6.00 Yape). La reserva tiene 30 minutos de vigencia; al ingresar dentro del plazo, el adelanto se descuenta íntegramente del total calculado al registrar la salida.</p>
+          <p><strong>4. Responsabilidad y custodia (Ley N.° 29461, Art. 6):</strong> Cochera SP asume responsabilidad civil por la vigilancia y seguridad del vehículo y sus autopartes durante la permanencia. Los bienes u objetos dejados dentro del vehículo solo quedan bajo custodia si son declarados expresamente al ingreso mediante el registro de observación o nota. Se prohíbe todo aviso eximente de responsabilidad.</p>
+          <p><strong>5. Pérdida de constancia de ingreso:</strong> En caso de extravío del ticket o constancia, no se aplican multas ni penalidades abusivas; la entrega del vehículo procede previa verificación de identidad (DNI) y Tarjeta de Identificación Vehicular contra el registro electrónico del sistema.</p>
+          <p><strong>6. Accesibilidad (Ley N.° 29973 y Norma A.120 RNE):</strong> El establecimiento cuenta con espacios reservados y señalizados para vehículos que transportan o son conducidos por personas con discapacidad.</p>
         `
       },
       privacidad: {
-        titulo: 'Política de Privacidad',
+        titulo: 'Política de Privacidad (Ley N.° 29733)',
         html: `
-          <p><strong>1. Protección de datos personales:</strong> En cumplimiento de la Ley N.° 29733 (Ley de Protección de Datos Personales del Perú), FLORES LEONARDO ALBERTH JAIR (Cochera SP) recopila únicamente nombre, DNI, celular, correo electrónico y placa vehicular para gestionar reservas, comprobantes e ingresos.</p>
-          <p><strong>2. Datos de pago:</strong> Cochera SP no almacena números de tarjeta, códigos CVV ni credenciales bancarias. Todos los pagos se procesan directamente mediante la pasarela certificada Culqi.</p>
-          <p><strong>3. Derechos ARCO:</strong> El titular puede solicitar acceso, rectificación, cancelación u oposición sobre sus datos escribiendo a alberthflores47@gmail.com o llamando al +51 988 940 558.</p>
+          <p><strong>1. Protección de datos personales:</strong> En cumplimiento de la Ley N.° 29733 y su Reglamento (D.S. N.° 003-2013-JUS), FLORES LEONARDO ALBERTH JAIR (Cochera SP) recopila nombre, DNI, celular, correo electrónico y placa vehicular únicamente para gestionar reservas, constancias de ingreso/salida, Libro de Reclamaciones y emisión de comprobantes.</p>
+          <p><strong>2. Encargados y transferencia:</strong> Cochera SP no almacena números de tarjeta ni códigos CVV; los pagos en línea son procesados por Culqi Perú como pasarela certificada y la información operativa se aloja en servidores en la nube bajo cifrado y acceso restringido.</p>
+          <p><strong>3. Plazo de conservación y registro:</strong> Los datos se conservan mientras exista relación operativa o obligación legal tributaria/INDECOPI aplicable. El banco de datos personales del establecimiento se declara conforme a las disposiciones de la Autoridad Nacional de Protección de Datos Personales (MINJUSDH).</p>
+          <p><strong>4. Derechos ARCO:</strong> El titular puede ejercer acceso, rectificación, cancelación u oposición escribiendo a alberthflores47@gmail.com o llamando al +51 988 940 558.</p>
         `
       },
       reembolsos: {
@@ -276,7 +283,7 @@
         html: `
           <p><strong>1. Anulación con reembolso:</strong> El conductor puede anular su reserva sin penalidad desde la sección Mis Reservas siempre que se encuentre vigente (dentro de los 30 minutos) y antes de registrar el ingreso en recepción.</p>
           <p><strong>2. Devolución del importe:</strong> La anulación elegible dispara el reembolso del 100% del adelanto pagado hacia el mismo medio de pago utilizado (tarjeta o Yape vía Culqi), sujeto a los plazos de acreditación de cada entidad emisora.</p>
-          <p><strong>3. Reclamos y consultas:</strong> Conforme a la Ley N.° 31435, toda hoja ingresada en nuestro Libro de Reclamaciones Virtual es respondida en un plazo máximo de 15 días hábiles.</p>
+          <p><strong>3. Reclamos y consultas:</strong> Conforme al D.S. N.° 011-2011-PCM y la Ley N.° 31435, toda hoja ingresada en nuestro Libro de Reclamaciones Virtual es respondida en un plazo máximo de 15 días hábiles improrrogables, sin impedir acudir ante el INDECOPI.</p>
         `
       }
     };
@@ -337,13 +344,27 @@
         ['rec-domicilio', 'feedback-rec-domicilio'],
         ['rec-detalle', 'feedback-rec-detalle'],
         ['rec-pedido', 'feedback-rec-pedido'],
+        ['rec-nombre-apoderado', 'feedback-rec-nombre-apoderado'],
+        ['rec-doc-apoderado', 'feedback-rec-doc-apoderado'],
         ['rec-acepto-privacidad', 'feedback-rec-privacidad']
       ].forEach(([inId, fbId]) => setFeedbackReclamo(inId, fbId, ''));
+    }
+
+    const chkRecMenor = document.getElementById('rec-es-menor');
+    const boxRecApoderado = document.getElementById('box-rec-apoderado');
+    function sincronizarBoxApoderado() {
+      if (boxRecApoderado) {
+        boxRecApoderado.classList.toggle('hidden', !Boolean(chkRecMenor?.checked));
+      }
+    }
+    if (chkRecMenor) {
+      chkRecMenor.addEventListener('change', sincronizarBoxApoderado);
     }
 
     function abrirModalReclamo() {
       if (!modalReclamo) return;
       limpiarFeedbacksReclamo();
+      sincronizarBoxApoderado();
       if (formReclamo) formReclamo.classList.remove('hidden');
       if (boxConstancia) boxConstancia.classList.add('hidden');
       modalReclamo.classList.remove('hidden');
@@ -371,6 +392,7 @@
           formReclamo.reset();
           formReclamo.classList.remove('hidden');
         }
+        sincronizarBoxApoderado();
         if (boxConstancia) boxConstancia.classList.add('hidden');
       });
     }
@@ -384,7 +406,9 @@
       ['rec-monto', 'feedback-rec-monto'],
       ['rec-domicilio', 'feedback-rec-domicilio'],
       ['rec-detalle', 'feedback-rec-detalle'],
-      ['rec-pedido', 'feedback-rec-pedido']
+      ['rec-pedido', 'feedback-rec-pedido'],
+      ['rec-nombre-apoderado', 'feedback-rec-nombre-apoderado'],
+      ['rec-doc-apoderado', 'feedback-rec-doc-apoderado']
     ].forEach(([inId, fbId]) => {
       document.getElementById(inId)?.addEventListener('input', () => setFeedbackReclamo(inId, fbId, ''));
     });
@@ -397,8 +421,12 @@
         limpiarFeedbacksReclamo();
 
         const tipo = (document.getElementById('rec-tipo')?.value || '').trim().toUpperCase();
+        const tipoBien = (document.getElementById('rec-tipo-bien')?.value || 'SERVICIO').trim().toUpperCase();
         const servicio = (document.getElementById('rec-servicio')?.value || '').trim();
         const nombreConsumidor = (document.getElementById('rec-nombre')?.value || '').trim();
+        const esMenorEdad = Boolean(document.getElementById('rec-es-menor')?.checked);
+        const nombreApoderado = (document.getElementById('rec-nombre-apoderado')?.value || '').trim();
+        const documentoApoderado = (document.getElementById('rec-doc-apoderado')?.value || '').trim().toUpperCase();
         const tipoDocumento = (document.getElementById('rec-tipo-doc')?.value || '').trim().toUpperCase();
         const numeroDocumento = (document.getElementById('rec-num-doc')?.value || '').trim().toUpperCase();
         const telefonoRaw = (document.getElementById('rec-telefono')?.value || '').trim();
@@ -422,9 +450,10 @@
         if (nombreConsumidor.length < 3 || nombreConsumidor.length > 120 || /[<>]/.test(nombreConsumidor)) {
           marcarError('rec-nombre', 'feedback-rec-nombre', 'Ingrese el nombre completo del consumidor (3 a 120 caracteres).');
         }
-        const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento))
-          || (tipoDocumento === 'RUC' && /^\d{11}$/.test(numeroDocumento))
-          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento));
+        const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento) && !/^(\d)\1{7}$/.test(numeroDocumento))
+          || (tipoDocumento === 'RUC' && /^(10|15|17|20)\d{9}$/.test(numeroDocumento))
+          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento))
+          || (tipoDocumento === 'PASAPORTE' && /^[A-Z0-9]{6,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento));
         if (!docValido) {
           marcarError('rec-num-doc', 'feedback-rec-num-doc', 'El número de documento no corresponde al formato seleccionado.');
         }
@@ -452,6 +481,16 @@
         if (!aceptoPrivacidad) {
           marcarError('rec-acepto-privacidad', 'feedback-rec-privacidad', 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.');
         }
+        if (esMenorEdad) {
+          if (nombreApoderado.length < 3 || nombreApoderado.length > 120 || /[<>]/.test(nombreApoderado)) {
+            marcarError('rec-nombre-apoderado', 'feedback-rec-nombre-apoderado', 'Ingrese el nombre completo del padre, madre o apoderado.');
+          }
+          const docApodOk = (/^\d{8}$/.test(documentoApoderado) && !/^(\d)\1{7}$/.test(documentoApoderado))
+            || (/^[A-Z0-9]{6,12}$/.test(documentoApoderado) && !/^([A-Z0-9])\1+$/.test(documentoApoderado));
+          if (!docApodOk) {
+            marcarError('rec-doc-apoderado', 'feedback-rec-doc-apoderado', 'Ingrese un documento válido (DNI, CE o Pasaporte) del apoderado.');
+          }
+        }
 
         if (primerError) {
           if (typeof window.mostrarToast === 'function') {
@@ -468,8 +507,11 @@
         try {
           const payload = {
             tipo,
+            tipoBien,
             servicio,
             nombreConsumidor,
+            esMenorEdad,
+            ...(esMenorEdad ? { nombreApoderado, documentoApoderado } : {}),
             tipoDocumento,
             numeroDocumento,
             telefono,
@@ -496,6 +538,13 @@
             typeof window.formatearFechaHoraPeru === 'function'
               ? window.formatearFechaHoraPeru(data.reclamo.creadoEn)
               : new Date(data.reclamo.creadoEn).toLocaleString('es-PE', { timeZone: 'America/Lima', hourCycle: 'h23' });
+          const limiteEl = document.getElementById('rec-constancia-limite');
+          if (limiteEl) {
+            const isoLimite = data.reclamo.fechaLimiteRespuesta || '';
+            limiteEl.textContent = /^\d{4}-\d{2}-\d{2}$/.test(isoLimite)
+              ? isoLimite.split('-').reverse().join('/')
+              : (isoLimite || '15 días hábiles');
+          }
 
           formReclamo.classList.add('hidden');
           if (boxConstancia) boxConstancia.classList.remove('hidden');

@@ -1,12 +1,21 @@
 const express = require('express');
 const prisma = require('../config/prisma');
-const { parsearIdEntero } = require('../utils/validaciones');
+const {
+  parsearIdEntero,
+  esDniValido,
+  esRucValido,
+  esPasaporteValido,
+  tieneLetrasReales,
+  obtenerAnioPeru,
+  calcularFechaLimiteHabilPeru
+} = require('../utils/validaciones');
 
 const publicoReclamosRouter = express.Router();
 const adminReclamosRouter = express.Router();
 
 const LLAVE_LOCK_RECLAMO = 790001;
 const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const AVISO_LEGAL_INDECOPI = 'La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI. El proveedor debe dar respuesta al reclamo o queja en un plazo no mayor a quince (15) días hábiles improrrogables (Ley N.° 31435).';
 
 function textoLimpio(valor, min, max) {
   if (typeof valor !== 'string') return null;
@@ -18,6 +27,14 @@ function textoLimpio(valor, min, max) {
 publicoReclamosRouter.post('/', async (req, res) => {
   const body = req.body || {};
   const tipo = typeof body.tipo === 'string' ? body.tipo.trim().toUpperCase() : '';
+  const tipoBien = body.tipoBien !== undefined && body.tipoBien !== null && String(body.tipoBien).trim() !== ''
+    ? String(body.tipoBien).trim().toUpperCase()
+    : 'SERVICIO';
+  const esMenorEdad = Boolean(body.esMenorEdad);
+  const nombreApoderado = esMenorEdad ? textoLimpio(body.nombreApoderado, 3, 120) : null;
+  const documentoApoderado = esMenorEdad && typeof body.documentoApoderado === 'string'
+    ? body.documentoApoderado.trim().toUpperCase()
+    : null;
   const nombreConsumidor = textoLimpio(body.nombreConsumidor, 3, 120);
   const tipoDocumento = typeof body.tipoDocumento === 'string' ? body.tipoDocumento.trim().toUpperCase() : '';
   const numeroDocumento = typeof body.numeroDocumento === 'string' ? body.numeroDocumento.trim().toUpperCase() : '';
@@ -31,17 +48,34 @@ publicoReclamosRouter.post('/', async (req, res) => {
   if (!['RECLAMO', 'QUEJA'].includes(tipo)) {
     return res.status(400).json({ error: 'Seleccione tipo válido: RECLAMO o QUEJA.' });
   }
-  if (!nombreConsumidor) {
-    return res.status(400).json({ error: 'Ingrese el nombre completo del consumidor (3 a 120 caracteres).' });
+  if (!['PRODUCTO', 'SERVICIO'].includes(tipoBien)) {
+    return res.status(400).json({ error: 'Seleccione tipo de bien contratado válido: PRODUCTO o SERVICIO.' });
   }
-  if (!['DNI', 'CE', 'RUC'].includes(tipoDocumento)) {
-    return res.status(400).json({ error: 'Tipo de documento inválido (DNI, CE o RUC).' });
+  if (esMenorEdad) {
+    if (!nombreApoderado || !tieneLetrasReales(nombreApoderado, 2)) {
+      return res.status(400).json({ error: 'Al registrar por un menor de edad, ingrese el nombre completo del padre, madre o apoderado.' });
+    }
+    const docApodValido = Boolean(documentoApoderado) && (
+      esDniValido(documentoApoderado)
+      || /^[A-Z0-9]{8,12}$/.test(documentoApoderado)
+      || esPasaporteValido(documentoApoderado)
+    );
+    if (!docApodValido) {
+      return res.status(400).json({ error: 'Ingrese un documento válido (DNI, CE o Pasaporte) del padre, madre o apoderado.' });
+    }
   }
-  const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento))
-    || (tipoDocumento === 'RUC' && /^\d{11}$/.test(numeroDocumento))
-    || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento));
+  if (!nombreConsumidor || !tieneLetrasReales(nombreConsumidor, 2)) {
+    return res.status(400).json({ error: 'Ingrese el nombre completo del consumidor (3 a 120 caracteres, mínimo 2 letras).' });
+  }
+  if (!['DNI', 'CE', 'RUC', 'PASAPORTE'].includes(tipoDocumento)) {
+    return res.status(400).json({ error: 'Tipo de documento inválido (DNI, CE, RUC o PASAPORTE).' });
+  }
+  const docValido = (tipoDocumento === 'DNI' && esDniValido(numeroDocumento))
+    || (tipoDocumento === 'RUC' && esRucValido(numeroDocumento))
+    || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento))
+    || (tipoDocumento === 'PASAPORTE' && esPasaporteValido(numeroDocumento));
   if (!docValido) {
-    return res.status(400).json({ error: 'El número de documento no corresponde al formato seleccionado.' });
+    return res.status(400).json({ error: 'El número de documento no es válido para el tipo seleccionado.' });
   }
   if (!correo || correo.length > 120 || !REGEX_CORREO.test(correo)) {
     return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
@@ -49,16 +83,16 @@ publicoReclamosRouter.post('/', async (req, res) => {
   if (!/^\+?\d{7,15}$/.test(telefono)) {
     return res.status(400).json({ error: 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).' });
   }
-  if (!domicilio) {
-    return res.status(400).json({ error: 'Ingrese su dirección o domicilio (mínimo 5 caracteres).' });
+  if (!domicilio || !tieneLetrasReales(domicilio, 2)) {
+    return res.status(400).json({ error: 'Ingrese su dirección o domicilio válido (mínimo 5 caracteres).' });
   }
-  if (!servicio) {
+  if (!servicio || !tieneLetrasReales(servicio, 2)) {
     return res.status(400).json({ error: 'Indique el servicio relacionado (ej. Reserva web o Estacionamiento).' });
   }
-  if (!detalle) {
+  if (!detalle || !tieneLetrasReales(detalle, 3)) {
     return res.status(400).json({ error: 'Describa el detalle del reclamo o queja (10 a 1000 caracteres).' });
   }
-  if (!pedido) {
+  if (!pedido || !tieneLetrasReales(pedido, 2)) {
     return res.status(400).json({ error: 'Indique su solicitud o pedido concreto (5 a 500 caracteres).' });
   }
 
@@ -74,7 +108,7 @@ publicoReclamosRouter.post('/', async (req, res) => {
   try {
     const creado = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LLAVE_LOCK_RECLAMO})`;
-      const anio = new Date().getUTCFullYear();
+      const anio = obtenerAnioPeru();
       const totalAnio = await tx.reclamo.count({
         where: { codigo: { startsWith: `LR-${anio}-` } }
       });
@@ -85,9 +119,13 @@ publicoReclamosRouter.post('/', async (req, res) => {
         data: {
           codigo,
           tipo,
+          tipoBien,
           nombreConsumidor,
           tipoDocumento,
           numeroDocumento,
+          esMenorEdad,
+          nombreApoderado,
+          documentoApoderado,
           correo,
           telefono,
           domicilio,
@@ -100,21 +138,29 @@ publicoReclamosRouter.post('/', async (req, res) => {
       });
     });
 
+    const fechaLimiteRespuesta = calcularFechaLimiteHabilPeru(creado.creadoEn, 15);
+
     return res.status(201).json({
       reclamo: {
         id: creado.id,
         codigo: creado.codigo,
         tipo: creado.tipo,
+        tipoBien: creado.tipoBien,
         nombreConsumidor: creado.nombreConsumidor,
         tipoDocumento: creado.tipoDocumento,
         numeroDocumento: creado.numeroDocumento,
+        esMenorEdad: Boolean(creado.esMenorEdad),
+        nombreApoderado: creado.nombreApoderado,
+        documentoApoderado: creado.documentoApoderado,
         correo: creado.correo,
         servicio: creado.servicio,
         montoReclamado: creado.montoReclamado !== null ? Number(creado.montoReclamado) : null,
         estado: creado.estado,
-        creadoEn: creado.creadoEn
+        creadoEn: creado.creadoEn,
+        fechaLimiteRespuesta
       },
       plazoRespuesta: '15 días hábiles improrrogables (Ley N.° 31435)',
+      avisoLegalIndecopi: AVISO_LEGAL_INDECOPI,
       mensaje: `Hoja de reclamación ${creado.codigo} registrada correctamente.`
     });
   } catch (error) {
@@ -132,7 +178,8 @@ adminReclamosRouter.get('/', async (req, res) => {
     return res.json({
       reclamos: reclamos.map((r) => ({
         ...r,
-        montoReclamado: r.montoReclamado !== null ? Number(r.montoReclamado) : null
+        montoReclamado: r.montoReclamado !== null ? Number(r.montoReclamado) : null,
+        fechaLimiteRespuesta: calcularFechaLimiteHabilPeru(r.creadoEn, 15)
       }))
     });
   } catch (error) {
@@ -146,16 +193,45 @@ adminReclamosRouter.patch('/:id', async (req, res) => {
   if (!id) {
     return res.status(400).json({ error: 'Identificador de reclamo inválido.' });
   }
-  const estado = typeof (req.body || {}).estado === 'string' ? req.body.estado.trim().toUpperCase() : '';
+  const body = req.body || {};
+  const estado = typeof body.estado === 'string' ? body.estado.trim().toUpperCase() : '';
   if (!['PENDIENTE', 'ATENDIDO'].includes(estado)) {
     return res.status(400).json({ error: 'Estado inválido. Use PENDIENTE o ATENDIDO.' });
   }
+
+  let respuestaProveedor = undefined;
+  if (body.respuestaProveedor !== undefined && body.respuestaProveedor !== null) {
+    if (typeof body.respuestaProveedor !== 'string' || /[<>]/.test(body.respuestaProveedor)) {
+      return res.status(400).json({ error: 'La respuesta del proveedor contiene caracteres no permitidos.' });
+    }
+    const respLimpia = body.respuestaProveedor.trim();
+    if (respLimpia.length > 1000) {
+      return res.status(400).json({ error: 'La respuesta del proveedor no puede exceder los 1000 caracteres.' });
+    }
+    respuestaProveedor = respLimpia.length > 0 ? respLimpia : null;
+  }
+
   try {
+    const dataUpdate = {
+      estado,
+      fechaRespuesta: estado === 'ATENDIDO' ? new Date() : null
+    };
+    if (respuestaProveedor !== undefined) {
+      dataUpdate.respuestaProveedor = respuestaProveedor;
+    }
+
     const actualizado = await prisma.reclamo.update({
       where: { id },
-      data: { estado }
+      data: dataUpdate
     });
-    return res.json({ reclamo: actualizado, mensaje: `Reclamo ${actualizado.codigo} marcado como ${actualizado.estado}.` });
+    return res.json({
+      reclamo: {
+        ...actualizado,
+        montoReclamado: actualizado.montoReclamado !== null ? Number(actualizado.montoReclamado) : null,
+        fechaLimiteRespuesta: calcularFechaLimiteHabilPeru(actualizado.creadoEn, 15)
+      },
+      mensaje: `Reclamo ${actualizado.codigo} marcado como ${actualizado.estado}.`
+    });
   } catch (error) {
     if (error.code === 'P2025') {
       return res.status(404).json({ error: 'Reclamo no encontrado.' });

@@ -1,5 +1,5 @@
 const TIPO_VEHICULO = {
-  auto: { nombre: 'Automóvil / Camioneta', regex: /^[A-Z][A-Z0-9]{2}-?\d{3}$/ },
+  auto: { nombre: 'Automóvil / Camioneta', regex: /^([A-Z][A-Z0-9]{2}-?\d{3}|(?:CD|CC|MI|TA)-?\d{4})$/ },
   moto: { nombre: 'Motocicleta', regex: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z][A-Z0-9][A-Z]-?\d{4})$/ }
 };
 
@@ -10,6 +10,10 @@ function analizarPlaca(limpio) {
 
   if (/^\d/.test(limpio)) {
     return { tipo: 'moto', corte: 4 };
+  }
+
+  if (limpio.length === 6 && /^(CD|CC|MI|TA)\d{4}$/.test(limpio)) {
+    return { tipo: 'auto', corte: 2 };
   }
 
   if (limpio.length === 6 && /\d{4}$/.test(limpio)) {
@@ -77,10 +81,6 @@ function validarPlacaYTipo(placaRaw, tipo) {
 
   if (!config.regex.test(placa)) {
     return { ok: false, error: 'Ingrese una placa válida según el formato peruano (ej. ABC-123, 1234-AB o ABC-1234).' };
-  }
-
-  if (/-0{3,4}$/.test(placa) || /^0{4}-/.test(placa)) {
-    return { ok: false, error: 'La numeración 000/0000 no es válida en placas SUNARP/MTC.' };
   }
 
   return { ok: true, placa, config };
