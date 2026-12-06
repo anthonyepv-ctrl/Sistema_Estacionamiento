@@ -96,6 +96,19 @@ const DOMINIOS_TYPO_CORREO = new Set([
   'hotmial', 'hotmal', 'hotmaill', 'outlok', 'outllok', 'outlokk',
   'yaho', 'yahooo', 'yhoo', 'iclud', 'icoud'
 ]);
+const TLDS_VALIDOS_CORREO = new Set([
+  'com', 'pe', 'edu', 'gob', 'org', 'net', 'gov', 'mil', 'info', 'biz',
+  'me', 'io', 'co', 'es', 'us', 'mx', 'ar', 'cl', 'ec', 'bo', 'br', 'uy',
+  'py', 've', 'uk', 'eu', 'dev', 'app', 'pro', 'lat', 'cloud', 'online',
+  'store', 'site', 'tech', 'xyz'
+]);
+const PROVEEDORES_EXACTOS_CORREO = {
+  gmail: new Set(['gmail.com']),
+  hotmail: new Set(['hotmail.com', 'hotmail.es', 'hotmail.pe', 'hotmail.co.uk']),
+  outlook: new Set(['outlook.com', 'outlook.es', 'outlook.pe']),
+  yahoo: new Set(['yahoo.com', 'yahoo.es', 'yahoo.pe', 'yahoo.com.pe']),
+  icloud: new Set(['icloud.com'])
+};
 
 function esDniValido(dni) {
   const valor = String(dni || '').trim();
@@ -135,7 +148,11 @@ function esCorreoValido(correo) {
   const etiquetas = dominio.split('.');
   if (etiquetas.length < 2) return false;
   const tld = etiquetas[etiquetas.length - 1];
-  if (!/^[a-z]{2,10}$/.test(tld)) return false;
+  if (!TLDS_VALIDOS_CORREO.has(tld)) return false;
+
+  if (Object.prototype.hasOwnProperty.call(PROVEEDORES_EXACTOS_CORREO, etiquetas[0])) {
+    if (!PROVEEDORES_EXACTOS_CORREO[etiquetas[0]].has(dominio)) return false;
+  }
 
   for (let i = 0; i < etiquetas.length - 1; i++) {
     const et = etiquetas[i];

@@ -123,6 +123,19 @@
     'hotmial', 'hotmal', 'hotmaill', 'outlok', 'outllok', 'outlokk',
     'yaho', 'yahooo', 'yhoo', 'iclud', 'icoud'
   ]);
+  const TLDS_VALIDOS_UI = new Set([
+    'com', 'pe', 'edu', 'gob', 'org', 'net', 'gov', 'mil', 'info', 'biz',
+    'me', 'io', 'co', 'es', 'us', 'mx', 'ar', 'cl', 'ec', 'bo', 'br', 'uy',
+    'py', 've', 'uk', 'eu', 'dev', 'app', 'pro', 'lat', 'cloud', 'online',
+    'store', 'site', 'tech', 'xyz'
+  ]);
+  const PROVEEDORES_EXACTOS_UI = {
+    gmail: new Set(['gmail.com']),
+    hotmail: new Set(['hotmail.com', 'hotmail.es', 'hotmail.pe', 'hotmail.co.uk']),
+    outlook: new Set(['outlook.com', 'outlook.es', 'outlook.pe']),
+    yahoo: new Set(['yahoo.com', 'yahoo.es', 'yahoo.pe', 'yahoo.com.pe']),
+    icloud: new Set(['icloud.com'])
+  };
 
   function esDniValidoUi(dni) {
     const valor = String(dni || '').trim();
@@ -157,7 +170,10 @@
     const etiquetas = dominio.split('.');
     if (etiquetas.length < 2) return false;
     const tld = etiquetas[etiquetas.length - 1];
-    if (!/^[a-z]{2,10}$/.test(tld)) return false;
+    if (!TLDS_VALIDOS_UI.has(tld)) return false;
+    if (Object.prototype.hasOwnProperty.call(PROVEEDORES_EXACTOS_UI, etiquetas[0])) {
+      if (!PROVEEDORES_EXACTOS_UI[etiquetas[0]].has(dominio)) return false;
+    }
     for (let i = 0; i < etiquetas.length - 1; i++) {
       const et = etiquetas[i];
       if (et.length < 2 || et.length > 40) return false;
@@ -282,6 +298,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnMenuMiPerfil = document.getElementById('btn-menu-mi-perfil');
     if (btnMenuMiPerfil) {
       btnMenuMiPerfil.classList.toggle('hidden', rolActual !== 'CONDUCTOR');
+    }
+
+    const bannerSoporteConductor = document.getElementById('banner-soporte-conductor');
+    if (bannerSoporteConductor) {
+      bannerSoporteConductor.classList.toggle('hidden', rolActual !== 'CONDUCTOR');
     }
 
     if (nombre === 'login') {
@@ -2100,16 +2121,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><span class="badge ${u.activo ? 'badge-success' : 'badge-danger'}">${u.activo ? 'ACTIVO' : 'INACTIVO'}</span></td>
                 <td>
                   <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
-                    ${!esConductor ? `
-                      <button type="button" class="btn btn-secondary btn-sm btn-editar-usuario"
-                        data-id="${Number(u.id)}"
-                        data-usuario="${window.escaparHtml(u.usuario)}"
-                        data-nombre="${window.escaparHtml(u.nombre)}"
-                        data-rol="${window.escaparHtml(u.rol)}"
-                        data-celular="${window.escaparHtml(u.celular || '')}">
-                        Editar
-                      </button>
-                    ` : ''}
+                    <button type="button" class="btn btn-secondary btn-sm btn-editar-usuario"
+                      data-id="${Number(u.id)}"
+                      data-usuario="${window.escaparHtml(u.usuario)}"
+                      data-nombre="${window.escaparHtml(u.nombre)}"
+                      data-rol="${window.escaparHtml(u.rol)}"
+                      data-celular="${window.escaparHtml(u.celular || '')}"
+                      data-correo="${window.escaparHtml(u.correo || '')}">
+                      ${esConductor ? 'Editar / Clave' : 'Editar'}
+                    </button>
                     <button type="button" class="btn btn-secondary btn-sm btn-toggle-usuario"
                       data-id="${Number(u.id)}" data-activo="${u.activo ? '1' : '0'}"
                       ${esMismoUsuario ? 'disabled title="No puede desactivar su propia cuenta"' : ''}>
@@ -2129,7 +2149,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 usuario: b.getAttribute('data-usuario'),
                 nombre: b.getAttribute('data-nombre'),
                 rol: b.getAttribute('data-rol'),
-                celular: b.getAttribute('data-celular') || ''
+                celular: b.getAttribute('data-celular') || '',
+                correo: b.getAttribute('data-correo') || ''
               });
             });
           });
@@ -2284,25 +2305,41 @@ document.addEventListener('DOMContentLoaded', () => {
     editUsrErrorEl.classList.remove('hidden');
   }
 
-  function abrirModalEditarUsuario({ id, usuario, nombre, rol, celular }) {
+  let editUsrOriginal = null;
+
+  function abrirModalEditarUsuario({ id, usuario, nombre, rol, celular, correo }) {
     if (!modalEditarUsuario) return;
     limpiarErrorEditUsr();
     const idEl = document.getElementById('edit-usr-id');
     const lblEl = document.getElementById('edit-usr-usuario-label');
+    const titEl = document.getElementById('titulo-editar-usuario');
     const nomEl = document.getElementById('edit-usr-nombre');
+    const grpRol = document.getElementById('grupo-edit-usr-rol');
     const rolEl = document.getElementById('edit-usr-rol');
     const celEl = document.getElementById('edit-usr-celular');
+    const corEl = document.getElementById('edit-usr-correo');
     const pwdEl = document.getElementById('edit-usr-password');
     const esMismo = window.sesionActual && usuario === window.sesionActual.usuario;
+    const esConductor = rol === 'CONDUCTOR';
+
+    editUsrOriginal = {
+      nombre: (nombre || '').trim(),
+      rol: rol || 'RECEPCIONISTA',
+      celular: (celular || '').trim(),
+      correo: (correo || '').trim().toLowerCase()
+    };
 
     if (idEl) idEl.value = String(id || '');
-    if (lblEl) lblEl.textContent = `Usuario: ${usuario || '—'}`;
+    if (titEl) titEl.textContent = esConductor ? 'Gestionar Cuenta de Cliente' : 'Editar Cuenta de Personal';
+    if (lblEl) lblEl.textContent = `Usuario: ${usuario || '—'} · Rol: ${rol || '—'}`;
     if (nomEl) nomEl.value = nombre || '';
+    if (grpRol) grpRol.classList.toggle('hidden', esConductor);
     if (rolEl) {
-      rolEl.value = rol === 'DUENO' ? 'DUENO' : 'RECEPCIONISTA';
-      rolEl.disabled = Boolean(esMismo);
+      if (!esConductor) rolEl.value = rol === 'DUENO' ? 'DUENO' : 'RECEPCIONISTA';
+      rolEl.disabled = Boolean(esMismo || esConductor);
     }
     if (celEl) celEl.value = celular || '';
+    if (corEl) corEl.value = correo || '';
     if (pwdEl) pwdEl.value = '';
     modalEditarUsuario.classList.remove('hidden');
     if (nomEl) nomEl.focus();
@@ -2393,13 +2430,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const btnAyudaLogin = document.getElementById('btn-ayuda-login');
+  const boxAyudaLogin = document.getElementById('box-ayuda-login');
+  if (btnAyudaLogin && boxAyudaLogin) {
+    btnAyudaLogin.addEventListener('click', () => {
+      boxAyudaLogin.classList.toggle('hidden');
+    });
+  }
+
+  const btnCerrarModalEditUsrX = document.getElementById('btn-cerrar-modal-edit-usr-x');
   if (btnCancelarEditUsr) {
     btnCancelarEditUsr.addEventListener('click', cerrarModalEditarUsuario);
   }
-  if (modalEditarUsuario) {
-    modalEditarUsuario.addEventListener('click', (e) => {
-      if (e.target === modalEditarUsuario) cerrarModalEditarUsuario();
-    });
+  if (btnCerrarModalEditUsrX) {
+    btnCerrarModalEditUsrX.addEventListener('click', cerrarModalEditarUsuario);
   }
 
   if (formEditarUsuario) {
@@ -2411,35 +2455,59 @@ document.addEventListener('DOMContentLoaded', () => {
       const rolSelect = document.getElementById('edit-usr-rol');
       const rol = rolSelect ? rolSelect.value : 'RECEPCIONISTA';
       const celular = (document.getElementById('edit-usr-celular')?.value || '').trim();
+      const correo = (document.getElementById('edit-usr-correo')?.value || '').trim().toLowerCase();
       const contrasena = document.getElementById('edit-usr-password')?.value || '';
       const btnGuardar = document.getElementById('btn-guardar-edit-usr');
+      const orig = editUsrOriginal || { nombre: '', rol: '', celular: '', correo: '' };
 
       if (!id) return;
-      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
-        const msg = 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).';
-        mostrarErrorEditUsr(msg);
-        mostrarToast(msg, true);
-        return;
-      }
-      if (celular && !/^9\d{8}$/.test(celular)) {
-        const msg = 'El celular debe tener 9 dígitos e iniciar con 9.';
-        mostrarErrorEditUsr(msg);
-        mostrarToast(msg, true);
-        return;
-      }
-      if (contrasena && (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6)) {
-        const msg = 'Si ingresa una nueva contraseña debe tener entre 6 y 72 caracteres válidos.';
+      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || /(.)\1{4,}/i.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+        const msg = 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).';
         mostrarErrorEditUsr(msg);
         mostrarToast(msg, true);
         return;
       }
 
-      const payload = { nombre, celular: celular || null };
-      if (rolSelect && !rolSelect.disabled) {
+      const payload = {};
+      if (nombre !== orig.nombre) {
+        payload.nombre = nombre;
+      }
+      if (rolSelect && !rolSelect.disabled && rol !== orig.rol) {
         payload.rol = rol;
       }
+      if (celular !== orig.celular) {
+        if (celular && !window.esCelularValido(celular)) {
+          const msg = 'El celular debe tener 9 dígitos, iniciar con 9 y no ser un número repetido.';
+          mostrarErrorEditUsr(msg);
+          mostrarToast(msg, true);
+          return;
+        }
+        payload.celular = celular || null;
+      }
+      if (correo !== orig.correo) {
+        if (correo && !window.esCorreoValido(correo)) {
+          const msg = 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real).';
+          mostrarErrorEditUsr(msg);
+          mostrarToast(msg, true);
+          return;
+        }
+        payload.correo = correo || null;
+      }
       if (contrasena) {
+        if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
+          const msg = 'La nueva contraseña debe tener entre 6 y 72 caracteres sin espacios.';
+          mostrarErrorEditUsr(msg);
+          mostrarToast(msg, true);
+          return;
+        }
         payload.contrasena = contrasena;
+      }
+
+      if (Object.keys(payload).length === 0) {
+        const msg = 'No realizó ningún cambio para guardar.';
+        mostrarErrorEditUsr(msg);
+        mostrarToast(msg, true);
+        return;
       }
 
       if (btnGuardar) {
@@ -2532,8 +2600,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const contrasenaNueva = inputNueva?.value || '';
       const contrasenaConfirmar = inputConfirmar?.value || '';
 
-      if (!contrasenaActual || contrasenaNueva.length < 6) {
-        const msg = 'Ingrese su contraseña actual y una nueva de mínimo 6 caracteres.';
+      if (!contrasenaActual || contrasenaNueva.length < 6 || /\s/.test(contrasenaNueva)) {
+        const msg = 'Ingrese su contraseña actual y una nueva de mínimo 6 caracteres sin espacios.';
         mostrarErrorPwd(msg);
         mostrarToast(msg, true);
         return;

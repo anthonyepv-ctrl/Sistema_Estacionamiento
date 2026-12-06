@@ -154,12 +154,15 @@
     </div>
   </div>
 
-  <!-- Editar personal y restablecer contraseña (Dueño, HU-USR-01) -->
+  <!-- Editar cuenta (Personal / Cliente) y restablecer contraseña (Dueño, HU-USR-01) -->
   <div id="modal-editar-usuario" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-usuario">
     <div class="modal-card" style="max-width: 440px;">
-      <div class="modal-header">
-        <h3 id="titulo-editar-usuario">Editar Cuenta de Personal</h3>
-        <p class="caption" id="edit-usr-usuario-label" style="margin-top: 2px;">—</p>
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+        <div>
+          <h3 id="titulo-editar-usuario" style="margin: 0;">Editar Cuenta</h3>
+          <p class="caption" id="edit-usr-usuario-label" style="margin-top: 2px;">—</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-edit-usr-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
       <form id="form-editar-usuario" novalidate style="margin-top: 14px;">
         <input type="hidden" id="edit-usr-id">
@@ -167,7 +170,7 @@
           <label for="edit-usr-nombre" class="form-label"><span>Nombre completo</span><span class="required">*</span></label>
           <input type="text" id="edit-usr-nombre" class="input-control" maxlength="100" required>
         </div>
-        <div class="form-group">
+        <div class="form-group" id="grupo-edit-usr-rol">
           <label for="edit-usr-rol" class="form-label"><span>Rol</span><span class="required">*</span></label>
           <select id="edit-usr-rol" class="input-control">
             <option value="RECEPCIONISTA">RECEPCIONISTA</option>
@@ -179,7 +182,11 @@
           <input type="tel" id="edit-usr-celular" class="input-control mono" maxlength="9" inputmode="numeric" placeholder="Ej. 987654321">
         </div>
         <div class="form-group">
-          <label for="edit-usr-password" class="form-label"><span>Nueva contraseña (opcional, mín. 6 caracteres)</span></label>
+          <label for="edit-usr-correo" class="form-label"><span>Correo electrónico (opcional)</span></label>
+          <input type="email" id="edit-usr-correo" class="input-control" maxlength="120" placeholder="Ej. nombre@gmail.com o @empresa.com.pe">
+        </div>
+        <div class="form-group">
+          <label for="edit-usr-password" class="form-label"><span>Nueva contraseña (opcional, mín. 6 caracteres sin espacios)</span></label>
           <input type="password" id="edit-usr-password" class="input-control" maxlength="72" placeholder="Dejar vacío para mantener la clave actual" autocomplete="new-password">
         </div>
         <div id="edit-usr-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
@@ -345,10 +352,21 @@
               Ingresar al Sistema
             </button>
 
-            <div style="margin-top: 16px; text-align: center;">
+            <div style="margin-top: 16px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center;">
               <button type="button" id="btn-ir-registro-conductor" class="btn btn-secondary btn-sm">
                 ¿Eres conductor? Crear cuenta para reservar
               </button>
+              <button type="button" id="btn-ayuda-login" class="link-legal-btn" style="font-size: 12.5px; color: #1E3A8A;">
+                ¿Olvidaste tu contraseña o necesitas recuperar tu cuenta?
+              </button>
+            </div>
+            <div id="box-ayuda-login" class="hidden" style="margin-top: 12px; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 12px 14px; font-size: 12.5px; color: #1E3A8A; line-height: 1.5;">
+              <strong>Recuperación de cuenta o cambio de datos:</strong><br>
+              Comunícate con <strong>Cochera SP</strong> acreditando tu <strong>DNI</strong> para restablecer tu contraseña o actualizar tus datos:<br>
+              • Teléfono / WhatsApp: <span class="mono">+51 988 940 558</span><br>
+              • Correo: <span class="mono">alberthflores47@gmail.com</span><br>
+              • Garita 24h: Av. América Sur 3145, Trujillo<br>
+              <small style="color: #475569;">Si tu vehículo está en cochera, puedes retirarlo presencialmente con tu ticket o DNI + TIV (Ley N.° 29461) sin necesitar iniciar sesión.</small>
             </div>
           </form>
 
@@ -658,6 +676,12 @@
           </div>
         </div>
 
+      </div>
+
+      <!-- Aviso de soporte para cuenta de Cliente / Conductor -->
+      <div id="banner-soporte-conductor" class="hidden" style="margin-top: 20px; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 14px 18px; font-size: 13px; color: #1E3A8A; line-height: 1.5;">
+        <strong>¿Necesitas ayuda con tu cuenta o restablecer tu contraseña?</strong>
+        Puedes actualizar tu celular y correo en <strong>Mi menú → Mis datos de contacto</strong>. Si olvidaste tu contraseña, necesitas soporte o deseas reportar un inconveniente, comunícate con <strong>Cochera SP</strong> indicando tu DNI al <span class="mono">+51 988 940 558</span>, al correo <span class="mono">alberthflores47@gmail.com</span> o en garita (Av. América Sur 3145, Trujillo).
       </div>
     </section>
 
