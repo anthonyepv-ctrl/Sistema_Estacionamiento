@@ -4,7 +4,7 @@ const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
 const { autorizar } = require('../config/auth');
 const { normalizarPlaca } = require('../utils/placas');
-const { parsearIdEntero } = require('../utils/validaciones');
+const { parsearIdEntero, generarCodigoTicketUnico } = require('../utils/validaciones');
 const {
   MONTO_MINIMO_RESERVA_SOLES,
   obtenerMinimoYapeSoles,
@@ -49,6 +49,7 @@ function formatearReserva(r) {
     codigo: r.codigo,
     estado: r.estado,
     estadoPago: r.estadoPago,
+    esPreferencial: Boolean(r.esPreferencial),
     montoAdelanto: Number(r.montoAdelanto),
     pasarelaProveedor: r.pasarelaProveedor || null,
     pasarelaPagoId: r.pasarelaPagoId || null,
@@ -131,9 +132,13 @@ router.put('/config-pasarela', autorizar('DUENO'), async (req, res) => {
  * Pre-valida cupo, no duplicidad y calcula el monto exacto en PEN antes de abrir Checkout v4.
  */
 router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
-  const idVehiculo = parsearIdEntero((req.body || {}).idVehiculo);
+  const { idVehiculo: idVehiculoRaw, esPreferencial = false } = req.body || {};
+  const idVehiculo = parsearIdEntero(idVehiculoRaw);
   if (!idVehiculo) {
     return res.status(400).json({ error: 'Seleccione un vehículo válido de su cuenta.' });
+  }
+  if (typeof esPreferencial !== 'boolean') {
+    return res.status(400).json({ error: 'El indicador de espacio accesible debe ser verdadero o falso.' });
   }
 
   try {
@@ -153,6 +158,11 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
       return res.status(404).json({ error: 'Vehículo no encontrado en su cuenta.' });
     }
 
+    const esAuto = esTipoAuto(vehiculo.tipoVehiculo.nombre);
+    if (esPreferencial && !esAuto) {
+      return res.status(400).json({ error: 'Los espacios accesibles (Ley N.° 29973 / CONADIS) aplican únicamente para automóviles.' });
+    }
+
     const [estadiaActiva, reservaVigente, tarifa] = await Promise.all([
       prisma.estadia.findFirst({ where: { placa: vehiculo.placa, horaSalida: null } }),
       prisma.reserva.findFirst({ where: { idVehiculo: vehiculo.id, estado: 'VIGENTE' } }),
@@ -170,17 +180,37 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
     }
 
     const capacidadConfig = obtenerCapacidad();
-    const capacidadTipo = esTipoAuto(vehiculo.tipoVehiculo.nombre)
+    const capacidadTipo = esAuto
       ? capacidadConfig.capacidadAutos
       : capacidadConfig.capacidadMotos;
 
-    const [enCochera, reservasVigentes] = await Promise.all([
+    const [enCochera, reservasVigentes, enCocheraDisc, reservasDisc] = await Promise.all([
       prisma.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null } }),
-      prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } })
+      prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } }),
+      esAuto ? prisma.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null, esPreferencial: true } }) : 0,
+      esAuto ? prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE', esPreferencial: true } }) : 0
     ]);
 
     if (enCochera + reservasVigentes >= capacidadTipo) {
       return res.status(409).json({ error: 'No hay espacios disponibles para este tipo de vehículo (Aforo lleno).' });
+    }
+
+    let disponiblesRegulares = Math.max(0, capacidadTipo - enCochera - reservasVigentes);
+    let disponiblesDiscapacidad = 0;
+    if (esAuto) {
+      const capDisc = Math.min(capacidadTipo, capacidadConfig.capacidadDiscapacidad || 0);
+      const capRegulares = Math.max(0, capacidadTipo - capDisc);
+      const compDisc = enCocheraDisc + reservasDisc;
+      const compReg = Math.max(0, (enCochera - enCocheraDisc) + (reservasVigentes - reservasDisc));
+      disponiblesDiscapacidad = Math.max(0, Math.min(capacidadTipo - enCochera - reservasVigentes, capDisc - compDisc));
+      disponiblesRegulares = Math.max(0, Math.min(capacidadTipo - enCochera - reservasVigentes, capRegulares - compReg));
+
+      if (esPreferencial && compDisc >= capDisc) {
+        return res.status(409).json({ error: 'No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles para reservar en este momento.' });
+      }
+      if (!esPreferencial && compReg >= capRegulares) {
+        return res.status(409).json({ error: 'Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).' });
+      }
     }
 
     const precioTarifa = Number(tarifa.precioHora);
@@ -197,6 +227,9 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
       yapeHabilitado: montoAdelanto >= yapeMinimoSoles,
       yapeMinimoSoles,
       montoMinimoAplicado: montoAdelanto > precioTarifa,
+      esPreferencial: Boolean(esPreferencial),
+      disponiblesRegulares,
+      disponiblesDiscapacidad,
       placa: vehiculo.placa,
       tipo: vehiculo.tipoVehiculo.nombre
     });
@@ -215,11 +248,14 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
  * con reembolso compensatorio automático ante colisión de último cupo.
  */
 router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
-  const { idVehiculo: idVehiculoRaw, sourceToken, email, idempotencyKey } = req.body || {};
+  const { idVehiculo: idVehiculoRaw, sourceToken, email, idempotencyKey, esPreferencial = false } = req.body || {};
   const idVehiculo = parsearIdEntero(idVehiculoRaw);
 
   if (!idVehiculo) {
     return res.status(400).json({ error: 'Seleccione un vehículo válido.' });
+  }
+  if (typeof esPreferencial !== 'boolean') {
+    return res.status(400).json({ error: 'El indicador de espacio accesible debe ser verdadero o falso.' });
   }
   if (!sourceToken || typeof sourceToken !== 'string') {
     return res.status(400).json({ error: 'Falta el token de confirmación del pago.' });
@@ -265,21 +301,47 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
       return res.status(500).json({ error: 'No hay una tarifa vigente configurada para este tipo de vehículo.' });
     }
 
+    const esAuto = esTipoAuto(vehiculo.tipoVehiculo.nombre);
+    if (esPreferencial && !esAuto) {
+      return res.status(400).json({ error: 'Los espacios accesibles (Ley N.° 29973 / CONADIS) aplican únicamente para automóviles.' });
+    }
+
     const capacidadPrevConfig = obtenerCapacidad();
-    const capacidadPrevTipo = esTipoAuto(vehiculo.tipoVehiculo.nombre)
+    const capacidadPrevTipo = esAuto
       ? capacidadPrevConfig.capacidadAutos
       : capacidadPrevConfig.capacidadMotos;
 
-    const [enCocheraPrev, reservasPrev] = await Promise.all([
+    const [enCocheraPrev, reservasPrev, enCocheraDiscPrev, reservasDiscPrev] = await Promise.all([
       prisma.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null } }),
-      prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } })
+      prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } }),
+      esAuto ? prisma.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null, esPreferencial: true } }) : 0,
+      esAuto ? prisma.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE', esPreferencial: true } }) : 0
     ]);
 
     if (enCocheraPrev + reservasPrev >= capacidadPrevTipo) {
       return res.status(409).json({ error: 'No hay espacios disponibles para este tipo de vehículo (Aforo lleno).' });
     }
 
+    if (esAuto) {
+      const capDiscPrev = Math.min(capacidadPrevTipo, capacidadPrevConfig.capacidadDiscapacidad || 0);
+      const capRegPrev = Math.max(0, capacidadPrevTipo - capDiscPrev);
+      const compDiscPrev = enCocheraDiscPrev + reservasDiscPrev;
+      const compRegPrev = Math.max(0, (enCocheraPrev - enCocheraDiscPrev) + (reservasPrev - reservasDiscPrev));
+      if (esPreferencial && compDiscPrev >= capDiscPrev) {
+        return res.status(409).json({ error: 'No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.' });
+      }
+      if (!esPreferencial && compRegPrev >= capRegPrev) {
+        return res.status(409).json({ error: 'Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).' });
+      }
+    }
+
     montoAdelanto = calcularMontoAdelanto(tarifaPrev.precioHora);
+    const yapeMinimoSoles = obtenerMinimoYapeSoles();
+    if (tokenLimpio.startsWith('ype_') && montoAdelanto < yapeMinimoSoles) {
+      return res.status(400).json({
+        error: `El monto mínimo para pagos con Yape es S/ ${yapeMinimoSoles.toFixed(2)}.`
+      });
+    }
     const emailRaw = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const emailUsuario = usuario && usuario.correo && REGEX_EMAIL.test(usuario.correo)
       ? usuario.correo.trim().toLowerCase()
@@ -331,19 +393,38 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
       }
 
       const capacidadConfig = obtenerCapacidad();
-      const capacidadTipo = esTipoAuto(vehiculo.tipoVehiculo.nombre)
+      const capacidadTipo = esAuto
         ? capacidadConfig.capacidadAutos
         : capacidadConfig.capacidadMotos;
 
-      const [enCochera, reservasVigentes] = await Promise.all([
+      const [enCochera, reservasVigentes, enCocheraDisc, reservasDisc] = await Promise.all([
         tx.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null } }),
-        tx.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } })
+        tx.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE' } }),
+        esAuto ? tx.estadia.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, horaSalida: null, esPreferencial: true } }) : 0,
+        esAuto ? tx.reserva.count({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: 'VIGENTE', esPreferencial: true } }) : 0
       ]);
 
       if (enCochera + reservasVigentes >= capacidadTipo) {
         const err = new Error('No hay espacios disponibles para este tipo de vehículo (Aforo lleno).');
         err.statusCode = 409;
         throw err;
+      }
+
+      if (esAuto) {
+        const capDisc = Math.min(capacidadTipo, capacidadConfig.capacidadDiscapacidad || 0);
+        const capReg = Math.max(0, capacidadTipo - capDisc);
+        const compDisc = enCocheraDisc + reservasDisc;
+        const compReg = Math.max(0, (enCochera - enCocheraDisc) + (reservasVigentes - reservasDisc));
+        if (esPreferencial && compDisc >= capDisc) {
+          const err = new Error('No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.');
+          err.statusCode = 409;
+          throw err;
+        }
+        if (!esPreferencial && compReg >= capReg) {
+          const err = new Error('Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).');
+          err.statusCode = 409;
+          throw err;
+        }
       }
 
       const ahora = new Date();
@@ -362,7 +443,8 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
           montoAdelanto,
           pasarelaPagoId: cargo.id,
           pasarelaProveedor: cargo.proveedor,
-          estadoPago: 'PAGADO'
+          estadoPago: 'PAGADO',
+          esPreferencial: Boolean(esPreferencial)
         },
         include: {
           vehiculo: true,
@@ -695,6 +777,8 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
         data: { estado: 'UTILIZADA' }
       });
 
+      const codigoTicket = await generarCodigoTicketUnico(tx);
+
       const estadia = await tx.estadia.create({
         data: {
           placa: reserva.vehiculo.placa,
@@ -703,11 +787,22 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
           idUsuario: req.sesion.sub,
           idReserva: reserva.id,
           horaIngreso: ahora,
-          nota: notaFinal
+          nota: notaFinal,
+          esPreferencial: Boolean(reserva.esPreferencial),
+          codigoTicket
         }
       });
 
-      return { expirada: false, reserva: reservaActualizada, estadia, placa: reserva.vehiculo.placa };
+      return {
+        expirada: false,
+        reserva: reservaActualizada,
+        estadia,
+        placa: reserva.vehiculo.placa,
+        tipo: reserva.tipoVehiculo.nombre,
+        esPreferencial: Boolean(reserva.esPreferencial),
+        codigoReserva: reserva.codigo,
+        adelantoReserva: Number(reserva.montoAdelanto)
+      };
     }, { maxWait: 10000, timeout: 20000 });
 
     if (resultado.expirada) {
@@ -716,9 +811,16 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
 
     return res.status(201).json({
       estadiaId: resultado.estadia.id,
+      codigoTicket: resultado.estadia.codigoTicket,
       placa: resultado.placa,
+      tipo: resultado.tipo,
+      esPreferencial: resultado.esPreferencial,
+      horaIngreso: resultado.estadia.horaIngreso,
+      nota: resultado.estadia.nota,
+      codigoReserva: resultado.codigoReserva,
+      adelantoReserva: resultado.adelantoReserva,
       estadoReserva: resultado.reserva.estado,
-      mensaje: `Reserva confirmada e ingreso registrado para ${resultado.placa}.`
+      mensaje: `Reserva confirmada e ingreso registrado para ${resultado.placa} · Ticket ${resultado.estadia.codigoTicket}.`
     });
   } catch (error) {
     if (error.statusCode) {

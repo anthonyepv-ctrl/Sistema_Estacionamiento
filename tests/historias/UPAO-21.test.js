@@ -114,6 +114,36 @@ const { assert, iniciarEntorno } = require('./_helper');
     const resAjeno = await env.req('/api/reservas', { method: 'POST', headers: hdrB, body: JSON.stringify({ idVehiculo: vA.id, sourceToken: 'tkn_test_ajeno01', email: `${userB}@test.pe` }) });
     assert.strictEqual(resAjeno.status, 404);
     console.log('✅ [UPAO-21 | Caso 6] Pago rechazado por la pasarela o vehículo ajeno');
+
+    // ============================================================================
+    // CASO DE PRUEBA 7: Protección de espacios CONADIS y reserva accesible online
+    // ============================================================================
+    const vBAuto = (await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrB, body: JSON.stringify({ placa: `RBD-${suf.slice(1)}`, tipo: 'auto' }) })).data;
+    const dispDisc = (await env.req('/api/publico/disponibilidad')).data;
+    const compRegDisc = Math.max(0, (dispDisc.autos.enCochera - dispDisc.discapacidad.enCochera) + (dispDisc.autos.reservasVigentes - (dispDisc.discapacidad.reservasVigentes || 0)));
+    const compDiscNow = dispDisc.discapacidad.enCochera + (dispDisc.discapacidad.reservasVigentes || 0);
+    const capDiscTest = Math.max(1, compDiscNow + 1);
+    env.guardarCapacidad({
+      capacidadAutos: compRegDisc + capDiscTest,
+      capacidadMotos: dispDisc.motos.capacidad,
+      capacidadDiscapacidad: capDiscTest
+    });
+
+    const rPrepRegBlock = await env.req('/api/reservas/preparar-pago', {
+      method: 'POST',
+      headers: hdrB,
+      body: JSON.stringify({ idVehiculo: vBAuto.id, esPreferencial: false })
+    });
+    assert.strictEqual(rPrepRegBlock.status, 409, 'Reserva regular debe bloquearse si solo queda cupo CONADIS');
+
+    const rResDiscOk = await env.req('/api/reservas', {
+      method: 'POST',
+      headers: hdrB,
+      body: JSON.stringify({ idVehiculo: vBAuto.id, sourceToken: 'tkn_test_u21disc01', email: `${userB}@test.pe`, esPreferencial: true })
+    });
+    assert.strictEqual(rResDiscOk.status, 201, 'Reserva con espacio accesible CONADIS debe aprobarse');
+    assert.strictEqual(rResDiscOk.data.reserva.esPreferencial, true);
+    console.log('✅ [UPAO-21 | Caso 7] Protección de cupos CONADIS y reserva en espacio accesible');
   } finally {
     await env.cerrar();
   }

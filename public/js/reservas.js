@@ -229,10 +229,17 @@
     const selectReserva = document.getElementById('reserva-vehiculo-select');
     const boxResumen = document.getElementById('box-resumen-adelanto');
     const elMonto = document.getElementById('reserva-monto-adelanto');
+    const grupoPref = document.getElementById('grupo-reserva-preferencial');
+    const chkPref = document.getElementById('check-reserva-preferencial');
     if (!selectReserva || !boxResumen || !elMonto) return;
 
     const idSel = Number(selectReserva.value);
     const veh = vehiculosConductor.find((v) => v.id === idSel);
+    if (grupoPref) {
+      const esAuto = Boolean(veh && veh.tipoCodigo === 'auto');
+      grupoPref.classList.toggle('hidden', !esAuto);
+      if (!esAuto && chkPref) chkPref.checked = false;
+    }
     if (!veh || veh.precioAdelanto === null || veh.precioAdelanto === undefined) {
       boxResumen.classList.add('hidden');
       return;
@@ -240,6 +247,30 @@
 
     elMonto.textContent = formatearSoles(veh.precioAdelanto);
     boxResumen.classList.remove('hidden');
+  }
+
+  async function cargarDisponibilidadEnReservas() {
+    try {
+      const resp = await fetch('/api/publico/disponibilidad');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const elReg = document.getElementById('res-disp-autos-reg');
+      const elDisc = document.getElementById('res-disp-autos-disc');
+      const elMotos = document.getElementById('res-disp-motos');
+      if (elReg && data.autos) {
+        const regLib = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles;
+        elReg.textContent = `${regLib} libre(s)`;
+        elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
+      }
+      if (elDisc && data.discapacidad) {
+        elDisc.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libre(s)`;
+        elDisc.style.color = data.discapacidad.disponibles === 0 ? '#DC2626' : '#1E3A8A';
+      }
+      if (elMotos && data.motos) {
+        elMotos.textContent = `${data.motos.disponibles} libre(s)`;
+        elMotos.style.color = data.motos.disponibles === 0 ? '#DC2626' : '#065F46';
+      }
+    } catch (_) {}
   }
 
   async function cargarMisReservas() {
@@ -275,7 +306,7 @@
                 <span class="mono" style="font-size:0.85rem;color:var(--text2);">${codigoEsc}</span>
               </h4>
               <p><strong>Placa:</strong> <span class="mono" style="font-weight:700;">${placaEsc}</span></p>
-              <p><strong>Tipo:</strong> ${tipoEsc}</p>
+              <p><strong>Tipo:</strong> ${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</p>
               <p><strong>Periodo:</strong> <span class="mono" style="font-size:0.82rem;">${formatearFechaHora(r.fechaReserva)} → ${formatearFechaHora(r.fechaLimite)}</span></p>
               <p><strong>Estado:</strong> ${badgeEstadoReserva(r.estado)}</p>
               <div class="reserva-monto-tag">
@@ -308,7 +339,7 @@
             <tr>
               <td class="mono" style="font-weight:700;">${codigoEsc}</td>
               <td class="mono" style="font-weight:700;">${placaEsc}</td>
-              <td>${tipoEsc}</td>
+              <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
               <td class="mono">${formatearFechaHora(r.fechaReserva)}</td>
               <td class="mono">${formatearFechaHora(r.fechaLimite)}</td>
               <td class="text-right mono" style="font-weight:600;">${formatearSoles(r.montoAdelanto)}</td>
@@ -384,7 +415,8 @@
     ocultarCheckoutPasarela();
     await Promise.all([
       cargarVehiculosConductor(),
-      cargarMisReservas()
+      cargarMisReservas(),
+      cargarDisponibilidadEnReservas()
     ]);
   }
 
@@ -501,7 +533,7 @@
           <tr>
             <td class="mono" style="font-weight:700;">${codigoEsc}</td>
             <td class="mono" style="font-weight:700;">${placaEsc}</td>
-            <td>${tipoEsc}</td>
+            <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
             <td class="celda-conductor" title="${nombreCond} (${dniCond})">${nombreCond} <span class="caption mono">(${dniCond})</span></td>
             <td class="mono">${formatearCorta(r.fechaReserva)}</td>
             <td class="mono">${formatearCorta(r.fechaLimite)}</td>
@@ -541,6 +573,18 @@
             if (inputNotaGarita) inputNotaGarita.value = '';
             if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
             window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
+            if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
+              window.mostrarTicketIngresoModal({
+                codigoTicket: res.codigoTicket,
+                placa: res.placa,
+                tipo: res.tipo,
+                esPreferencial: Boolean(res.esPreferencial),
+                horaIngreso: res.horaIngreso,
+                nota: res.nota,
+                codigoReserva: res.codigoReserva,
+                adelantoReserva: res.adelantoReserva || 0
+              });
+            }
             await cargarGaritaReservas();
           } catch (err) {
             window.mostrarToast(err.message, true);
@@ -629,11 +673,11 @@
           if (!primerError) primerError = msg;
         };
 
-        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
-          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, sin símbolos < ni >).');
+        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).');
         }
-        if (!/^\d{8}$/.test(dni)) {
-          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos).');
+        if (!/^\d{8}$/.test(dni) || /^(\d)\1{7}$/.test(dni)) {
+          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos reales).');
         }
         if (!/^9\d{8}$/.test(celular)) {
           marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular válido de 9 dígitos que inicie con 9.');
@@ -871,13 +915,16 @@
           return;
         }
 
+        const chkPref = document.getElementById('check-reserva-preferencial');
+        const esPreferencial = Boolean(chkPref && chkPref.checked);
+
         btnPrepararPago.classList.add('loading');
         btnPrepararPago.disabled = true;
 
         try {
           preparacionActual = await window.pedirApi('/api/reservas/preparar-pago', {
             method: 'POST',
-            body: JSON.stringify({ idVehiculo })
+            body: JSON.stringify({ idVehiculo, esPreferencial })
           });
 
           const elMonto = document.getElementById('reserva-monto-adelanto');
@@ -890,7 +937,10 @@
           const errDiv = document.getElementById('pasarela-pago-errors');
           const vehSel = vehiculosConductor.find((v) => v.id === idVehiculo);
 
-          if (modalPagoVeh) modalPagoVeh.textContent = vehSel ? `${vehSel.placa} (${vehSel.tipo})` : 'Vehículo seleccionado';
+          if (modalPagoVeh) {
+            const prefTag = preparacionActual.esPreferencial ? ' · ♿ Accesible (CONADIS)' : '';
+            modalPagoVeh.textContent = vehSel ? `${vehSel.placa} (${vehSel.tipo})${prefTag}` : 'Vehículo seleccionado';
+          }
           if (modalPagoMonto) modalPagoMonto.textContent = formatearSoles(preparacionActual.montoAdelanto);
           if (modalPagoMetodos) {
             modalPagoMetodos.textContent = preparacionActual.yapeHabilitado
@@ -965,7 +1015,8 @@
                 idVehiculo,
                 sourceToken: tokenRes.sourceToken,
                 email: tokenRes.email || '',
-                idempotencyKey
+                idempotencyKey,
+                esPreferencial: Boolean(preparacionActual.esPreferencial)
               })
             });
           } catch (postErr) {
@@ -988,9 +1039,11 @@
           }
 
           window.mostrarToast((respuestaReserva && respuestaReserva.mensaje) || 'Reserva creada exitosamente.');
+          const chkPrefReset = document.getElementById('check-reserva-preferencial');
+          if (chkPrefReset) chkPrefReset.checked = false;
           ocultarCheckoutPasarela();
           try {
-            await cargarMisReservas();
+            await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
           } catch (_) {}
         } catch (err) {
           if (err && err.cancelado) return;
@@ -1029,7 +1082,7 @@
 
         const refrescarTrasAnulacion = async () => {
           try {
-            await cargarMisReservas();
+            await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
           } catch (_) {}
           if (window.disponibilidadModulo && typeof window.disponibilidadModulo.recargar === 'function') {
             window.disponibilidadModulo.recargar();

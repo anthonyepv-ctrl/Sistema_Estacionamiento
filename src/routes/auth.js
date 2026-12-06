@@ -64,7 +64,7 @@ router.post('/registro-conductor', async (req, res) => {
   try {
     const existente = await prisma.usuario.findFirst({
       where: {
-        OR: [{ usuario: usuarioLimpio }, { dni: dniLimpio }]
+        OR: [{ usuario: { equals: usuarioLimpio, mode: 'insensitive' } }, { dni: dniLimpio }]
       },
       select: { usuario: true, dni: true }
     });

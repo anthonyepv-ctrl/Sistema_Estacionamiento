@@ -34,15 +34,30 @@ async function obtenerEstadiasActivasPorTipo() {
     prisma.tipoVehiculo.findUnique({ where: { nombre: 'Motocicleta' } })
   ]);
 
-  const [ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos] = await Promise.all([
+  const [
+    ocupadosAutos,
+    ocupadosMotos,
+    ocupadosDiscapacidad,
+    reservasVigentesAutos,
+    reservasVigentesMotos,
+    reservasVigentesDiscapacidad
+  ] = await Promise.all([
     tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
     tipoMoto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
     tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
     tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
-    tipoMoto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0
+    tipoMoto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0,
+    tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
   ]);
 
-  return { ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos };
+  return {
+    ocupadosAutos,
+    ocupadosMotos,
+    ocupadosDiscapacidad,
+    reservasVigentesAutos,
+    reservasVigentesMotos,
+    reservasVigentesDiscapacidad
+  };
 }
 
 function calcularEstadoAforo(capacidad, ocupados) {
@@ -77,9 +92,15 @@ function calcularEstadoAforo(capacidad, ocupados) {
   }
 
   const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
-  const capDisc = capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120;
+  const capDisc = Math.min(capacidad.capacidadAutos, capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120);
   const ocupadosDisc = ocupados.ocupadosDiscapacidad || 0;
-  const disponiblesDisc = Math.max(0, Math.min(disponiblesAutos, capDisc - ocupadosDisc));
+  const reservasDisc = ocupados.reservasVigentesDiscapacidad || 0;
+  const disponiblesDisc = Math.max(0, Math.min(disponiblesAutos, capDisc - ocupadosDisc - reservasDisc));
+
+  const capRegulares = Math.max(0, capacidad.capacidadAutos - capDisc);
+  const ocupadosRegulares = Math.max(0, ocupados.ocupadosAutos - ocupadosDisc);
+  const reservasRegulares = Math.max(0, reservasAutos - reservasDisc);
+  const disponiblesRegulares = Math.max(0, Math.min(disponiblesAutos, capRegulares - ocupadosRegulares - reservasRegulares));
 
   return {
     autos: {
@@ -87,6 +108,8 @@ function calcularEstadoAforo(capacidad, ocupados) {
       ocupados: ocupados.ocupadosAutos,
       reservasVigentes: reservasAutos,
       disponibles: disponiblesAutos,
+      regularesCapacidad: capRegulares,
+      regularesDisponibles: disponiblesRegulares,
       porcentaje: porcentajeAutos
     },
     motos: {
@@ -99,6 +122,7 @@ function calcularEstadoAforo(capacidad, ocupados) {
     discapacidad: {
       capacidad: capDisc,
       ocupados: ocupadosDisc,
+      reservasVigentes: reservasDisc,
       disponibles: disponiblesDisc,
       minimoLegalA120
     },
@@ -129,10 +153,12 @@ router.get('/', async (req, res) => {
       ...estado,
       vehiculosActivos: estadiasActivas.map((estadia) => ({
         id: estadia.id,
+        codigoTicket: estadia.codigoTicket ?? null,
         placa: estadia.placa,
         tipo: estadia.tipoVehiculo.nombre,
         esPreferencial: Boolean(estadia.esPreferencial),
-        horaIngreso: estadia.horaIngreso
+        horaIngreso: estadia.horaIngreso,
+        nota: estadia.nota ?? null
       }))
     });
   } catch (error) {
@@ -184,17 +210,34 @@ router.put('/capacidad', autorizar('DUENO'), async (req, res) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LLAVE_LOCK_AFORO + idTipo})`;
       }
 
-      const [ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos] = await Promise.all([
+      const [
+        ocupadosAutos,
+        ocupadosMotos,
+        ocupadosDiscapacidad,
+        reservasVigentesAutos,
+        reservasVigentesMotos,
+        reservasVigentesDiscapacidad
+      ] = await Promise.all([
         tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
         tipoMoto ? tx.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
         tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
         tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
-        tipoMoto ? tx.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0
+        tipoMoto ? tx.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0,
+        tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
       ]);
 
-      const ocupados = { ocupadosAutos, ocupadosMotos, ocupadosDiscapacidad, reservasVigentesAutos, reservasVigentesMotos };
+      const ocupados = {
+        ocupadosAutos,
+        ocupadosMotos,
+        ocupadosDiscapacidad,
+        reservasVigentesAutos,
+        reservasVigentesMotos,
+        reservasVigentesDiscapacidad
+      };
       const comprometidosAutos = ocupadosAutos + reservasVigentesAutos;
       const comprometidosMotos = ocupadosMotos + reservasVigentesMotos;
+      const comprometidosDisc = ocupadosDiscapacidad + reservasVigentesDiscapacidad;
+      const comprometidosRegulares = Math.max(0, comprometidosAutos - comprometidosDisc);
 
       if (autosVal !== undefined && autosVal < comprometidosAutos) {
         return {
@@ -229,16 +272,22 @@ router.put('/capacidad', autorizar('DUENO'), async (req, res) => {
             errorMsg: `Conforme a la Ley N.° 29973 y la Norma Técnica A.120 del RNE, para ${capAutosFinal} espacios de autos se requiere mínimo ${minimoLegalA120} espacio(s) accesible(s).`
           };
         }
-        if (discVal < ocupadosDiscapacidad) {
+        if (discVal < comprometidosDisc) {
           return {
             errorStatus: 400,
-            errorMsg: `No puede reducir los espacios accesibles por debajo de los ocupados actualmente (${ocupadosDiscapacidad}).`
+            errorMsg: `No puede reducir los espacios accesibles por debajo de los ocupados o reservados actualmente (${comprometidosDisc}).`
+          };
+        }
+        if (capAutosFinal - discVal < comprometidosRegulares) {
+          return {
+            errorStatus: 400,
+            errorMsg: `No puede asignar ${discVal} espacios accesibles porque ya existen ${comprometidosRegulares} autos regulares ocupando o reservando cupos.`
           };
         }
         capDiscFinal = discVal;
       } else {
         capDiscFinal = Math.max(
-          ocupadosDiscapacidad,
+          comprometidosDisc,
           Math.min(capAutosFinal, Math.max(capActual.capacidadDiscapacidad || 0, minimoLegalA120))
         );
       }

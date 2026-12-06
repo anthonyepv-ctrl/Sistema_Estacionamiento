@@ -90,6 +90,127 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rBadMet.status, 400);
     assert.strictEqual((await env.req('/api/salidas', { method: 'POST', headers: hdrCond, body: JSON.stringify({ estadiaId: idEst5, metodoPago: 'POS' }) })).status, 403);
     console.log('✅ [UPAO-7 | Caso 5] Método de pago no válido o usuario no autorizado');
+
+    // ============================================================================
+    // CASO DE PRUEBA 6: Salida de cortesía (<= 5 min) o cobro normal en ese rango
+    // ============================================================================
+    const rCortSinMotivo = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ estadiaId: idEst5, esCortesia: true })
+    });
+    assert.strictEqual(rCortSinMotivo.status, 400, 'Cortesía sin motivo debe rechazarse');
+
+    const rCortOk = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: idEst5,
+        esCortesia: true,
+        motivoCortesia: 'Desistimiento del cliente (<= 5 min)'
+      })
+    });
+    assert.strictEqual(rCortOk.status, 200);
+    assert.strictEqual(Number(rCortOk.data.salida.monto), 0);
+    assert.strictEqual(rCortOk.data.salida.esCortesia, true);
+    assert.strictEqual(rCortOk.data.salida.idPago, null);
+
+    const placaExp = `SPE-${suf}`;
+    const rIng6 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaExp, tipo: 'auto' }) });
+    assert.strictEqual(rIng6.status, 201);
+    env.limpiar.estadiaIds.push(rIng6.data.id);
+    await env.prisma.estadia.update({
+      where: { id: rIng6.data.id },
+      data: { horaIngreso: new Date(Date.now() - 6 * 60 * 1000) }
+    });
+    const rCortExp = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        esCortesia: true,
+        motivoCortesia: 'Desistimiento del cliente (<= 5 min)'
+      })
+    });
+    assert.strictEqual(rCortExp.status, 409, 'Cortesía tras > 5 minutos debe bloquearse');
+    console.log('✅ [UPAO-7 | Caso 6] Salida de cortesía (≤ 5 min), cobro normal en rango y bloqueo tras > 5 min');
+
+    // ============================================================================
+    // CASO DE PRUEBA 7: Verificación de ticket (rechazo falso) y protocolo Sin Ticket (DNI + TIV)
+    // ============================================================================
+    assert.ok(/^TK-[A-Z0-9]{6,}$/.test(rIng6.data.codigoTicket), `Debe generar ticket único alfanumérico: ${rIng6.data.codigoTicket}`);
+    const rTicketFalso = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        metodoPago: 'Efectivo',
+        verificacionSalida: 'TICKET',
+        codigoTicket: 'TK-FALSO1'
+      })
+    });
+    assert.strictEqual(rTicketFalso.status, 400, 'Ticket falso o no coincidente debe bloquearse');
+
+    const rSinDni = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        metodoPago: 'Efectivo',
+        verificacionSalida: 'SIN_TICKET_DNI',
+        dniRetiro: '00000000',
+        tivVerificada: true
+      })
+    });
+    assert.strictEqual(rSinDni.status, 400, 'Protocolo sin ticket debe rechazar DNI inválido');
+
+    const rSinTiv = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        metodoPago: 'Efectivo',
+        verificacionSalida: 'SIN_TICKET_DNI',
+        dniRetiro: '72345678',
+        tivVerificada: false
+      })
+    });
+    assert.strictEqual(rSinTiv.status, 400, 'Protocolo sin ticket debe exigir confirmación de TIV');
+
+    const rSinTicketOk1 = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        metodoPago: 'Efectivo',
+        verificacionSalida: 'SIN_TICKET_DNI',
+        dniRetiro: '72345678',
+        tivVerificada: true
+      })
+    });
+    assert.strictEqual(rSinTicketOk1.status, 200);
+    assert.strictEqual(rSinTicketOk1.data.salida.verificacionSalida, 'SIN_TICKET_DNI');
+    assert.strictEqual(rSinTicketOk1.data.salida.dniRetiro, '72345678');
+
+    const placaMismoDni = `SPD-${suf}`;
+    const rIng7 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMismoDni, tipo: 'auto' }) });
+    assert.strictEqual(rIng7.status, 201);
+    assert.notStrictEqual(rIng7.data.codigoTicket, rIng6.data.codigoTicket, 'Cada ingreso debe tener un código de ticket único');
+    env.limpiar.estadiaIds.push(rIng7.data.id);
+
+    const rSinTicketOk2 = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng7.data.id,
+        metodoPago: 'Yape',
+        verificacionSalida: 'SIN_TICKET_DNI',
+        dniRetiro: '72345678',
+        tivVerificada: true
+      })
+    });
+    assert.strictEqual(rSinTicketOk2.status, 200, 'El mismo DNI debe poder retirar un segundo vehículo propio sin bloqueo');
+    console.log('✅ [UPAO-7 | Caso 7] Verificación de ticket (rechazo falso) y protocolo Sin Ticket (DNI + TIV en múltiples autos)');
   } finally {
     await env.cerrar();
   }

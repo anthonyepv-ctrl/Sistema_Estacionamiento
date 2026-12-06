@@ -1,4 +1,37 @@
+const crypto = require('crypto');
+
 const MAX_INT4 = 2147483647;
+const ALFABETO_TICKET_LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const ALFABETO_TICKET_DIGITOS = '23456789';
+const ALFABETO_TICKET_TODOS = ALFABETO_TICKET_LETRAS + ALFABETO_TICKET_DIGITOS;
+
+function generarCodigoTicket() {
+  const chars = [
+    ALFABETO_TICKET_LETRAS[crypto.randomInt(ALFABETO_TICKET_LETRAS.length)],
+    ALFABETO_TICKET_LETRAS[crypto.randomInt(ALFABETO_TICKET_LETRAS.length)],
+    ALFABETO_TICKET_DIGITOS[crypto.randomInt(ALFABETO_TICKET_DIGITOS.length)],
+    ALFABETO_TICKET_DIGITOS[crypto.randomInt(ALFABETO_TICKET_DIGITOS.length)],
+    ALFABETO_TICKET_TODOS[crypto.randomInt(ALFABETO_TICKET_TODOS.length)],
+    ALFABETO_TICKET_TODOS[crypto.randomInt(ALFABETO_TICKET_TODOS.length)]
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return `TK-${chars.join('')}`;
+}
+
+async function generarCodigoTicketUnico(tx) {
+  for (let intento = 0; intento < 8; intento++) {
+    const candidato = generarCodigoTicket();
+    const existe = await tx.estadia.findUnique({
+      where: { codigoTicket: candidato },
+      select: { id: true }
+    });
+    if (!existe) return candidato;
+  }
+  return `TK-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+}
 
 function parsearEnteroRango(valor, min = 1, max = MAX_INT4) {
   if (valor === null || valor === undefined || typeof valor === 'boolean' || typeof valor === 'object') {
@@ -176,5 +209,7 @@ module.exports = {
   obtenerFechaLimaISO,
   obtenerAnioPeru,
   calcularFechaLimiteHabilPeru,
-  calcularMinimoEspaciosDiscapacidadA120
+  calcularMinimoEspaciosDiscapacidadA120,
+  generarCodigoTicket,
+  generarCodigoTicketUnico
 };

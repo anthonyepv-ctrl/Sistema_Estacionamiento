@@ -74,12 +74,15 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('✅ [UPAO-6 | Caso 4] Placa inválida, prohibida o campos vacíos');
 
     // ============================================================================
-    // CASO DE PRUEBA 5: Aforo lleno o dos ingresos simultáneos con último cupo
+    // CASO DE PRUEBA 5: Aforo lleno o dos ingresos simultáneos con último cupo regular
     // ============================================================================
     const disp2 = (await env.req('/api/publico/disponibilidad')).data;
+    const compReg2 = Math.max(0, (disp2.autos.enCochera - disp2.discapacidad.enCochera) + (disp2.autos.reservasVigentes - (disp2.discapacidad.reservasVigentes || 0)));
+    const capDisc2 = Math.max(1, disp2.discapacidad.capacidad || 1);
     env.guardarCapacidad({
-      capacidadAutos: disp2.autos.enCochera + disp2.autos.reservasVigentes + 1,
-      capacidadMotos: disp2.motos.capacidad
+      capacidadAutos: compReg2 + capDisc2 + 1,
+      capacidadMotos: disp2.motos.capacidad,
+      capacidadDiscapacidad: capDisc2
     });
     const pC1 = `CAA-${suf}`;
     const pC2 = `CAB-${suf}`;
@@ -88,10 +91,22 @@ const { assert, iniciarEntorno } = require('./_helper');
       env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pC2, tipo: 'auto' }) })
     ]);
     const statuses = [rc1.status, rc2.status].sort((a, b) => a - b);
-    assert.deepStrictEqual(statuses, [201, 409], `Concurrencia último cupo debe ser [201, 409]: ${JSON.stringify(statuses)}`);
+    assert.deepStrictEqual(statuses, [201, 409], `Concurrencia último cupo regular debe ser [201, 409]: ${JSON.stringify(statuses)}`);
     if (rc1.status === 201) env.limpiar.estadiaIds.push(rc1.data.id);
     if (rc2.status === 201) env.limpiar.estadiaIds.push(rc2.data.id);
-    console.log('✅ [UPAO-6 | Caso 5] Aforo lleno o dos ingresos simultáneos con último cupo');
+    console.log('✅ [UPAO-6 | Caso 5] Aforo lleno o dos ingresos simultáneos con último cupo regular');
+
+    // ============================================================================
+    // CASO DE PRUEBA 8: Protección de espacios accesibles (Ley N.° 29973 / CONADIS)
+    // ============================================================================
+    const pRegBlock = `CAC-${suf}`;
+    const rRegBlock = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pRegBlock, tipo: 'auto', esPreferencial: false }) });
+    assert.strictEqual(rRegBlock.status, 409, 'Auto regular no debe poder quitar el espacio reservado para discapacidad');
+    const pDiscOk = `CAD-${suf}`;
+    const rDiscOk = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pDiscOk, tipo: 'auto', esPreferencial: true }) });
+    assert.strictEqual(rDiscOk.status, 201, 'Auto con espacio accesible CONADIS sí debe ingresar en su cupo reservado');
+    env.limpiar.estadiaIds.push(rDiscOk.data.id);
+    console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) frente a autos regulares');
 
     // ============================================================================
     // CASO DE PRUEBA 6: Placa con reserva web vigente en ingreso normal

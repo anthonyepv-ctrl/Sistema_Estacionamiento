@@ -57,7 +57,7 @@ publicoReclamosRouter.post('/', async (req, res) => {
     }
     const docApodValido = Boolean(documentoApoderado) && (
       esDniValido(documentoApoderado)
-      || /^[A-Z0-9]{8,12}$/.test(documentoApoderado)
+      || (/^[A-Z0-9]{8,12}$/.test(documentoApoderado) && !/^([A-Z0-9])\1+$/.test(documentoApoderado))
       || esPasaporteValido(documentoApoderado)
     );
     if (!docApodValido) {
@@ -80,8 +80,12 @@ publicoReclamosRouter.post('/', async (req, res) => {
   if (!correo || correo.length > 120 || !REGEX_CORREO.test(correo)) {
     return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
   }
-  if (!/^\+?\d{7,15}$/.test(telefono)) {
+  const digitosTelefono = telefono.replace(/\D/g, '');
+  if (!/^\+?\d{7,15}$/.test(telefono) || /^(\d)\1+$/.test(digitosTelefono)) {
     return res.status(400).json({ error: 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).' });
+  }
+  if (body.aceptoPrivacidad === false) {
+    return res.status(400).json({ error: 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.' });
   }
   if (!domicilio || !tieneLetrasReales(domicilio, 2)) {
     return res.status(400).json({ error: 'Ingrese su dirección o domicilio válido (mínimo 5 caracteres).' });

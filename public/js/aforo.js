@@ -92,11 +92,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
 
             const autosDisp = data.autos.disponibles;
+            const autosRegDisp = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : autosDisp;
             const autosOcup = data.autos.ocupados;
+            const autosRes = data.autos.reservasVigentes || 0;
             const totalAutos = data.autos.capacidad;
 
             const motosDisp = data.motos.disponibles;
             const motosOcup = data.motos.ocupados;
+            const motosRes = data.motos.reservasVigentes || 0;
             const totalMotos = data.motos.capacidad;
             const discDisp = data.discapacidad ? data.discapacidad.disponibles : 0;
             const totalDisc = data.discapacidad ? data.discapacidad.capacidad : 1;
@@ -116,8 +119,19 @@ document.addEventListener('DOMContentLoaded', () => {
             // 1. Actualizar contadores de sectores (Autos y Motos)
             if (document.getElementById('autos-disponibles')) document.getElementById('autos-disponibles').textContent = autosDisp;
             if (document.getElementById('autos-ocupados')) document.getElementById('autos-ocupados').textContent = autosOcup;
+            if (document.getElementById('autos-reservas')) document.getElementById('autos-reservas').textContent = autosRes;
+            if (document.getElementById('autos-capacidad')) document.getElementById('autos-capacidad').textContent = totalAutos;
+            if (document.getElementById('aforo-alerta-autos')) {
+                document.getElementById('aforo-alerta-autos').classList.toggle('hidden', autosDisp > 0);
+            }
             if (document.getElementById('motos-disponibles')) document.getElementById('motos-disponibles').textContent = motosDisp;
             if (document.getElementById('motos-ocupados')) document.getElementById('motos-ocupados').textContent = motosOcup;
+            if (document.getElementById('motos-reservas')) document.getElementById('motos-reservas').textContent = motosRes;
+            if (document.getElementById('motos-capacidad')) document.getElementById('motos-capacidad').textContent = totalMotos;
+            if (document.getElementById('aforo-alerta-motos')) {
+                document.getElementById('aforo-alerta-motos').classList.toggle('hidden', motosDisp > 0);
+            }
+            if (document.getElementById('autos-regulares-disponibles')) document.getElementById('autos-regulares-disponibles').textContent = autosRegDisp;
             if (document.getElementById('discapacidad-disponibles')) document.getElementById('discapacidad-disponibles').textContent = discDisp;
             if (document.getElementById('discapacidad-capacidad')) document.getElementById('discapacidad-capacidad').textContent = totalDisc;
 
@@ -158,12 +172,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         hourCycle: 'h23'
                     });
 
+                const notaHtml = v.nota
+                    ? `<div style="font-size: 0.78rem; color: #92400E; background: #FEF3C7; border-radius: 4px; padding: 2px 6px; margin-top: 4px; display: inline-block;">Nota: ${esc(v.nota)}</div>`
+                    : '';
+
                 rowElement.innerHTML = `
                     <div class="row-left-group" style="display: flex; align-items: center; gap: 12px;">
                         <span class="spot-icon" style="font-size: 1.4rem;">${icono}</span>
                         <div>
                             <div class="spot-id-badge mono" style="font-size: 1.1rem; font-weight: 700; color: #111827; letter-spacing: 0.5px;">${esc(v.placa)}${v.esPreferencial ? ' <span class="badge badge-primary" style="font-size:0.7rem;vertical-align:middle;">♿ Preferencial</span>' : ''}</div>
                             <div style="font-size: 0.8rem; color: #6b7280; font-weight: normal; margin-top: 2px;">${esc(v.tipo)} · Entrada: ${esc(hora)}</div>
+                            ${notaHtml}
                         </div>
                     </div>
                     <span class="status-indicator-pill occupied">Ocupando</span>

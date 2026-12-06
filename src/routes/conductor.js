@@ -1,6 +1,6 @@
 const express = require('express');
 const prisma = require('../config/prisma');
-const { validarPlacaYTipo } = require('../utils/placas');
+const { validarPlacaYTipo, normalizarPlaca } = require('../utils/placas');
 const { parsearIdEntero } = require('../utils/validaciones');
 const { calcularMontoAdelanto } = require('../payments');
 
@@ -164,7 +164,7 @@ router.delete('/vehiculos/:id', async (req, res) => {
 router.get('/historial', async (req, res) => {
   try {
     const placaFiltro = typeof req.query.placa === 'string' && req.query.placa.trim()
-      ? req.query.placa.trim().toUpperCase()
+      ? normalizarPlaca(req.query.placa.trim())
       : null;
     const estadoFiltro = typeof req.query.estado === 'string' && req.query.estado.trim()
       ? req.query.estado.trim().toUpperCase()
@@ -216,14 +216,17 @@ router.get('/historial', async (req, res) => {
     return res.json({
       estadias: estadias.map((e) => ({
         id: e.id,
+        codigoTicket: e.codigoTicket ?? null,
         placa: e.placa,
         tipo: e.tipoVehiculo.nombre,
         horaIngreso: e.horaIngreso,
         horaSalida: e.horaSalida,
         estado: e.horaSalida ? 'Finalizada' : 'En cochera',
         montoAdelanto: e.reserva ? Number(e.reserva.montoAdelanto) : 0,
-        montoPagado: e.pago ? Number(e.pago.monto) : null,
-        metodoPago: e.pago && e.pago.metodoPago ? e.pago.metodoPago.nombre : null,
+        montoPagado: e.pago ? Number(e.pago.monto) : (e.horaSalida ? 0 : null),
+        metodoPago: e.pago && e.pago.metodoPago
+          ? e.pago.metodoPago.nombre
+          : (e.horaSalida ? 'Cortesía (≤ 5 min)' : null),
         codigoReserva: e.reserva ? e.reserva.codigo : null
       }))
     });

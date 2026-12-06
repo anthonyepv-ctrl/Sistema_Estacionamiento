@@ -74,6 +74,14 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    const existente = await prisma.usuario.findFirst({
+      where: { usuario: { equals: usuarioLimpio, mode: 'insensitive' } },
+      select: { id: true }
+    });
+    if (existente) {
+      return res.status(409).json({ error: 'Ya existe un usuario con ese identificador.' });
+    }
+
     const hash = await bcrypt.hash(contrasena, 10);
     const creado = await prisma.usuario.create({
       data: {
@@ -135,6 +143,9 @@ router.put('/:id', async (req, res) => {
       const rolNorm = typeof rol === 'string' ? rol.trim().toUpperCase() : '';
       if (!ROLES_GESTIONABLES.includes(rolNorm)) {
         return res.status(400).json({ error: 'Rol no permitido. Use RECEPCIONISTA o DUENO.' });
+      }
+      if (id === req.sesion.sub && rolNorm !== 'DUENO') {
+        return res.status(409).json({ error: 'No puede degradar el rol de su propia cuenta en sesión.' });
       }
       if (objetivo.rol === 'CONDUCTOR') {
         return res.status(409).json({ error: 'No se puede cambiar el rol de una cuenta de Conductor desde personal.' });

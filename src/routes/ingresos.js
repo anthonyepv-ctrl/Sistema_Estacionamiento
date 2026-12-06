@@ -3,6 +3,7 @@ const express = require('express');
 const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
 const { validarPlacaYTipo } = require('../utils/placas');
+const { generarCodigoTicketUnico } = require('../utils/validaciones');
 
 const router = express.Router();
 
@@ -98,8 +99,9 @@ router.post('/', async (req, res) => {
 
       const capacidadConfig = obtenerCapacidad();
       const capacidadTipo = tipo === 'auto' ? capacidadConfig.capacidadAutos : capacidadConfig.capacidadMotos;
+      const ahora = new Date();
 
-      const [ocupadosTipo, reservasVigentesTipo] = await Promise.all([
+      const [ocupadosTipo, reservasVigentesTipo, ocupadosPreferenciales, reservasPreferenciales] = await Promise.all([
         tx.estadia.count({
           where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null }
         }),
@@ -107,9 +109,22 @@ router.post('/', async (req, res) => {
           where: {
             idTipoVehiculo: tipoVehiculo.id,
             estado: 'VIGENTE',
-            fechaLimite: { gte: new Date() }
+            fechaLimite: { gte: ahora }
           }
-        })
+        }),
+        tipo === 'auto'
+          ? tx.estadia.count({ where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null, esPreferencial: true } })
+          : 0,
+        tipo === 'auto'
+          ? tx.reserva.count({
+              where: {
+                idTipoVehiculo: tipoVehiculo.id,
+                estado: 'VIGENTE',
+                fechaLimite: { gte: ahora },
+                esPreferencial: true
+              }
+            })
+          : 0
       ]);
 
       if (ocupadosTipo + reservasVigentesTipo >= capacidadTipo) {
@@ -118,16 +133,26 @@ router.post('/', async (req, res) => {
         throw err;
       }
 
-      if (esPreferencial) {
-        const ocupadosPreferenciales = await tx.estadia.count({
-          where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null, esPreferencial: true }
-        });
-        if (ocupadosPreferenciales >= (capacidadConfig.capacidadDiscapacidad || 0)) {
-          const err = new Error('No hay espacios accesibles (Ley N.° 29973) disponibles en este momento.');
+      if (tipo === 'auto') {
+        const capDisc = Math.min(capacidadTipo, capacidadConfig.capacidadDiscapacidad || 0);
+        const capRegulares = Math.max(0, capacidadTipo - capDisc);
+        const comprometidosDisc = ocupadosPreferenciales + reservasPreferenciales;
+        const comprometidosRegulares = Math.max(0, (ocupadosTipo - ocupadosPreferenciales) + (reservasVigentesTipo - reservasPreferenciales));
+
+        if (esPreferencial) {
+          if (comprometidosDisc >= capDisc) {
+            const err = new Error('No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.');
+            err.statusCode = 409;
+            throw err;
+          }
+        } else if (comprometidosRegulares >= capRegulares) {
+          const err = new Error('Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).');
           err.statusCode = 409;
           throw err;
         }
       }
+
+      const codigoTicket = await generarCodigoTicketUnico(tx);
 
       return tx.estadia.create({
         data: {
@@ -137,13 +162,15 @@ router.post('/', async (req, res) => {
           idUsuario: usuario.id,
           horaIngreso: new Date(),
           nota: notaFinal,
-          esPreferencial: Boolean(esPreferencial)
+          esPreferencial: Boolean(esPreferencial),
+          codigoTicket
         }
       });
     });
 
     return res.status(201).json({
       id: estadia.id,
+      codigoTicket: estadia.codigoTicket,
       placa: estadia.placa,
       tipo: tipoVehiculo.nombre,
       esPreferencial: Boolean(estadia.esPreferencial),
@@ -151,7 +178,7 @@ router.post('/', async (req, res) => {
       nota: estadia.nota,
       idUsuario: usuario.id,
       usuario: usuario.nombre,
-      mensaje: `Ingreso registrado: Placa [${placa}]`
+      mensaje: `Ingreso registrado: Placa [${placa}] · Ticket ${estadia.codigoTicket}`
     });
   } catch (error) {
     if (error.statusCode) {
@@ -181,6 +208,7 @@ router.get('/activos', async (req, res) => {
     return res.json(
       estadias.map((estadia) => ({
         id: estadia.id,
+        codigoTicket: estadia.codigoTicket ?? null,
         placa: estadia.placa,
         tipo: estadia.tipoVehiculo.nombre,
         horaIngreso: estadia.horaIngreso,

@@ -64,6 +64,35 @@
   <!-- Contenedor para Notificaciones Toast (3.5s - 4.0s) -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <!-- Modal Mini-Interfaz de Ticket de Ingreso (UPAO-6 / UPAO-8 / Ley N.° 29461) -->
+  <div id="modal-ticket-ingreso" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-ticket">
+    <div class="modal-card" style="max-width: 400px; padding: 0; overflow: hidden;">
+      <div style="background: #1E3A8A; color: #FFFFFF; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <h3 id="titulo-modal-ticket" style="margin: 0; color: #FFFFFF; font-size: 1rem;">COCHERA SP · Ticket de Ingreso</h3>
+          <p style="margin: 2px 0 0 0; font-size: 11px; color: #BFDBFE;">RUC 10607991664 · Av. América Sur 3145, Trujillo</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-ticket-x" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">✕</button>
+      </div>
+      <div style="padding: 18px 20px;">
+        <div style="background: #EFF6FF; border: 2px dashed #1E3A8A; border-radius: 10px; padding: 14px; text-align: center; margin-bottom: 14px;">
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #475569; font-weight: 600;">Código Único de Verificación</div>
+          <div id="modal-ticket-codigo" class="mono" style="font-size: 1.75rem; font-weight: 800; color: #1E3A8A; letter-spacing: 0.1em; margin-top: 4px;">TK-000000</div>
+          <div style="font-size: 11px; color: #64748B; margin-top: 4px;">Presente este código al retirar su vehículo</div>
+        </div>
+        <div id="modal-ticket-cuerpo" style="font-size: 13px; color: #1F2937; line-height: 1.6; border-top: 1px dashed #CBD5E1; border-bottom: 1px dashed #CBD5E1; padding: 10px 0;"></div>
+        <p style="font-size: 11px; color: #475569; margin: 10px 0 0 0; line-height: 1.45;">
+          <strong>Ley N.° 29461:</strong> Custodia garantizada. En caso de pérdida u olvido de este ticket, el retiro procede sin multas arbitrarias previa verificación de <strong>DNI físico + Tarjeta de Identificación Vehicular (TIV)</strong>.
+        </p>
+        <div style="display: flex; gap: 8px; margin-top: 16px;">
+          <button type="button" id="btn-modal-imprimir-ticket" class="btn btn-primary" style="flex: 2;">🖨️ Imprimir Ticket</button>
+          <button type="button" id="btn-modal-copiar-ticket" class="btn btn-secondary" style="flex: 1;">Copiar</button>
+        </div>
+        <button type="button" id="btn-cerrar-modal-ticket" class="btn btn-secondary btn-block" style="margin-top: 8px;">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Cambiar contraseña: disponible para cualquier rol autenticado -->
   <div id="modal-cambiar-contrasena" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-cambiar-contrasena">
     <div class="modal-card" style="max-width: 420px;">
@@ -857,17 +886,17 @@
 
           <div class="form-group">
             <label for="input-buscar-placa" class="form-label">
-              <span>Buscar por Placa</span>
+              <span>Buscar por Placa o Código de Ticket</span>
             </label>
             <input
               type="text"
               id="input-buscar-placa"
               class="input-control mono"
-              placeholder="ABC-123"
+              placeholder="ABC-123 o TK-XXXXXX"
               autocomplete="off"
-              maxlength="8"
+              maxlength="12"
             >
-            <span class="caption">La lista se filtra automáticamente al escribir</span>
+            <span class="caption">La lista se filtra automáticamente por placa o ticket</span>
           </div>
 
           <div class="table-container">
@@ -904,6 +933,10 @@
               <span class="preview-value mono" id="salida-placa">—</span>
             </div>
             <div class="preview-row">
+              <span class="caption">Código de Ticket</span>
+              <span class="badge badge-primary mono" id="salida-ticket" style="font-size: 0.9rem; letter-spacing: 0.06em;">—</span>
+            </div>
+            <div class="preview-row">
               <span class="caption">Tipo de vehículo</span>
               <span class="preview-value" id="salida-tipo">—</span>
             </div>
@@ -932,7 +965,57 @@
               <span class="preview-value mono monto-total" id="salida-monto">S/ 0.00</span>
             </div>
 
-            <div class="form-group" style="margin-top: 16px;">
+            <div class="form-group" style="margin-top: 16px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
+              <label for="select-verificacion-salida" class="form-label">
+                <span>Verificación de Retiro (Ticket / Identidad)</span>
+                <span class="required">*</span>
+              </label>
+              <select id="select-verificacion-salida" class="input-control">
+                <option value="TICKET">Presentó ticket / constancia de ingreso</option>
+                <option value="SIN_TICKET_DNI">Perdió / olvidó ticket — Verificado con DNI + TIV (Ley 29461)</option>
+              </select>
+
+              <div id="grupo-verificar-ticket" style="margin-top: 10px;">
+                <label for="input-verificar-ticket" class="form-label" style="font-size: 12px;">
+                  <span>Validar código del ticket (opcional para confirmar coincidencia)</span>
+                </label>
+                <input
+                  type="text"
+                  id="input-verificar-ticket"
+                  class="input-control mono"
+                  placeholder="Ej. TK-A7K9M2"
+                  maxlength="12"
+                  autocomplete="off"
+                >
+              </div>
+
+              <div id="grupo-sin-ticket-dni" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #CBD5E1;">
+                <div class="form-group" style="margin-bottom: 10px;">
+                  <label for="input-dni-retiro" class="form-label" style="font-size: 12px;">
+                    <span>DNI de quien retira el vehículo (8 dígitos)</span>
+                    <span class="required">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="input-dni-retiro"
+                    class="input-control mono"
+                    placeholder="Ej. 72345678"
+                    maxlength="8"
+                    inputmode="numeric"
+                    autocomplete="off"
+                  >
+                </div>
+                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #1E3A8A; cursor: pointer;">
+                  <input type="checkbox" id="check-tiv-verificada" style="margin-top: 3px;">
+                  <span>Confirmo haber verificado físicamente el <strong>DNI</strong> y la <strong>Tarjeta de Identificación Vehicular (TIV - SUNARP)</strong>.</span>
+                </label>
+                <p class="caption" style="margin: 6px 0 0 0; color: #64748B;">
+                  Un mismo DNI puede retirar varios vehículos propios. El tiempo de permanencia no se pausa durante la verificación.
+                </p>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 14px;">
               <label for="select-metodo-pago" class="form-label">
                 <span>Método de Pago</span>
                 <span class="required">*</span>
@@ -950,6 +1033,30 @@
               </button>
               <button type="button" id="btn-cancelar-salida" class="btn btn-secondary" style="flex: 1;">
                 Cancelar
+              </button>
+            </div>
+
+            <div id="box-cortesia-salida" class="hidden" style="margin-top: 14px; padding: 12px 14px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                <span style="font-size: 13px; font-weight: 600; color: #92400E;">Tolerancia de cortesía (≤ 5 min)</span>
+                <span class="badge badge-warning mono" id="badge-cortesia-restante">S/ 0.00</span>
+              </div>
+              <p class="caption" style="color: #92400E; margin-bottom: 10px;">
+                Si el cliente desistió o hubo un error al digitar la placa, puede retirar el vehículo sin cobro. También puede cobrar normalmente arriba.
+              </p>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label for="select-motivo-cortesia" class="form-label">
+                  <span>Motivo de cortesía</span>
+                  <span class="required">*</span>
+                </label>
+                <select id="select-motivo-cortesia" class="input-control">
+                  <option value="">-- Seleccione un motivo --</option>
+                  <option value="Desistimiento del cliente (<= 5 min)">Cliente desistió / se retiró en tolerancia (≤ 5 min)</option>
+                  <option value="Error de digitación de placa en garita">Error de digitación de placa en garita</option>
+                </select>
+              </div>
+              <button type="button" id="btn-salida-cortesia" class="btn btn-secondary btn-block">
+                Registrar Salida de Cortesía (S/ 0.00)
               </button>
             </div>
           </div>
@@ -987,12 +1094,19 @@
         <div class="summary-cards">
           <!-- Resumen Autos -->
           <div class="card card-aforo-info">
-            <h2>Sector Autos</h2>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <h2 style="margin:0;">Sector Autos</h2>
+              <span class="badge badge-danger mono hidden" id="aforo-alerta-autos">Aforo lleno</span>
+            </div>
             <div class="counter-group">
               <p>Disponibles: <span class="badge badge-success mono" id="autos-disponibles">0</span></p>
               <p>Ocupados: <span class="badge badge-danger mono" id="autos-ocupados">0</span></p>
+              <p>Reservas: <span class="badge badge-warning mono" id="autos-reservas">0</span></p>
+              <p>Capacidad: <span class="badge badge-secondary mono" id="autos-capacidad">0</span></p>
             </div>
-            <p class="caption" id="aforo-discapacidad-resumen" style="margin: 6px 0 8px;">Accesibles (Ley 29973): <span class="mono" id="discapacidad-disponibles">0</span> / <span class="mono" id="discapacidad-capacidad">1</span> libres</p>
+            <p class="caption" id="aforo-discapacidad-resumen" style="margin: 6px 0 8px;">
+              Regulares libres: <strong class="mono" id="autos-regulares-disponibles">0</strong> · Accesibles (Ley 29973 / CONADIS): <strong class="mono" id="discapacidad-disponibles">0</strong> / <span class="mono" id="discapacidad-capacidad">1</span> libres
+            </p>
             <div class="progress-container">
               <div class="progress-bar bar-autos" id="progress-autos" style="width: 0%;"></div>
             </div>
@@ -1000,10 +1114,15 @@
 
           <!-- Resumen Motos -->
           <div class="card card-aforo-info">
-            <h2>Sector Motos</h2>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <h2 style="margin:0;">Sector Motos</h2>
+              <span class="badge badge-danger mono hidden" id="aforo-alerta-motos">Aforo lleno</span>
+            </div>
             <div class="counter-group">
               <p>Disponibles: <span class="badge badge-success mono" id="motos-disponibles">0</span></p>
               <p>Ocupados: <span class="badge badge-danger mono" id="motos-ocupados">0</span></p>
+              <p>Reservas: <span class="badge badge-warning mono" id="motos-reservas">0</span></p>
+              <p>Capacidad: <span class="badge badge-secondary mono" id="motos-capacidad">0</span></p>
             </div>
             <div class="progress-container">
               <div class="progress-bar bar-motos" id="progress-motos" style="width: 0%;"></div>
@@ -1119,7 +1238,7 @@
             <div class="metodo-badge badge-digital">Dinero Digital</div>
           </div>
           <div class="card-metodo-body">
-            <span class="caption">Total Yape</span>
+            <span class="caption">Total Digital (Yape / POS / Culqi)</span>
             <h3 class="mono" id="reporte-total-yape">S/ 0.00</h3>
           </div>
           <div class="card-metodo-footer">
@@ -1475,7 +1594,11 @@
                 <span class="info-val mono" id="disp-reservas-autos">0</span>
               </div>
               <div class="info-row">
-                <span class="caption">Accesibles (Ley 29973):</span>
+                <span class="caption">Regulares disponibles:</span>
+                <span class="info-val mono" id="disp-regulares-autos">--</span>
+              </div>
+              <div class="info-row">
+                <span class="caption">Accesibles (Ley 29973 / CONADIS):</span>
                 <span class="info-val mono" id="disp-discapacidad-info">--</span>
               </div>
             </div>
@@ -1844,6 +1967,24 @@
                   + Registrar mi primer vehículo
                 </button>
               </div>
+            </div>
+
+            <div id="box-disponibilidad-reserva" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
+              <div style="font-size: 12px; font-weight: 600; color: #1E3A8A; margin-bottom: 6px;">Disponibilidad en tiempo real para reservar</div>
+              <div id="reserva-disp-detalle" style="display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #334155;">
+                <span>Autos Regulares: <strong class="mono" id="res-disp-autos-reg">--</strong></span>
+                <span>·</span>
+                <span>Accesibles (Ley 29973 / CONADIS): <strong class="mono" id="res-disp-autos-disc">--</strong></span>
+                <span>·</span>
+                <span>Motos: <strong class="mono" id="res-disp-motos">--</strong></span>
+              </div>
+            </div>
+
+            <div class="form-group hidden" id="grupo-reserva-preferencial" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px;">
+              <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #1E3A8A; cursor: pointer;">
+                <input type="checkbox" id="check-reserva-preferencial" style="margin-top: 3px;">
+                <span><strong>♿ Solicitar espacio accesible (Ley N.° 29973 / CONADIS)</strong><br><small style="color: #475569;">Exclusivo para vehículos conducidos por o que transportan a personas con discapacidad.</small></span>
+              </label>
             </div>
 
             <div id="box-resumen-adelanto" class="hidden" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
