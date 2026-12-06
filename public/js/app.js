@@ -836,8 +836,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  inputPrecioHora?.addEventListener('input', () => validarMonto(inputPrecioHora));
-  inputPrecioFraccion?.addEventListener('input', () => validarMonto(inputPrecioFraccion));
+  function validarCoherenciaTarifa() {
+    const horaVal = parseFloat(inputPrecioHora?.value?.trim() || '');
+    const fracVal = parseFloat(inputPrecioFraccion?.value?.trim() || '');
+    if (!isNaN(horaVal) && !isNaN(fracVal) && fracVal > horaVal) {
+      mostrarErrorCampo(inputPrecioFraccion, 'La tarifa por fracción no puede ser mayor que la tarifa por hora.');
+      return false;
+    }
+    return true;
+  }
+
+  inputPrecioHora?.addEventListener('input', () => {
+    if (validarMonto(inputPrecioHora) && inputPrecioFraccion?.value?.trim()) {
+      if (validarMonto(inputPrecioFraccion)) validarCoherenciaTarifa();
+    }
+  });
+  inputPrecioFraccion?.addEventListener('input', () => {
+    if (validarMonto(inputPrecioFraccion)) validarCoherenciaTarifa();
+  });
 
   if (formTarifa) {
     formTarifa.addEventListener('submit', async (e) => {
@@ -845,8 +861,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const esHoraValida = validarMonto(inputPrecioHora);
       const esFraccionValida = validarMonto(inputPrecioFraccion);
+      const esCoherente = esHoraValida && esFraccionValida && validarCoherenciaTarifa();
 
-      if (!esHoraValida || !esFraccionValida || !tarifaSeleccionadaId) {
+      if (!esHoraValida || !esFraccionValida || !esCoherente || !tarifaSeleccionadaId) {
         return;
       }
 
@@ -1275,11 +1292,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnCerrarModalTicket) btnCerrarModalTicket.addEventListener('click', cerrarModalTicketIngreso);
   if (btnCerrarModalTicketX) btnCerrarModalTicketX.addEventListener('click', cerrarModalTicketIngreso);
-  if (modalTicketIngreso) {
-    modalTicketIngreso.addEventListener('click', (e) => {
-      if (e.target === modalTicketIngreso) cerrarModalTicketIngreso();
-    });
-  }
   if (btnModalImprimirTicket) {
     btnModalImprimirTicket.addEventListener('click', () => imprimirTicketIngreso(ultimoTicketGenerado));
   }
@@ -1753,8 +1765,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const verificacionSalida = selectVerificacionSalida?.value || 'TICKET';
     if (verificacionSalida === 'SIN_TICKET_DNI') {
       const dniRetiro = (inputDniRetiro?.value || '').trim();
-      if (!/^\d{8}$/.test(dniRetiro) || /^(\d)\1{7}$/.test(dniRetiro)) {
-        mostrarToast('Protocolo Sin Ticket (Ley 29461): ingrese un DNI válido de 8 dígitos de quien retira.', true);
+      if (!window.esDniValido(dniRetiro)) {
+        mostrarToast('Protocolo Sin Ticket (Ley 29461): ingrese un DNI peruano real de 8 dígitos (no secuencial ni repetido).', true);
         inputDniRetiro?.focus();
         return null;
       }
@@ -2250,16 +2262,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const rol = (selectRol?.value || 'RECEPCIONISTA').trim();
       const contrasena = inputPassword?.value || '';
 
-      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
-        mostrarToast('Ingrese un nombre válido (3 a 100 caracteres, sin símbolos < ni >).', true);
+      if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || /(.)\1{4,}/i.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+        mostrarToast('Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).', true);
         return;
       }
       if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
         mostrarToast('El usuario debe tener entre 4 y 50 caracteres alfanuméricos.', true);
         return;
       }
-      if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
-        mostrarToast('La contraseña debe tener entre 6 y 72 caracteres válidos.', true);
+      if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
+        mostrarToast('La contraseña debe tener entre 6 y 72 caracteres sin espacios.', true);
         return;
       }
 
@@ -2386,13 +2398,12 @@ document.addEventListener('DOMContentLoaded', () => {
     limpiarErrorRespRec();
   }
 
+  const btnCerrarModalRespRecX = document.getElementById('btn-cerrar-modal-resp-rec-x');
   if (btnCancelarRespRec) {
     btnCancelarRespRec.addEventListener('click', cerrarModalResponderReclamo);
   }
-  if (modalResponderReclamo) {
-    modalResponderReclamo.addEventListener('click', (e) => {
-      if (e.target === modalResponderReclamo) cerrarModalResponderReclamo();
-    });
+  if (btnCerrarModalRespRecX) {
+    btnCerrarModalRespRecX.addEventListener('click', cerrarModalResponderReclamo);
   }
   if (formResponderReclamo) {
     formResponderReclamo.addEventListener('submit', async (e) => {
@@ -2698,6 +2709,47 @@ document.addEventListener('DOMContentLoaded', () => {
     inpPerfilCelular.addEventListener('input', () => {
       inpPerfilCelular.value = inpPerfilCelular.value.replace(/\D/g, '').slice(0, 9);
     });
+  }
+
+  [
+    ['edit-usr-celular', 9],
+    ['input-dni-retiro', 8],
+    ['reg-dni', 8],
+    ['reg-celular', 9]
+  ].forEach(([idCampo, maxDig]) => {
+    const el = document.getElementById(idCampo);
+    if (el) {
+      el.addEventListener('input', () => {
+        el.value = el.value.replace(/\D/g, '').slice(0, maxDig);
+      });
+    }
+  });
+
+  ['input-cap-autos', 'input-cap-motos', 'input-cap-discapacidad'].forEach((idCap) => {
+    const el = document.getElementById(idCap);
+    if (el) {
+      el.addEventListener('keydown', (e) => {
+        if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+          e.preventDefault();
+        }
+      });
+    }
+  });
+
+  const inpOcupInicio = document.getElementById('ocupacion-fecha-inicio');
+  const inpOcupFin = document.getElementById('ocupacion-fecha-fin');
+  if (inpOcupInicio && inpOcupFin) {
+    const hoyIso = window.obtenerHoyPeruISO();
+    inpOcupInicio.max = hoyIso;
+    inpOcupFin.max = hoyIso;
+    const validarRangoOcupacion = () => {
+      if (inpOcupInicio.value && inpOcupFin.value && inpOcupInicio.value > inpOcupFin.value) {
+        mostrarToast('La fecha de inicio no puede ser posterior a la fecha fin.', true);
+        inpOcupInicio.value = inpOcupFin.value;
+      }
+    };
+    inpOcupInicio.addEventListener('change', validarRangoOcupacion);
+    inpOcupFin.addEventListener('change', validarRangoOcupacion);
   }
 
   if (formMiPerfil) {

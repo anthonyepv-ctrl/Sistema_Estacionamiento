@@ -201,9 +201,12 @@
   <!-- Responder y marcar atendido un reclamo (Dueño, Anexo I D.S. 011-2011-PCM) -->
   <div id="modal-responder-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-responder-reclamo">
     <div class="modal-card" style="max-width: 520px;">
-      <div class="modal-header">
-        <h3 id="titulo-responder-reclamo">Registrar Respuesta al Reclamo</h3>
-        <p class="caption" id="resp-rec-codigo-label" style="margin-top: 2px;">—</p>
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+        <div>
+          <h3 id="titulo-responder-reclamo" style="margin: 0;">Registrar Respuesta al Reclamo</h3>
+          <p class="caption" id="resp-rec-codigo-label" style="margin-top: 2px;">—</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-resp-rec-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
       <form id="form-responder-reclamo" novalidate style="margin-top: 14px;">
         <input type="hidden" id="resp-rec-id">
@@ -387,7 +390,7 @@
                   <span>DNI (8 dígitos)</span>
                   <span class="required">*</span>
                 </label>
-                <input type="text" id="reg-dni" class="input-control mono" placeholder="12345678" maxlength="8" inputmode="numeric" required>
+                <input type="text" id="reg-dni" class="input-control mono" placeholder="72481593" maxlength="8" inputmode="numeric" required>
                 <div class="input-feedback" id="feedback-reg-dni"></div>
               </div>
 
@@ -422,10 +425,15 @@
 
             <div class="form-group">
               <label for="reg-password" class="form-label">
-                <span>Contraseña (mín. 6 caracteres)</span>
+                <span>Contraseña (mín. 6 caracteres, sin espacios)</span>
                 <span class="required">*</span>
               </label>
-              <input type="password" id="reg-password" class="input-control" placeholder="••••••••" autocomplete="new-password" required>
+              <div class="input-container">
+                <input type="password" id="reg-password" class="input-control" placeholder="••••••••" maxlength="72" autocomplete="new-password" required>
+                <button type="button" id="btn-toggle-reg-password" class="password-toggle-btn">
+                  Mostrar
+                </button>
+              </div>
               <div class="input-feedback" id="feedback-reg-password"></div>
             </div>
 
@@ -1923,7 +1931,7 @@
               </div>
               <div class="form-group">
                 <label for="rec-num-doc" class="form-label"><span>Número</span><span class="required">*</span></label>
-                <input type="text" id="rec-num-doc" class="input-control mono" placeholder="12345678" maxlength="15" required>
+                <input type="text" id="rec-num-doc" class="input-control mono" placeholder="72481593" maxlength="15" required>
                 <div class="input-feedback" id="feedback-rec-num-doc"></div>
               </div>
               <div class="form-group">
