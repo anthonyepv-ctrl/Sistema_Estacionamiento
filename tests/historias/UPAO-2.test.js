@@ -57,6 +57,21 @@ const { assert, iniciarEntorno } = require('./_helper');
     });
     assert.strictEqual(rBad.status, 400);
 
+    for (const payloadBad of [
+      { nombre: 'Juan Perez', dni: '00000001', celular: '987654321', correo: 'valido@gmail.com', usuario: `u2b1_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: '12345678', celular: '987654321', correo: 'valido@gmail.com', usuario: `u2b2_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7391${suf}`, celular: '900000000', correo: 'valido@gmail.com', usuario: `u2b3_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7392${suf}`, celular: '987654321', correo: 'loooooooooooooooollllll@gmallllllllllll.com', usuario: `u2b4_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7393${suf}`, celular: '987654321', correo: '@askjdkasdsak.com', usuario: `u2b5_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7394${suf}`, celular: '987654321', correo: 'test@askjdkasdsak.com', usuario: `u2b6_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true }
+    ]) {
+      const rInval = await env.req('/api/auth/registro-conductor', {
+        method: 'POST',
+        body: JSON.stringify(payloadBad)
+      });
+      assert.strictEqual(rInval.status, 400, `Debe rechazar dato basura: ${JSON.stringify({ dni: payloadBad.dni, celular: payloadBad.celular, correo: payloadBad.correo })}`);
+    }
+
     await env.abrirBrowser(async (page) => {
       await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
       await page.click('#btn-ir-registro-conductor');

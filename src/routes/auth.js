@@ -3,13 +3,9 @@ const bcrypt = require('bcryptjs');
 
 const prisma = require('../config/prisma');
 const { firmarToken, autenticar, leerTokenDeCabecera, revocarToken, revocarSesionesDeUsuario } = require('../config/auth');
-const { esDniValido, tieneLetrasReales } = require('../utils/validaciones');
+const { esDniValido, esCelularValido, esCorreoValido, tieneLetrasReales } = require('../utils/validaciones');
 
 const router = express.Router();
-
-const REGEX_DNI = /^\d{8}$/;
-const REGEX_CELULAR = /^9\d{8}$/;
-const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post('/registro-conductor', async (req, res) => {
   const { nombre, dni, celular, correo, usuario, contrasena, aceptoTerminos } = req.body || {};
@@ -30,8 +26,8 @@ router.post('/registro-conductor', async (req, res) => {
       return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
     }
     const candidate = correo.trim().toLowerCase();
-    if (candidate.length > 120 || !REGEX_CORREO.test(candidate)) {
-      return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
+    if (!esCorreoValido(candidate)) {
+      return res.status(400).json({ error: 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real como @upao.edu.pe).' });
     }
     correoLimpio = candidate;
   }
@@ -48,8 +44,8 @@ router.post('/registro-conductor', async (req, res) => {
   if (!esDniValido(dniLimpio)) {
     return res.status(400).json({ error: 'Ingrese un número de documento válido (DNI: 8 dígitos reales).' });
   }
-  if (!REGEX_CELULAR.test(celularLimpio)) {
-    return res.status(400).json({ error: 'Ingrese un número celular válido de 9 dígitos que inicie con 9.' });
+  if (!esCelularValido(celularLimpio)) {
+    return res.status(400).json({ error: 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).' });
   }
   if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuarioLimpio)) {
     return res.status(400).json({ error: 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.' });
@@ -62,15 +58,22 @@ router.post('/registro-conductor', async (req, res) => {
   }
 
   try {
+    const filtrosUnicos = [
+      { usuario: { equals: usuarioLimpio, mode: 'insensitive' } },
+      { dni: dniLimpio }
+    ];
+    if (correoLimpio) {
+      filtrosUnicos.push({ correo: { equals: correoLimpio, mode: 'insensitive' } });
+    }
     const existente = await prisma.usuario.findFirst({
-      where: {
-        OR: [{ usuario: { equals: usuarioLimpio, mode: 'insensitive' } }, { dni: dniLimpio }]
-      },
-      select: { usuario: true, dni: true }
+      where: { OR: filtrosUnicos },
+      select: { usuario: true, dni: true, correo: true }
     });
 
     if (existente) {
-      const campo = existente.dni === dniLimpio ? 'DNI' : 'usuario';
+      let campo = 'usuario';
+      if (existente.dni === dniLimpio) campo = 'DNI';
+      else if (correoLimpio && existente.correo && existente.correo.toLowerCase() === correoLimpio) campo = 'correo electrónico';
       return res.status(409).json({ error: `Ya existe una cuenta registrada con ese ${campo}.` });
     }
 

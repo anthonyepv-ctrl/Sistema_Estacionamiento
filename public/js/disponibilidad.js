@@ -465,7 +465,7 @@
           const digito = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
           return Number(ruc[10]) === digito;
         };
-        const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento) && !/^(\d)\1{7}$/.test(numeroDocumento))
+        const docValido = (tipoDocumento === 'DNI' && (typeof window.esDniValido === 'function' ? window.esDniValido(numeroDocumento) : (/^\d{8}$/.test(numeroDocumento) && !/^(\d)\1{7}$/.test(numeroDocumento))))
           || (tipoDocumento === 'RUC' && validarRucMod11(numeroDocumento))
           || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento))
           || (tipoDocumento === 'PASAPORTE' && /^[A-Z0-9]{6,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento));
@@ -473,11 +473,11 @@
           marcarError('rec-num-doc', 'feedback-rec-num-doc', 'El número de documento no corresponde al formato seleccionado.');
         }
         const digitosTel = telefono.replace(/\D/g, '');
-        if (!/^\+?\d{7,15}$/.test(telefono) || /^(\d)\1+$/.test(digitosTel)) {
-          marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).');
+        if (!/^\+?\d{7,15}$/.test(telefono) || /(\d)\1{5,}/.test(digitosTel) || new Set(digitosTel).size < 3) {
+          marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un teléfono de contacto real y válido (7 a 15 dígitos).');
         }
-        if (!correo || correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-          marcarError('rec-correo', 'feedback-rec-correo', 'Ingrese un correo electrónico válido.');
+        if (!correo || (typeof window.esCorreoValido === 'function' ? !window.esCorreoValido(correo) : (correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)))) {
+          marcarError('rec-correo', 'feedback-rec-correo', 'Ingrese un correo electrónico real y válido (ej. nombre@gmail.com).');
         }
         if (montoRaw !== '') {
           const num = Number(montoRaw);

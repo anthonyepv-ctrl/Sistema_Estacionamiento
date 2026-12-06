@@ -1,12 +1,10 @@
 const express = require('express');
 const prisma = require('../config/prisma');
 const { validarPlacaYTipo, limpiarClavePlaca, posiblesPlacas } = require('../utils/placas');
-const { parsearIdEntero } = require('../utils/validaciones');
+const { parsearIdEntero, esCelularValido, esCorreoValido } = require('../utils/validaciones');
 const { calcularMontoAdelanto } = require('../payments');
 
 const router = express.Router();
-const REGEX_CELULAR_PERU = /^9\d{8}$/;
-const REGEX_CORREO_PERU = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 router.get('/perfil', async (req, res) => {
   try {
@@ -30,8 +28,8 @@ router.put('/perfil', async (req, res) => {
     return res.status(400).json({ error: 'Ingrese un celular válido de 9 dígitos que inicie en 9.' });
   }
   const celularLimpio = String(celular).trim();
-  if (!REGEX_CELULAR_PERU.test(celularLimpio)) {
-    return res.status(400).json({ error: 'Ingrese un celular peruano válido de 9 dígitos (debe iniciar con 9).' });
+  if (!esCelularValido(celularLimpio)) {
+    return res.status(400).json({ error: 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).' });
   }
 
   let correoLimpio = null;
@@ -40,13 +38,25 @@ router.put('/perfil', async (req, res) => {
       return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
     }
     const candidate = correo.trim().toLowerCase();
-    if (candidate.length > 120 || !REGEX_CORREO_PERU.test(candidate)) {
-      return res.status(400).json({ error: 'Ingrese un correo electrónico válido (ej. nombre@correo.com).' });
+    if (!esCorreoValido(candidate)) {
+      return res.status(400).json({ error: 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real como @upao.edu.pe).' });
     }
     correoLimpio = candidate;
   }
 
   try {
+    if (correoLimpio) {
+      const otroConCorreo = await prisma.usuario.findFirst({
+        where: {
+          id: { not: req.sesion.sub },
+          correo: { equals: correoLimpio, mode: 'insensitive' }
+        },
+        select: { id: true }
+      });
+      if (otroConCorreo) {
+        return res.status(409).json({ error: 'Ese correo electrónico ya está registrado en otra cuenta.' });
+      }
+    }
     const actualizado = await prisma.usuario.update({
       where: { id: req.sesion.sub },
       data: { celular: celularLimpio, correo: correoLimpio },
