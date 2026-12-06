@@ -225,6 +225,11 @@ document.addEventListener('DOMContentLoaded', () => {
       btnMenuMiPanel.classList.toggle('hidden', nombre === 'dashboard');
     }
 
+    const btnMenuMiPerfil = document.getElementById('btn-menu-mi-perfil');
+    if (btnMenuMiPerfil) {
+      btnMenuMiPerfil.classList.toggle('hidden', rolActual !== 'CONDUCTOR');
+    }
+
     if (nombre === 'login') {
       viewLogin.classList.add('active');
       headerUserSection.style.display = 'none';
@@ -2516,10 +2521,111 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const modalMiPerfil = document.getElementById('modal-mi-perfil');
+  const formMiPerfil = document.getElementById('form-mi-perfil');
+  const btnMenuMiPerfil = document.getElementById('btn-menu-mi-perfil');
+  const btnCancelarMiPerfil = document.getElementById('btn-cancelar-mi-perfil');
+  const perfilErrorEl = document.getElementById('perfil-error');
+
+  function mostrarErrorPerfil(mensaje) {
+    if (!perfilErrorEl) return;
+    perfilErrorEl.textContent = mensaje;
+    perfilErrorEl.classList.remove('hidden');
+  }
+
+  function limpiarErrorPerfil() {
+    if (!perfilErrorEl) return;
+    perfilErrorEl.textContent = '';
+    perfilErrorEl.classList.add('hidden');
+  }
+
+  async function abrirModalMiPerfil() {
+    cerrarMenuUsuario();
+    limpiarErrorPerfil();
+    if (!modalMiPerfil) return;
+    modalMiPerfil.classList.remove('hidden');
+    const inpCel = document.getElementById('perfil-celular');
+    const inpCor = document.getElementById('perfil-correo');
+    try {
+      const perfil = await pedirApi('/api/conductor/perfil');
+      if (inpCel) inpCel.value = perfil.celular || '';
+      if (inpCor) inpCor.value = perfil.correo || '';
+      if (inpCel) inpCel.focus();
+    } catch (error) {
+      mostrarErrorPerfil(error.message);
+    }
+  }
+
+  function cerrarModalMiPerfil() {
+    if (modalMiPerfil) modalMiPerfil.classList.add('hidden');
+    limpiarErrorPerfil();
+  }
+
+  if (btnMenuMiPerfil) {
+    btnMenuMiPerfil.addEventListener('click', abrirModalMiPerfil);
+  }
+  if (btnCancelarMiPerfil) {
+    btnCancelarMiPerfil.addEventListener('click', cerrarModalMiPerfil);
+  }
+  if (modalMiPerfil) {
+    modalMiPerfil.addEventListener('click', (e) => {
+      if (e.target === modalMiPerfil) cerrarModalMiPerfil();
+    });
+  }
+
+  if (formMiPerfil) {
+    formMiPerfil.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      limpiarErrorPerfil();
+      const inpCel = document.getElementById('perfil-celular');
+      const inpCor = document.getElementById('perfil-correo');
+      const btnGuardar = document.getElementById('btn-guardar-mi-perfil');
+      const celular = (inpCel?.value || '').trim();
+      const correo = (inpCor?.value || '').trim();
+
+      if (!/^9\d{8}$/.test(celular)) {
+        const msg = 'Ingrese un celular peruano válido de 9 dígitos que inicie en 9.';
+        mostrarErrorPerfil(msg);
+        mostrarToast(msg, true);
+        inpCel?.focus();
+        return;
+      }
+      if (correo && (correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo))) {
+        const msg = 'Ingrese un correo electrónico válido (ej. nombre@correo.com).';
+        mostrarErrorPerfil(msg);
+        mostrarToast(msg, true);
+        inpCor?.focus();
+        return;
+      }
+
+      if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.classList.add('loading');
+      }
+      try {
+        const resp = await pedirApi('/api/conductor/perfil', {
+          method: 'PUT',
+          body: JSON.stringify({ celular, correo })
+        });
+        cerrarModalMiPerfil();
+        mostrarToast(resp.mensaje || 'Datos de contacto actualizados correctamente.');
+      } catch (error) {
+        mostrarErrorPerfil(error.message);
+        mostrarToast(error.message, true);
+      } finally {
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          btnGuardar.classList.remove('loading');
+        }
+      }
+    });
+  }
+
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       cerrarMenuUsuario();
       cerrarModalCambiarContrasena();
+      cerrarModalMiPerfil();
       cerrarModalEditarUsuario();
       cerrarModalTicketIngreso();
     }

@@ -154,7 +154,7 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
       include: { tipoVehiculo: true }
     });
 
-    if (!vehiculo || vehiculo.idUsuario !== req.sesion.sub) {
+    if (!vehiculo || vehiculo.idUsuario !== req.sesion.sub || !vehiculo.activo) {
       return res.status(404).json({ error: 'Vehículo no encontrado en su cuenta.' });
     }
 
@@ -280,7 +280,7 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
       })
     ]);
 
-    if (!vehiculo || vehiculo.idUsuario !== req.sesion.sub) {
+    if (!vehiculo || vehiculo.idUsuario !== req.sesion.sub || !vehiculo.activo) {
       return res.status(404).json({ error: 'Vehículo no encontrado en su cuenta.' });
     }
 

@@ -127,17 +127,20 @@ model MetodoPago {
 }
 
 model VehiculoConductor {
-  id             Int      @id @default(autoincrement()) @map("id_vehiculo")
-  idUsuario      Int      @map("id_usuario")
-  placa          String   @db.VarChar(10)
-  idTipoVehiculo Int      @map("id_tipo_vehiculo")
-  creadoEn       DateTime @default(now()) @map("creado_en")
+  id             Int       @id @default(autoincrement()) @map("id_vehiculo")
+  idUsuario      Int       @map("id_usuario")
+  placa          String    @db.VarChar(10)
+  idTipoVehiculo Int       @map("id_tipo_vehiculo")
+  activo         Boolean   @default(true)
+  desvinculadoEn DateTime? @map("desvinculado_en")
+  creadoEn       DateTime  @default(now()) @map("creado_en")
 
   usuario      Usuario      @relation(fields: [idUsuario], references: [id], onDelete: Cascade, onUpdate: Cascade)
   tipoVehiculo TipoVehiculo @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   reservas     Reserva[]
 
   @@unique([idUsuario, placa])
+  @@index([placa, activo])
   @@map("vehiculo_conductor")
 }
 

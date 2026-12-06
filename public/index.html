@@ -49,6 +49,9 @@
             <button type="button" class="user-dropdown-item" id="btn-menu-mi-panel" role="menuitem">
               Ir a Mi Panel
             </button>
+            <button type="button" class="user-dropdown-item hidden" id="btn-menu-mi-perfil" role="menuitem">
+              Mis datos de contacto
+            </button>
             <button type="button" class="user-dropdown-item" id="btn-menu-cambiar-clave" role="menuitem">
               Cambiar contraseña
             </button>
@@ -116,6 +119,31 @@
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
           <button type="button" id="btn-cancelar-cambio-pwd" class="btn btn-secondary">Cancelar</button>
           <button type="submit" id="btn-cambiar-contrasena" class="btn btn-primary">Actualizar contraseña</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mis datos de contacto (Conductor - Hueco 14 / Derecho de Rectificación) -->
+  <div id="modal-mi-perfil" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-mi-perfil">
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 id="titulo-mi-perfil">Mis datos de contacto</h3>
+        <p class="caption" id="perfil-subtitulo" style="margin-top: 2px;">Actualice su celular y correo electrónico para avisos y comprobantes.</p>
+      </div>
+      <form id="form-mi-perfil" novalidate style="margin-top: 14px;">
+        <div class="form-group">
+          <label for="perfil-celular" class="form-label"><span>Celular (9 dígitos)</span><span class="required">*</span></label>
+          <input type="text" id="perfil-celular" class="input-control mono" maxlength="9" inputmode="numeric" placeholder="987654321" required>
+        </div>
+        <div class="form-group">
+          <label for="perfil-correo" class="form-label"><span>Correo electrónico</span><span class="caption-opcional">(Opcional)</span></label>
+          <input type="email" id="perfil-correo" class="input-control" maxlength="120" placeholder="nombre@correo.com">
+        </div>
+        <div id="perfil-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" id="btn-cancelar-mi-perfil" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-guardar-mi-perfil" class="btn btn-primary">Guardar cambios</button>
         </div>
       </form>
     </div>

@@ -160,7 +160,7 @@
               <td>${tipoEsc}</td>
               <td class="text-right">
                 <button type="button" class="btn btn-secondary btn-sm btn-eliminar-vehiculo" data-id="${Number(v.id)}" data-placa="${placaEsc}">
-                  Eliminar
+                  Desvincular
                 </button>
               </td>
             </tr>

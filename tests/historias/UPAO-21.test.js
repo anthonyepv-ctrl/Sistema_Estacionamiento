@@ -172,6 +172,60 @@ const { assert, iniciarEntorno } = require('./_helper');
     const estA = await env.prisma.estadia.findUnique({ where: { id: rConfA.data.estadiaId } });
     assert.strictEqual(estA.idTarifa, idTarifaOriginal, 'La estadía creada al confirmar reserva debe conservar la tarifa original congelada');
     console.log('✅ [UPAO-21 | Caso 8] Tarifa congelada en reserva vigente ante cambio posterior (Art. 19 INDECOPI)');
+
+    // ============================================================================
+    // CASO DE PRUEBA 9: Actualización de celular y correo del conductor (Mi Perfil)
+    // ============================================================================
+    const rPerfGet = await env.req('/api/conductor/perfil', { headers: hdrA });
+    assert.strictEqual(rPerfGet.status, 200);
+    assert.strictEqual(rPerfGet.data.celular, '987654321');
+
+    const rPerfBad = await env.req('/api/conductor/perfil', {
+      method: 'PUT',
+      headers: hdrA,
+      body: JSON.stringify({ celular: '12345', correo: 'correo-invalido' })
+    });
+    assert.strictEqual(rPerfBad.status, 400);
+
+    const rPerfOk = await env.req('/api/conductor/perfil', {
+      method: 'PUT',
+      headers: hdrA,
+      body: JSON.stringify({ celular: '912345678', correo: `nuevo_${userA}@test.pe` })
+    });
+    assert.strictEqual(rPerfOk.status, 200);
+    assert.strictEqual(rPerfOk.data.perfil.celular, '912345678');
+    assert.strictEqual(rPerfOk.data.perfil.correo, `nuevo_${userA}@test.pe`);
+
+    assert.strictEqual((await env.req('/api/conductor/perfil', { headers: hdrRecep })).status, 403);
+    console.log('✅ [UPAO-21 | Caso 9] Actualización de celular y correo del conductor en Mi Perfil');
+
+    // ============================================================================
+    // CASO DE PRUEBA 10: Desvincular vehículo con historial y liberar placa
+    // ============================================================================
+    const rDelConEstadia = await env.req(`/api/conductor/vehiculos/${vA.id}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rDelConEstadia.status, 409, 'No debe desvincular vehículo mientras está dentro de la cochera');
+
+    const rSalA = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ estadiaId: rConfA.data.estadiaId, metodoPago: 'Efectivo' })
+    });
+    assert.strictEqual(rSalA.status, 200);
+
+    const rDesvOk = await env.req(`/api/conductor/vehiculos/${vA.id}`, { method: 'DELETE', headers: hdrA });
+    assert.strictEqual(rDesvOk.status, 200);
+    assert.strictEqual(rDesvOk.data.desvinculado, true, 'Vehículo con historial debe desvincularse suavemente');
+
+    const listaADespues = await env.req('/api/conductor/vehiculos', { headers: hdrA });
+    assert.strictEqual(listaADespues.data.vehiculos.some((v) => v.id === vA.id), false, 'Vehículo desvinculado no debe aparecer en Mis Vehículos de A');
+
+    const rReRegB = await env.req('/api/conductor/vehiculos', {
+      method: 'POST',
+      headers: hdrB,
+      body: JSON.stringify({ placa: placaA, tipo: 'auto' })
+    });
+    assert.strictEqual(rReRegB.status, 201, 'Otra cuenta debe poder registrar la placa ya desvinculada');
+    console.log('✅ [UPAO-21 | Caso 10] Desvincular vehículo con historial y liberar placa para otra cuenta');
   } finally {
     const origIds = new Set(origTarifas.map((t) => t.id));
     const allTarifas = await env.prisma.tarifa.findMany().catch(() => []);

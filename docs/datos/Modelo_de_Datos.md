@@ -125,6 +125,8 @@ Vehículos asociados a la cuenta de un conductor (`Sprint 3 / UPAO-21`).
 | `id_usuario` | INTEGER | FK → `usuario`, NOT NULL (ON DELETE CASCADE) |
 | `placa` | VARCHAR(10) | NOT NULL — `UNIQUE(id_usuario, placa)` |
 | `id_tipo_vehiculo` | INTEGER | FK → `tipo_vehiculo`, NOT NULL |
+| `activo` | BOOLEAN | NOT NULL, DEFAULT `true` (en `false` al desvincular un vehículo con historial para liberar la placa) |
+| `desvinculado_en` | TIMESTAMP | NULL (fecha de desvinculación; delimita la privacidad del historial del conductor) |
 | `creado_en` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 
 ### reserva
