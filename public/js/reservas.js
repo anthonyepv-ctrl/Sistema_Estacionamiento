@@ -673,17 +673,17 @@
           if (!primerError) primerError = msg;
         };
 
-        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
-          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).');
+        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || /(.)\1{4,}/i.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).');
         }
-        if (!/^\d{8}$/.test(dni) || /^(\d)\1{7}$/.test(dni)) {
-          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos reales).');
+        if (typeof window.esDniValido === 'function' ? !window.esDniValido(dni) : (!/^\d{8}$/.test(dni) || /^(\d)\1{7}$/.test(dni))) {
+          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un DNI peruano real de 8 dígitos (no secuencial ni repetido).');
         }
-        if (!/^9\d{8}$/.test(celular)) {
-          marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular válido de 9 dígitos que inicie con 9.');
+        if (typeof window.esCelularValido === 'function' ? !window.esCelularValido(celular) : !/^9\d{8}$/.test(celular)) {
+          marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).');
         }
-        if (!correo || correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-          marcarError('reg-correo', 'feedback-reg-correo', 'Ingrese un correo electrónico válido.');
+        if (!correo || (typeof window.esCorreoValido === 'function' ? !window.esCorreoValido(correo) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))) {
+          marcarError('reg-correo', 'feedback-reg-correo', 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real como @upao.edu.pe).');
         }
         if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
           marcarError('reg-usuario', 'feedback-reg-usuario', 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.');

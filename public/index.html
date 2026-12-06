@@ -99,8 +99,9 @@
   <!-- Cambiar contraseña: disponible para cualquier rol autenticado -->
   <div id="modal-cambiar-contrasena" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-cambiar-contrasena">
     <div class="modal-card" style="max-width: 420px;">
-      <div class="modal-header">
-        <h3 id="titulo-cambiar-contrasena">Cambiar mi contraseña</h3>
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+        <h3 id="titulo-cambiar-contrasena" style="margin: 0;">Cambiar mi contraseña</h3>
+        <button type="button" id="btn-cerrar-modal-pwd-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
       <form id="form-cambiar-contrasena" novalidate style="margin-top: 14px;">
         <div class="form-group">
@@ -127,9 +128,12 @@
   <!-- Mis datos de contacto (Conductor - Hueco 14 / Derecho de Rectificación) -->
   <div id="modal-mi-perfil" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-mi-perfil">
     <div class="modal-card" style="max-width: 420px;">
-      <div class="modal-header">
-        <h3 id="titulo-mi-perfil">Mis datos de contacto</h3>
-        <p class="caption" id="perfil-subtitulo" style="margin-top: 2px;">Actualice su celular y correo electrónico para avisos y comprobantes.</p>
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+        <div>
+          <h3 id="titulo-mi-perfil" style="margin: 0;">Mis datos de contacto</h3>
+          <p class="caption" id="perfil-subtitulo" style="margin-top: 2px;">Actualice su celular y correo electrónico para avisos y comprobantes.</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-perfil-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
       <form id="form-mi-perfil" novalidate style="margin-top: 14px;">
         <div class="form-group">
@@ -138,7 +142,8 @@
         </div>
         <div class="form-group">
           <label for="perfil-correo" class="form-label"><span>Correo electrónico</span><span class="caption-opcional">(Opcional)</span></label>
-          <input type="email" id="perfil-correo" class="input-control" maxlength="120" placeholder="nombre@correo.com">
+          <input type="email" id="perfil-correo" class="input-control" maxlength="120" placeholder="ej. nombre@gmail.com o @empresa.com.pe">
+          <span class="caption" style="display:block;margin-top:4px;">Acepta correos personales (Gmail, Hotmail, Outlook, Yahoo, iCloud) y corporativos/institucionales.</span>
         </div>
         <div id="perfil-error" class="login-alert hidden" role="alert" aria-live="assertive"></div>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
@@ -383,7 +388,8 @@
                 <span>Correo electrónico (para comprobantes)</span>
                 <span class="required">*</span>
               </label>
-              <input type="email" id="reg-correo" class="input-control" placeholder="ej. juan@correo.com" maxlength="120" autocomplete="email" required>
+              <input type="email" id="reg-correo" class="input-control" placeholder="ej. juan@gmail.com o juan@upao.edu.pe" maxlength="120" autocomplete="email" required>
+              <span class="caption" style="display:block;margin-top:4px;">Acepta correos personales (Gmail, Hotmail, Outlook, Yahoo, iCloud) y corporativos o institucionales (ej. <span class="mono">@upao.edu.pe</span>, <span class="mono">@empresa.com.pe</span>).</span>
               <div class="input-feedback" id="feedback-reg-correo"></div>
             </div>
 

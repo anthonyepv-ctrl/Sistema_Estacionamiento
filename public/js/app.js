@@ -117,8 +117,62 @@
   window.formatearHoraPeru = formatearHoraPeru;
   window.formatearFechaHoraPeru = formatearFechaHoraPeru;
   window.formatearFechaCortaPeru = formatearFechaCortaPeru;
+  const DNIS_SECUENCIALES_UI = new Set(['12345678', '87654321', '01234567', '76543210']);
+  const DOMINIOS_TYPO_UI = new Set([
+    'gmial', 'gmal', 'gmall', 'gamil', 'gnail', 'gmaill',
+    'hotmial', 'hotmal', 'hotmaill', 'outlok', 'outllok', 'outlokk',
+    'yaho', 'yahooo', 'yhoo', 'iclud', 'icoud'
+  ]);
+
+  function esDniValidoUi(dni) {
+    const valor = String(dni || '').trim();
+    if (!/^\d{8}$/.test(valor)) return false;
+    if (/^0{4,}/.test(valor)) return false;
+    if (/(\d)\1{5,}/.test(valor)) return false;
+    if (new Set(valor).size < 3) return false;
+    if (DNIS_SECUENCIALES_UI.has(valor)) return false;
+    return true;
+  }
+
+  function esCelularValidoUi(celular) {
+    const valor = String(celular || '').trim();
+    if (!/^9\d{8}$/.test(valor)) return false;
+    if (/(\d)\1{5,}/.test(valor)) return false;
+    if (new Set(valor).size < 3) return false;
+    return true;
+  }
+
+  function esCorreoValidoUi(correo) {
+    const valor = String(correo || '').trim().toLowerCase();
+    if (!valor || valor.length < 6 || valor.length > 120 || /\s/.test(valor)) return false;
+    const partes = valor.split('@');
+    if (partes.length !== 2) return false;
+    const [local, dominio] = partes;
+    if (local.length < 2 || local.length > 64) return false;
+    if (!/^[a-z0-9._+-]+$/.test(local)) return false;
+    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+    if (!/[a-z]/.test(local) || /(.)\1{4,}/.test(local)) return false;
+    if (dominio.length < 4 || dominio.length > 100 || !dominio.includes('.')) return false;
+    if (dominio.startsWith('.') || dominio.endsWith('.') || dominio.includes('..') || /(.)\1{4,}/.test(dominio)) return false;
+    const etiquetas = dominio.split('.');
+    if (etiquetas.length < 2) return false;
+    const tld = etiquetas[etiquetas.length - 1];
+    if (!/^[a-z]{2,10}$/.test(tld)) return false;
+    for (let i = 0; i < etiquetas.length - 1; i++) {
+      const et = etiquetas[i];
+      if (et.length < 2 || et.length > 40) return false;
+      if (!/^[a-z0-9-]+$/.test(et) || et.startsWith('-') || et.endsWith('-')) return false;
+      if (DOMINIOS_TYPO_UI.has(et) || /[bcdfghjklmnpqrstvwxyz]{5,}/.test(et)) return false;
+      if (et.length >= 5 && !/[aeiou]/.test(et)) return false;
+    }
+    return true;
+  }
+
   window.normalizarPlacaMtc = normalizarPlacaMtc;
   window.inferirTipoPlacaMtc = inferirTipoPlacaMtc;
+  window.esDniValido = esDniValidoUi;
+  window.esCelularValido = esCelularValidoUi;
+  window.esCorreoValido = esCorreoValidoUi;
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2454,16 +2508,15 @@ document.addEventListener('DOMContentLoaded', () => {
     limpiarErrorPwd();
   }
 
+  const btnCerrarModalPwdX = document.getElementById('btn-cerrar-modal-pwd-x');
   if (btnMenuCambiarClave) {
     btnMenuCambiarClave.addEventListener('click', abrirModalCambiarContrasena);
   }
   if (btnCancelarCambioPwd) {
     btnCancelarCambioPwd.addEventListener('click', cerrarModalCambiarContrasena);
   }
-  if (modalCambiarContrasena) {
-    modalCambiarContrasena.addEventListener('click', (e) => {
-      if (e.target === modalCambiarContrasena) cerrarModalCambiarContrasena();
-    });
+  if (btnCerrarModalPwdX) {
+    btnCerrarModalPwdX.addEventListener('click', cerrarModalCambiarContrasena);
   }
 
   if (formCambiarContrasena) {
@@ -2561,15 +2614,21 @@ document.addEventListener('DOMContentLoaded', () => {
     limpiarErrorPerfil();
   }
 
+  const btnCerrarModalPerfilX = document.getElementById('btn-cerrar-modal-perfil-x');
   if (btnMenuMiPerfil) {
     btnMenuMiPerfil.addEventListener('click', abrirModalMiPerfil);
   }
   if (btnCancelarMiPerfil) {
     btnCancelarMiPerfil.addEventListener('click', cerrarModalMiPerfil);
   }
-  if (modalMiPerfil) {
-    modalMiPerfil.addEventListener('click', (e) => {
-      if (e.target === modalMiPerfil) cerrarModalMiPerfil();
+  if (btnCerrarModalPerfilX) {
+    btnCerrarModalPerfilX.addEventListener('click', cerrarModalMiPerfil);
+  }
+
+  const inpPerfilCelular = document.getElementById('perfil-celular');
+  if (inpPerfilCelular) {
+    inpPerfilCelular.addEventListener('input', () => {
+      inpPerfilCelular.value = inpPerfilCelular.value.replace(/\D/g, '').slice(0, 9);
     });
   }
 
@@ -2583,15 +2642,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const celular = (inpCel?.value || '').trim();
       const correo = (inpCor?.value || '').trim();
 
-      if (!/^9\d{8}$/.test(celular)) {
-        const msg = 'Ingrese un celular peruano válido de 9 dígitos que inicie en 9.';
+      if (!window.esCelularValido(celular)) {
+        const msg = 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).';
         mostrarErrorPerfil(msg);
         mostrarToast(msg, true);
         inpCel?.focus();
         return;
       }
-      if (correo && (correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo))) {
-        const msg = 'Ingrese un correo electrónico válido (ej. nombre@correo.com).';
+      if (correo && !window.esCorreoValido(correo)) {
+        const msg = 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real como @upao.edu.pe).';
         mostrarErrorPerfil(msg);
         mostrarToast(msg, true);
         inpCor?.focus();

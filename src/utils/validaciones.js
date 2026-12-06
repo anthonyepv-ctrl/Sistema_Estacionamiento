@@ -90,10 +90,63 @@ const FERIADOS_FIJOS_PERU = new Set([
   '12-25'
 ]);
 
+const DNIS_SECUENCIALES = new Set(['12345678', '87654321', '01234567', '76543210']);
+const DOMINIOS_TYPO_CORREO = new Set([
+  'gmial', 'gmal', 'gmall', 'gamil', 'gnail', 'gmaill',
+  'hotmial', 'hotmal', 'hotmaill', 'outlok', 'outllok', 'outlokk',
+  'yaho', 'yahooo', 'yhoo', 'iclud', 'icoud'
+]);
+
 function esDniValido(dni) {
   const valor = String(dni || '').trim();
   if (!/^\d{8}$/.test(valor)) return false;
-  return !/^(\d)\1{7}$/.test(valor);
+  if (/^0{4,}/.test(valor)) return false;
+  if (/(\d)\1{5,}/.test(valor)) return false;
+  if (new Set(valor).size < 3) return false;
+  if (DNIS_SECUENCIALES.has(valor)) return false;
+  return true;
+}
+
+function esCelularValido(celular) {
+  const valor = String(celular || '').trim();
+  if (!/^9\d{8}$/.test(valor)) return false;
+  if (/(\d)\1{5,}/.test(valor)) return false;
+  if (new Set(valor).size < 3) return false;
+  return true;
+}
+
+function esCorreoValido(correo) {
+  const valor = String(correo || '').trim().toLowerCase();
+  if (!valor || valor.length < 6 || valor.length > 120 || /\s/.test(valor)) return false;
+  const partes = valor.split('@');
+  if (partes.length !== 2) return false;
+  const [local, dominio] = partes;
+
+  if (local.length < 2 || local.length > 64) return false;
+  if (!/^[a-z0-9._+-]+$/.test(local)) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (!/[a-z]/.test(local)) return false;
+  if (/(.)\1{4,}/.test(local)) return false;
+
+  if (dominio.length < 4 || dominio.length > 100 || !dominio.includes('.')) return false;
+  if (dominio.startsWith('.') || dominio.endsWith('.') || dominio.includes('..')) return false;
+  if (/(.)\1{4,}/.test(dominio)) return false;
+
+  const etiquetas = dominio.split('.');
+  if (etiquetas.length < 2) return false;
+  const tld = etiquetas[etiquetas.length - 1];
+  if (!/^[a-z]{2,10}$/.test(tld)) return false;
+
+  for (let i = 0; i < etiquetas.length - 1; i++) {
+    const et = etiquetas[i];
+    if (et.length < 2 || et.length > 40) return false;
+    if (!/^[a-z0-9-]+$/.test(et) || et.startsWith('-') || et.endsWith('-')) return false;
+    if (DOMINIOS_TYPO_CORREO.has(et)) return false;
+    if (/[bcdfghjklmnpqrstvwxyz]{5,}/.test(et)) return false;
+    if (et.length >= 5 && !/[aeiou]/.test(et)) return false;
+  }
+
+  return true;
 }
 
 function esRucValido(ruc) {
@@ -118,6 +171,7 @@ function esPasaporteValido(pasaporte) {
 function tieneLetrasReales(texto, minimoLetras = 2) {
   const valor = String(texto || '').trim();
   if (!valor) return false;
+  if (/(.)\1{4,}/i.test(valor)) return false;
   const letras = valor.match(/\p{L}/gu) || [];
   return letras.length >= minimoLetras;
 }
@@ -203,6 +257,8 @@ module.exports = {
   parsearIdEntero,
   esFechaValida,
   esDniValido,
+  esCelularValido,
+  esCorreoValido,
   esRucValido,
   esPasaporteValido,
   tieneLetrasReales,

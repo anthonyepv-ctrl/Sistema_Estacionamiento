@@ -3,6 +3,7 @@ const prisma = require('../config/prisma');
 const {
   parsearIdEntero,
   esDniValido,
+  esCorreoValido,
   esRucValido,
   esPasaporteValido,
   tieneLetrasReales,
@@ -14,7 +15,6 @@ const publicoReclamosRouter = express.Router();
 const adminReclamosRouter = express.Router();
 
 const LLAVE_LOCK_RECLAMO = 790001;
-const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const AVISO_LEGAL_INDECOPI = 'La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI. El proveedor debe dar respuesta al reclamo o queja en un plazo no mayor a quince (15) días hábiles improrrogables (Ley N.° 31435).';
 
 function textoLimpio(valor, min, max) {
@@ -77,12 +77,12 @@ publicoReclamosRouter.post('/', async (req, res) => {
   if (!docValido) {
     return res.status(400).json({ error: 'El número de documento no es válido para el tipo seleccionado.' });
   }
-  if (!correo || correo.length > 120 || !REGEX_CORREO.test(correo)) {
-    return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
+  if (!esCorreoValido(correo)) {
+    return res.status(400).json({ error: 'Ingrese un correo electrónico real y válido (ej. nombre@gmail.com).' });
   }
   const digitosTelefono = telefono.replace(/\D/g, '');
-  if (!/^\+?\d{7,15}$/.test(telefono) || /^(\d)\1+$/.test(digitosTelefono)) {
-    return res.status(400).json({ error: 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).' });
+  if (!/^\+?\d{7,15}$/.test(telefono) || /(\d)\1{5,}/.test(digitosTelefono) || new Set(digitosTelefono).size < 3) {
+    return res.status(400).json({ error: 'Ingrese un teléfono de contacto real y válido (7 a 15 dígitos).' });
   }
   if (body.aceptoPrivacidad === false) {
     return res.status(400).json({ error: 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.' });
