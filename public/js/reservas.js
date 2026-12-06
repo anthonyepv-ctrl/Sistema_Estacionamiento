@@ -688,8 +688,8 @@
         if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
           marcarError('reg-usuario', 'feedback-reg-usuario', 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.');
         }
-        if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
-          marcarError('reg-password', 'feedback-reg-password', 'La contraseña debe tener entre 6 y 72 caracteres válidos.');
+        if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
+          marcarError('reg-password', 'feedback-reg-password', 'La contraseña debe tener entre 6 y 72 caracteres sin espacios.');
         }
 
         if (primerError) {
@@ -775,6 +775,16 @@
     const btnVolverMenuGarita = document.getElementById('btn-volver-menu-desde-garita-reservas');
     if (btnVolverMenuGarita) {
       btnVolverMenuGarita.addEventListener('click', () => window.mostrarPantalla('dashboard'));
+    }
+
+    const btnToggleRegPwd = document.getElementById('btn-toggle-reg-password');
+    const inpRegPwd = document.getElementById('reg-password');
+    if (btnToggleRegPwd && inpRegPwd) {
+      btnToggleRegPwd.addEventListener('click', () => {
+        const esPwd = inpRegPwd.type === 'password';
+        inpRegPwd.type = esPwd ? 'text' : 'password';
+        btnToggleRegPwd.textContent = esPwd ? 'Ocultar' : 'Mostrar';
+      });
     }
 
     // 4. Formulario Registrar Vehículo del Conductor

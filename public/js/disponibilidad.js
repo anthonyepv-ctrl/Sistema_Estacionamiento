@@ -383,11 +383,6 @@
     if (btnAbrirReclamo) btnAbrirReclamo.addEventListener('click', abrirModalReclamo);
     if (btnCerrarReclamo) btnCerrarReclamo.addEventListener('click', cerrarModalReclamo);
     if (btnCancelarReclamo) btnCancelarReclamo.addEventListener('click', cerrarModalReclamo);
-    if (modalReclamo) {
-      modalReclamo.addEventListener('click', (e) => {
-        if (e.target === modalReclamo) cerrarModalReclamo();
-      });
-    }
     if (btnImprimirConstancia) {
       btnImprimirConstancia.addEventListener('click', () => window.print());
     }
@@ -485,26 +480,31 @@
             marcarError('rec-monto', 'feedback-rec-monto', 'El monto reclamado debe estar entre 0.00 y 99999.00.');
           }
         }
-        if (domicilio.length < 5 || domicilio.length > 200 || /[<>]/.test(domicilio)) {
-          marcarError('rec-domicilio', 'feedback-rec-domicilio', 'Ingrese su dirección o domicilio (mínimo 5 caracteres).');
+        const tieneTextoReal = (txt, minLetras = 3) => {
+          const v = String(txt || '').trim();
+          if (/(.)\1{4,}/i.test(v)) return false;
+          return (v.match(/\p{L}/gu) || []).length >= minLetras;
+        };
+        if (domicilio.length < 5 || domicilio.length > 200 || /[<>]/.test(domicilio) || !tieneTextoReal(domicilio, 3)) {
+          marcarError('rec-domicilio', 'feedback-rec-domicilio', 'Ingrese una dirección real (mínimo 5 caracteres con letras válidas).');
         }
-        if (detalle.length < 10 || detalle.length > 1000 || /[<>]/.test(detalle)) {
-          marcarError('rec-detalle', 'feedback-rec-detalle', 'Describa el detalle del reclamo o queja (10 a 1000 caracteres).');
+        if (detalle.length < 10 || detalle.length > 1000 || /[<>]/.test(detalle) || !tieneTextoReal(detalle, 5)) {
+          marcarError('rec-detalle', 'feedback-rec-detalle', 'Describa el detalle real del reclamo o queja (10 a 1000 caracteres sin repeticiones basura).');
         }
-        if (pedido.length < 5 || pedido.length > 500 || /[<>]/.test(pedido)) {
-          marcarError('rec-pedido', 'feedback-rec-pedido', 'Indique su solicitud o pedido concreto (5 a 500 caracteres).');
+        if (pedido.length < 5 || pedido.length > 500 || /[<>]/.test(pedido) || !tieneTextoReal(pedido, 3)) {
+          marcarError('rec-pedido', 'feedback-rec-pedido', 'Indique su solicitud o pedido concreto (5 a 500 caracteres con texto real).');
         }
         if (!aceptoPrivacidad) {
           marcarError('rec-acepto-privacidad', 'feedback-rec-privacidad', 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.');
         }
         if (esMenorEdad) {
-          if (nombreApoderado.length < 3 || nombreApoderado.length > 120 || /[<>]/.test(nombreApoderado)) {
-            marcarError('rec-nombre-apoderado', 'feedback-rec-nombre-apoderado', 'Ingrese el nombre completo del padre, madre o apoderado.');
+          if (nombreApoderado.length < 3 || nombreApoderado.length > 120 || /[<>]/.test(nombreApoderado) || !tieneTextoReal(nombreApoderado, 2)) {
+            marcarError('rec-nombre-apoderado', 'feedback-rec-nombre-apoderado', 'Ingrese el nombre completo real del padre, madre o apoderado.');
           }
-          const docApodOk = (/^\d{8}$/.test(documentoApoderado) && !/^(\d)\1{7}$/.test(documentoApoderado))
-            || (/^[A-Z0-9]{6,12}$/.test(documentoApoderado) && !/^([A-Z0-9])\1+$/.test(documentoApoderado));
+          const docApodOk = (typeof window.esDniValido === 'function' ? window.esDniValido(documentoApoderado) : (/^\d{8}$/.test(documentoApoderado) && !/^(\d)\1{7}$/.test(documentoApoderado)))
+            || (/^[A-Z0-9]{6,12}$/.test(documentoApoderado) && !/^\d{8}$/.test(documentoApoderado) && !/^([A-Z0-9])\1+$/.test(documentoApoderado));
           if (!docApodOk) {
-            marcarError('rec-doc-apoderado', 'feedback-rec-doc-apoderado', 'Ingrese un documento válido (DNI, CE o Pasaporte) del apoderado.');
+            marcarError('rec-doc-apoderado', 'feedback-rec-doc-apoderado', 'Ingrese un documento válido (DNI real, CE o Pasaporte) del apoderado.');
           }
         }
 
