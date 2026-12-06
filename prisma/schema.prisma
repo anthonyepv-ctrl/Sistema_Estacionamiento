@@ -72,6 +72,7 @@ model Tarifa {
 
   tipoVehiculo TipoVehiculo @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   estadias     Estadia[]
+  reservas     Reserva[]
 
   @@map("tarifa")
 }
@@ -146,6 +147,7 @@ model Reserva {
   idUsuario             Int               @map("id_usuario")
   idVehiculo            Int               @map("id_vehiculo")
   idTipoVehiculo        Int               @map("id_tipo_vehiculo")
+  idTarifa              Int?              @map("id_tarifa")
   fechaReserva          DateTime          @default(now()) @map("fecha_reserva")
   fechaLimite           DateTime          @map("fecha_limite")
   estado                EstadoReserva     @default(VIGENTE)
@@ -161,6 +163,7 @@ model Reserva {
   usuario      Usuario           @relation(fields: [idUsuario], references: [id], onDelete: Restrict, onUpdate: Cascade)
   vehiculo     VehiculoConductor @relation(fields: [idVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   tipoVehiculo TipoVehiculo      @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tarifa       Tarifa?           @relation(fields: [idTarifa], references: [id], onDelete: SetNull, onUpdate: Cascade)
   estadia      Estadia?
 
   @@index([estado, idTipoVehiculo])

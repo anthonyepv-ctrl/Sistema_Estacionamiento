@@ -138,6 +138,7 @@ Reservas web realizadas por conductores con adelanto de 1 hora (mínimo `S/ 3.00
 | `id_usuario` | INTEGER | FK → `usuario`, NOT NULL |
 | `id_vehiculo` | INTEGER | FK → `vehiculo_conductor`, NOT NULL |
 | `id_tipo_vehiculo` | INTEGER | FK → `tipo_vehiculo`, NOT NULL |
+| `id_tarifa` | INTEGER | FK → `tarifa`, NULL (tarifa contratada vigente al momento de reservar; se respeta al confirmar en garita — Art. 19 INDECOPI) |
 | `fecha_reserva` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 | `fecha_limite` | TIMESTAMP | NOT NULL (`fecha_reserva + 30 min`) |
 | `estado` | ENUM `estado_reserva` | NOT NULL, DEFAULT `VIGENTE` (`VIGENTE`, `UTILIZADA`, `ANULADA`, `VENCIDA`) |

@@ -85,7 +85,7 @@
   function analizarPlacaMtc(limpio) {
     if (limpio.length >= 7) return { tipo: 'moto', corte: 3 };
     if (/^\d/.test(limpio)) return { tipo: 'moto', corte: 4 };
-    if (limpio.length === 6 && /^(CD|CC|MI|TA)\d{4}$/.test(limpio)) return { tipo: 'auto', corte: 2 };
+    if (limpio.length === 6 && /^(CD|CC|MI|TA|PL|KP|EP|EU)\d{4}$/.test(limpio)) return { tipo: 'auto', corte: 2 };
     if (limpio.length === 6 && /\d{4}$/.test(limpio)) return { tipo: 'moto', corte: 2 };
     if (limpio.length === 6) {
       if (/^[A-Z][A-Z0-9]{2}\d{3}$/.test(limpio)) return { tipo: 'auto', corte: 3 };
@@ -809,6 +809,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const inputNotaIngreso = document.getElementById('input-nota-ingreso');
   const contadorNota = document.getElementById('contador-nota');
   const checkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
+  const checkExtranjeraIngreso = document.getElementById('check-placa-extranjera');
   const grupoPreferencialIngreso = document.getElementById('grupo-preferencial-ingreso');
 
   function actualizarContadorNota() {
@@ -823,7 +824,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const PLACA_REGEX = {
-    auto: /^([A-Z][A-Z0-9]{2}-?\d{3}|(?:CD|CC|MI|TA)-?\d{4})$/,
+    auto: /^([A-Z][A-Z0-9]{2}-?\d{3}|(?:CD|CC|MI|TA|PL|KP|EP|EU)-?\d{4})$/,
     moto: /^(\d{4}-?(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-?\d{4}|[A-Z][A-Z0-9][A-Z]-?\d{4})$/
   };
 
@@ -841,7 +842,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return { tipo: 'moto', corte: 4 };
     }
 
-    if (limpio.length === 6 && /^(CD|CC|MI|TA)\d{4}$/.test(limpio)) {
+    if (limpio.length === 6 && /^(CD|CC|MI|TA|PL|KP|EP|EU)\d{4}$/.test(limpio)) {
       return { tipo: 'auto', corte: 2 };
     }
 
@@ -875,9 +876,71 @@ document.addEventListener('DOMContentLoaded', () => {
     return analizarPlaca(limpio).tipo;
   }
 
+  function inferirTipoExtranjera(placa) {
+    const limpio = String(placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (limpio.length < 4) return null;
+    if (
+      /^[A-Z]{3}\d{2}[A-Z]$/.test(limpio) ||
+      /^[A-Z]\d{3}[A-Z]{3}$/.test(limpio) ||
+      /^\d{3}[A-Z]{3}$/.test(limpio) ||
+      /^[A-Z]{2}\d{3}[A-Z]$/.test(limpio) ||
+      /^\d{4}[A-Z]{2}$/.test(limpio) ||
+      /^[A-Z]{2,3}\d{2,3}$/.test(limpio)
+    ) {
+      return 'moto';
+    }
+    return 'auto';
+  }
+
+  let tipoIngresoEditadoManual = false;
+
+  function sincronizarPreferencialConTipo() {
+    if (grupoPreferencialIngreso && checkPreferencialIngreso) {
+      const esAuto = selectTipoIngreso.value === 'auto';
+      grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
+      if (!esAuto) checkPreferencialIngreso.checked = false;
+    }
+  }
+
+  function normalizarPlacaExtranjera(valor) {
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/\s+/g, '').slice(0, 12);
+  }
+
+  function validarFormatoPlacaExtranjera(valor) {
+    const rawTrim = String(valor || '').trim().toUpperCase();
+    if (!rawTrim) return 'Ingrese la placa del vehículo.';
+    if (/\s/.test(rawTrim)) return 'La placa extranjera no debe contener espacios.';
+    if (/[^A-Z0-9-]/.test(rawTrim)) return 'La placa extranjera solo puede contener letras (A-Z), números (0-9) y guiones.';
+    if (/^-|-$|--/.test(rawTrim)) return 'Formato de guiones inválido en la placa extranjera.';
+    const alfanum = rawTrim.replace(/-/g, '');
+    if (alfanum.length < 4 || alfanum.length > 10) return 'La placa extranjera debe tener entre 4 y 10 caracteres alfanuméricos.';
+    if (!/[A-Z]/.test(alfanum) || !/\d/.test(alfanum)) return 'La placa extranjera debe combinar letras y números (no solo letras ni solo números).';
+    if (new Set(alfanum).size < 2 || /([A-Z])\1{3,}|0{4,}/.test(alfanum)) return 'La placa extranjera contiene una secuencia repetida no válida.';
+    return null;
+  }
+
+  function obtenerClasificacionEspecialPlaca(placa) {
+    if (checkExtranjeraIngreso?.checked) {
+      return String(placa || '').trim() ? 'Placa Extranjera (turista · tarifa estándar)' : null;
+    }
+    const limpia = String(placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (/^(PL|KP)\d{4}$/.test(limpia)) return 'Vehículo Policial (PNP · tarifa estándar)';
+    if (/^(EP|EU)\d{4}$/.test(limpia)) return 'Vehículo Oficial / Emergencia (tarifa estándar)';
+    if (/^(CD|CC|MI|TA)\d{4}$/.test(limpia)) return 'Placa Diplomática / Misión (tarifa estándar)';
+    return null;
+  }
+
   function actualizarVistaPrevia() {
-    if (previewPlaca) previewPlaca.textContent = inputPlaca.value.trim() || '—';
+    const valorPlaca = inputPlaca.value.trim();
+    if (previewPlaca) previewPlaca.textContent = valorPlaca || '—';
     if (previewTipo) previewTipo.textContent = ETIQUETA_TIPO[selectTipoIngreso.value] || '—';
+    const especialRow = document.getElementById('preview-especial-row');
+    const especialTxt = document.getElementById('preview-especial-texto');
+    const clasif = obtenerClasificacionEspecialPlaca(valorPlaca);
+    if (especialRow && especialTxt) {
+      especialTxt.textContent = clasif || '—';
+      especialRow.classList.toggle('hidden', !clasif);
+    }
   }
 
   function validarPlaca(mostrarMensaje) {
@@ -887,6 +950,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!valor) {
       if (mostrarMensaje) mostrarErrorCampo(inputPlaca, 'Ingrese la placa del vehículo.');
       return false;
+    }
+
+    if (checkExtranjeraIngreso?.checked) {
+      const errExt = validarFormatoPlacaExtranjera(valor);
+      if (errExt) {
+        if (mostrarMensaje) mostrarErrorCampo(inputPlaca, errExt);
+        return false;
+      }
+      limpiarErrores(inputPlaca);
+      return true;
     }
 
     const alfanumerico = valor.replace(/[^A-Z0-9]/g, '');
@@ -924,7 +997,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function limpiarFormularioIngreso() {
     inputPlaca.value = '';
+    tipoIngresoEditadoManual = false;
+    if (checkExtranjeraIngreso) {
+      checkExtranjeraIngreso.checked = false;
+      inputPlaca.maxLength = 8;
+      inputPlaca.placeholder = 'ABC-123 / 1234-AB';
+    }
     selectTipoIngreso.value = 'auto';
+    sincronizarPreferencialConTipo();
     if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
     if (grupoPreferencialIngreso) grupoPreferencialIngreso.classList.remove('hidden');
     if (inputNotaIngreso) inputNotaIngreso.value = '';
@@ -964,22 +1044,59 @@ document.addEventListener('DOMContentLoaded', () => {
 
     inputPlaca.addEventListener('input', () => {
       const sinEspacios = inputPlaca.value.replace(/\s+/g, '');
-      inputPlaca.value = normalizarPlaca(sinEspacios);
-      const tipoInferido = inferirTipo(inputPlaca.value);
-      if (tipoInferido) {
-        selectTipoIngreso.value = tipoInferido;
+      const esExt = Boolean(checkExtranjeraIngreso?.checked);
+      inputPlaca.value = esExt ? normalizarPlacaExtranjera(sinEspacios) : normalizarPlaca(sinEspacios);
+      const alfanumerico = inputPlaca.value.replace(/[^A-Z0-9]/g, '');
+      if (alfanumerico.length === 0) {
+        tipoIngresoEditadoManual = false;
+      }
+      if (esExt) {
+        if (!tipoIngresoEditadoManual) {
+          const tipoExt = inferirTipoExtranjera(alfanumerico);
+          if (tipoExt) {
+            selectTipoIngreso.value = tipoExt;
+            sincronizarPreferencialConTipo();
+          }
+        }
+      } else {
+        const tipoInferido = inferirTipo(inputPlaca.value);
+        if (tipoInferido) {
+          selectTipoIngreso.value = tipoInferido;
+          sincronizarPreferencialConTipo();
+        }
       }
       actualizarVistaPrevia();
 
-      const alfanumerico = inputPlaca.value.replace(/[^A-Z0-9]/g, '');
       if (alfanumerico.length === 0) {
         mostrarErrorCampo(inputPlaca, 'Ingrese la placa del vehículo.');
-      } else if (alfanumerico.length >= 6) {
+      } else if ((esExt && alfanumerico.length >= 4) || (!esExt && alfanumerico.length >= 6)) {
         validarPlaca(true);
       } else {
         limpiarErrores(inputPlaca);
       }
     });
+
+    if (checkExtranjeraIngreso) {
+      checkExtranjeraIngreso.addEventListener('change', () => {
+        const esExt = checkExtranjeraIngreso.checked;
+        tipoIngresoEditadoManual = false;
+        inputPlaca.maxLength = esExt ? 12 : 8;
+        inputPlaca.placeholder = esExt ? 'Ej. AA-123-BB o PBA-1234' : 'ABC-123 / 1234-AB';
+        const sinEspacios = inputPlaca.value.replace(/\s+/g, '');
+        if (sinEspacios) {
+          inputPlaca.value = esExt ? normalizarPlacaExtranjera(sinEspacios) : normalizarPlaca(sinEspacios);
+          const tipoAuto = esExt ? inferirTipoExtranjera(inputPlaca.value) : inferirTipo(inputPlaca.value);
+          if (tipoAuto) {
+            selectTipoIngreso.value = tipoAuto;
+            sincronizarPreferencialConTipo();
+          }
+          validarPlaca(true);
+        } else {
+          limpiarErrores(inputPlaca);
+        }
+        actualizarVistaPrevia();
+      });
+    }
 
     inputPlaca.addEventListener('blur', () => {
       validarPlaca(true);
@@ -988,11 +1105,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (selectTipoIngreso) {
     selectTipoIngreso.addEventListener('change', () => {
-      if (grupoPreferencialIngreso && checkPreferencialIngreso) {
-        const esAuto = selectTipoIngreso.value === 'auto';
-        grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
-        if (!esAuto) checkPreferencialIngreso.checked = false;
-      }
+      tipoIngresoEditadoManual = true;
+      sincronizarPreferencialConTipo();
       actualizarVistaPrevia();
       if (inputPlaca.value.trim()) validarPlaca(true);
     });
@@ -1160,12 +1274,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const verificacionTxt = salida.verificacionSalida === 'SIN_TICKET_DNI'
       ? `Retiro sin ticket · DNI ${salida.dniRetiro || '—'} + TIV verificados (Ley N.° 29461)`
       : `Ticket ${salida.codigoTicket || 'verificado'}`;
+    const redondeoBcrp = Number(salida.redondeoBcrp || 0);
     det.innerHTML = `
       <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
       <div><strong>Placa:</strong> <span class="mono">${esc(salida.placa)}</span> · <strong>Método:</strong> ${esc(salida.metodoPago)}</div>
       <div><strong>Verificación:</strong> <span class="mono">${esc(verificacionTxt)}</span></div>
       ${ingresoTxt && salidaTxt ? `<div><strong>Ingreso:</strong> <span class="mono">${esc(ingresoTxt)}</span> · <strong>Salida:</strong> <span class="mono">${esc(salidaTxt)}</span></div>` : ''}
-      <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}</div>
+      <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}${redondeoBcrp > 0 ? ` · Redondeo BCRP: -S/ ${esc(redondeoBcrp.toFixed(2))}` : ''}</div>
       <div style="margin-top:4px;font-size:11px;">${esc(notaSunat)}</div>
     `;
     box.classList.remove('hidden');
@@ -1199,7 +1314,8 @@ document.addEventListener('DOMContentLoaded', () => {
         placa,
         tipo,
         nota: notaValor.length > 0 ? notaValor : null,
-        esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto')
+        esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto'),
+        esExtranjera: Boolean(checkExtranjeraIngreso?.checked)
       };
 
       const reservaActiva = window.reservasModulo
@@ -1272,6 +1388,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const salidaTarifa = document.getElementById('salida-tarifa');
   const salidaAdelantoRow = document.getElementById('salida-adelanto-row');
   const salidaAdelanto = document.getElementById('salida-adelanto');
+  const salidaRedondeoRow = document.getElementById('salida-redondeo-row');
+  const salidaRedondeo = document.getElementById('salida-redondeo');
+  const salidaAdelantoNota = document.getElementById('salida-adelanto-nota');
   const salidaMonto = document.getElementById('salida-monto');
   const selectVerificacionSalida = document.getElementById('select-verificacion-salida');
   const grupoVerificarTicket = document.getElementById('grupo-verificar-ticket');
@@ -1501,9 +1620,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const neto = metodoActual === 'Efectivo'
         ? Number((Math.floor((netoExacto * 10) + 1e-9) / 10).toFixed(2))
         : netoExacto;
+      const redondeoAplicado = Number(Math.max(0, netoExacto - neto).toFixed(2));
+      if (salidaRedondeoRow && salidaRedondeo) {
+        if (redondeoAplicado > 0) {
+          salidaRedondeo.textContent = `-S/ ${redondeoAplicado.toFixed(2)}`;
+          salidaRedondeoRow.style.display = '';
+        } else {
+          salidaRedondeoRow.style.display = 'none';
+        }
+      }
+      if (salidaAdelantoNota) {
+        salidaAdelantoNota.classList.toggle('hidden', !(adelanto > 0 && neto === 0));
+      }
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
     } else {
+      if (salidaRedondeoRow) salidaRedondeoRow.style.display = 'none';
+      if (salidaAdelantoNota) salidaAdelantoNota.classList.add('hidden');
       salidaTarifa.textContent = 'Sin tarifa vigente';
       salidaMonto.textContent = 'S/ —';
     }

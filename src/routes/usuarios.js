@@ -191,6 +191,38 @@ router.put('/:id', async (req, res) => {
       data.contrasena = await bcrypt.hash(contrasena, 10);
     }
 
+    if (objetivo.rol === 'CONDUCTOR' && data.activo === false) {
+      const [reservaVigente, vehiculosConductor] = await Promise.all([
+        prisma.reserva.findFirst({
+          where: { idUsuario: id, estado: 'VIGENTE', fechaLimite: { gte: new Date() } },
+          select: { codigo: true }
+        }),
+        prisma.vehiculoConductor.findMany({
+          where: { idUsuario: id },
+          select: { placa: true }
+        })
+      ]);
+
+      if (reservaVigente) {
+        return res.status(409).json({
+          error: `No se puede desactivar esta cuenta porque el conductor tiene una reserva vigente (${reservaVigente.codigo}). Espere a que se utilice, anule o venza.`
+        });
+      }
+
+      const placasCond = vehiculosConductor.map((v) => v.placa);
+      if (placasCond.length > 0) {
+        const estadiaActiva = await prisma.estadia.findFirst({
+          where: { placa: { in: placasCond }, horaSalida: null },
+          select: { placa: true }
+        });
+        if (estadiaActiva) {
+          return res.status(409).json({
+            error: `No se puede desactivar esta cuenta porque el vehículo ${estadiaActiva.placa} se encuentra actualmente dentro de la cochera.`
+          });
+        }
+      }
+    }
+
     if (objetivo.rol === 'DUENO' && (data.activo === false || (data.rol && data.rol !== 'DUENO'))) {
       const otrosDuenosActivos = await prisma.usuario.count({
         where: { rol: 'DUENO', activo: true, id: { not: id } }

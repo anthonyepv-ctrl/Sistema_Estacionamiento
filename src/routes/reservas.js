@@ -3,7 +3,7 @@ const express = require('express');
 const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
 const { autorizar } = require('../config/auth');
-const { normalizarPlaca } = require('../utils/placas');
+const { normalizarPlaca, posiblesPlacas, limpiarClavePlaca } = require('../utils/placas');
 const { parsearIdEntero, generarCodigoTicketUnico } = require('../utils/validaciones');
 const {
   MONTO_MINIMO_RESERVA_SOLES,
@@ -437,6 +437,7 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
           idUsuario: req.sesion.sub,
           idVehiculo: vehiculo.id,
           idTipoVehiculo: vehiculo.idTipoVehiculo,
+          idTarifa: tarifa.id,
           fechaReserva: ahora,
           fechaLimite,
           estado: 'VIGENTE',
@@ -622,17 +623,14 @@ router.post('/:id/anular', autorizar('CONDUCTOR'), anularReservaHandler);
 router.get('/por-placa/:placa', autorizar('RECEPCIONISTA', 'DUENO'), async (req, res) => {
   try {
     await expirarReservasVencidas();
-    const alfanum = String(req.params.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (alfanum.length < 6 || alfanum.length > 7) {
+    const alfanum = limpiarClavePlaca(req.params.placa);
+    if (alfanum.length < 4 || alfanum.length > 10) {
       return res.json({ reserva: null });
     }
-    const placa = normalizarPlaca(alfanum);
-    if (!placa) {
-      return res.json({ reserva: null });
-    }
+    const placasEquivalentes = posiblesPlacas(alfanum);
 
     const reserva = await prisma.reserva.findFirst({
-      where: { estado: 'VIGENTE', vehiculo: { placa } },
+      where: { estado: 'VIGENTE', vehiculo: { placa: { in: placasEquivalentes } } },
       include: {
         vehiculo: true,
         tipoVehiculo: true,
@@ -661,10 +659,12 @@ router.get('/', autorizar('RECEPCIONISTA', 'DUENO'), async (req, res) => {
 
     if (q) {
       const qPlaca = normalizarPlaca(q);
+      const qAlfanum = limpiarClavePlaca(q);
       where.OR = [
         { codigo: { contains: q, mode: 'insensitive' } },
         { vehiculo: { placa: { contains: q.toUpperCase(), mode: 'insensitive' } } },
         { vehiculo: { placa: { contains: qPlaca, mode: 'insensitive' } } },
+        ...(qAlfanum ? [{ vehiculo: { placa: { contains: qAlfanum, mode: 'insensitive' } } }] : []),
         { usuario: { dni: { contains: q } } },
         { usuario: { nombre: { contains: q, mode: 'insensitive' } } }
       ];
@@ -763,13 +763,17 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
         throw err;
       }
 
-      const tarifa = await tx.tarifa.findFirst({
-        where: { idTipoVehiculo: reserva.idTipoVehiculo, estado: true }
-      });
-      if (!tarifa) {
-        const err = new Error('No hay una tarifa vigente configurada para este tipo de vehículo.');
-        err.statusCode = 500;
-        throw err;
+      let idTarifaAplicar = reserva.idTarifa || null;
+      if (!idTarifaAplicar) {
+        const tarifa = await tx.tarifa.findFirst({
+          where: { idTipoVehiculo: reserva.idTipoVehiculo, estado: true }
+        });
+        if (!tarifa) {
+          const err = new Error('No hay una tarifa vigente configurada para este tipo de vehículo.');
+          err.statusCode = 500;
+          throw err;
+        }
+        idTarifaAplicar = tarifa.id;
       }
 
       const reservaActualizada = await tx.reserva.update({
@@ -783,7 +787,7 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
         data: {
           placa: reserva.vehiculo.placa,
           idTipoVehiculo: reserva.idTipoVehiculo,
-          idTarifa: tarifa.id,
+          idTarifa: idTarifaAplicar,
           idUsuario: req.sesion.sub,
           idReserva: reserva.id,
           horaIngreso: ahora,

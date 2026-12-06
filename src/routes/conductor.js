@@ -1,6 +1,6 @@
 const express = require('express');
 const prisma = require('../config/prisma');
-const { validarPlacaYTipo, normalizarPlaca } = require('../utils/placas');
+const { validarPlacaYTipo, limpiarClavePlaca, posiblesPlacas } = require('../utils/placas');
 const { parsearIdEntero } = require('../utils/validaciones');
 const { calcularMontoAdelanto } = require('../payments');
 
@@ -51,24 +51,25 @@ router.get('/vehiculos', async (req, res) => {
  * Registra un nuevo vehículo en la cuenta del conductor con validación SUNARP/MTC y Poka-Yoke.
  */
 router.post('/vehiculos', async (req, res) => {
-  const { placa: placaRaw, tipo } = req.body || {};
-  const validacion = validarPlacaYTipo(placaRaw, tipo);
+  const { placa: placaRaw, tipo, esExtranjera = false } = req.body || {};
+  const validacion = validarPlacaYTipo(placaRaw, tipo, { esExtranjera });
 
   if (!validacion.ok) {
     return res.status(400).json({ error: validacion.error });
   }
 
   try {
+    const placasEquivalentes = posiblesPlacas(validacion.placa);
     const [tipoVehiculo, placaExistente, estadiaActiva] = await Promise.all([
       prisma.tipoVehiculo.findUnique({
         where: { nombre: validacion.config.nombre }
       }),
       prisma.vehiculoConductor.findFirst({
-        where: { placa: validacion.placa },
-        select: { idUsuario: true }
+        where: { placa: { in: placasEquivalentes } },
+        select: { idUsuario: true, placa: true }
       }),
       prisma.estadia.findFirst({
-        where: { placa: validacion.placa, horaSalida: null },
+        where: { placa: { in: placasEquivalentes }, horaSalida: null },
         select: { id: true }
       })
     ]);
@@ -163,8 +164,8 @@ router.delete('/vehiculos/:id', async (req, res) => {
  */
 router.get('/historial', async (req, res) => {
   try {
-    const placaFiltro = typeof req.query.placa === 'string' && req.query.placa.trim()
-      ? normalizarPlaca(req.query.placa.trim())
+    const claveFiltro = typeof req.query.placa === 'string' && req.query.placa.trim()
+      ? limpiarClavePlaca(req.query.placa.trim())
       : null;
     const estadoFiltro = typeof req.query.estado === 'string' && req.query.estado.trim()
       ? req.query.estado.trim().toUpperCase()
@@ -181,8 +182,8 @@ router.get('/historial', async (req, res) => {
     }
 
     const creadoEnPorPlaca = new Map(vehiculos.map((v) => [v.placa, new Date(v.creadoEn).getTime()]));
-    const placasBuscadas = placaFiltro
-      ? placas.filter((p) => p === placaFiltro)
+    const placasBuscadas = claveFiltro
+      ? placas.filter((p) => limpiarClavePlaca(p) === claveFiltro)
       : placas;
 
     if (placasBuscadas.length === 0) {

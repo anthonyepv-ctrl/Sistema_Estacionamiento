@@ -1,7 +1,7 @@
 const express = require('express');
 
 const prisma = require('../config/prisma');
-const { normalizarPlaca } = require('../utils/placas');
+const { posiblesPlacas } = require('../utils/placas');
 const { parsearIdEntero, esDniValido } = require('../utils/validaciones');
 
 const router = express.Router();
@@ -155,11 +155,11 @@ router.post('/', async (req, res) => {
     if (typeof placa !== 'string') {
       return res.status(400).json({ error: 'La placa debe ser una cadena de texto válida.' });
     }
-    const placaNormalizada = normalizarPlaca(placa);
-    if (!placaNormalizada) {
+    const placasEquivalentes = posiblesPlacas(placa);
+    if (placasEquivalentes.length === 0) {
       return res.status(400).json({ error: 'Debe especificar una placa válida para registrar la salida.' });
     }
-    whereCond = { placa: placaNormalizada, horaSalida: null };
+    whereCond = { placa: { in: placasEquivalentes }, horaSalida: null };
   } else {
     whereCond = { codigoTicket: ticketIngresado, horaSalida: null };
   }
@@ -284,6 +284,7 @@ router.post('/', async (req, res) => {
     const montoFinal = metodoPago === 'Efectivo'
       ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
       : montoNetoExacto;
+    const redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
     const cobro = {
       ...cobroBase,
       monto: montoFinal
@@ -355,6 +356,7 @@ router.post('/', async (req, res) => {
         tiempoMinutos: cobro.minutos,
         montoBruto: cobroBase.monto,
         adelantoReserva: adelanto,
+        redondeoBcrp,
         monto: cobro.monto,
         metodoPago: metodo.nombre,
         idPago: resultado.nuevoPago.id

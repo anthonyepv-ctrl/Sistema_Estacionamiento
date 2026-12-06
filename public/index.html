@@ -773,6 +773,11 @@
                 maxlength="8"
                 required
               >
+              <span class="caption" style="display:block;margin-top:4px;">Norma MTC (D.S. 017-2008): Autos (<span class="mono">ABC-123</span>, <span class="mono">AAA-000</span>, diplomáticas/policiales/estatales <span class="mono">CD/PL/EP-1234</span>) · Motos (<span class="mono">1234-AB</span>, <span class="mono">AB-1234</span>, <span class="mono">ABC-1234</span>).</span>
+              <label style="display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: #1E3A8A; cursor: pointer;">
+                <input type="checkbox" id="check-placa-extranjera">
+                <span><strong>Placa extranjera</strong> (turista / tránsito · 4 a 10 caracteres sin espacios)</span>
+              </label>
               <div class="input-feedback"></div>
               <div id="aviso-reserva-ingreso" class="hidden" style="margin-top: 10px; background: #FEF3C7; border: 1px solid #F59E0B; border-radius: 8px; padding: 10px 14px;">
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -843,6 +848,10 @@
           <div class="preview-row">
             <span class="caption">Tipo de vehículo</span>
             <span class="preview-value" id="preview-tipo">—</span>
+          </div>
+          <div class="preview-row hidden" id="preview-especial-row">
+            <span class="caption">Clasificación MTC</span>
+            <span class="badge badge-primary" id="preview-especial-texto" style="font-size: 11px;">—</span>
           </div>
           <div class="preview-row">
             <span class="caption">Estado</span>
@@ -960,10 +969,17 @@
               <span class="caption">Adelanto de reserva</span>
               <span class="preview-value mono" id="salida-adelanto" style="color: var(--success); font-weight: 600;">—</span>
             </div>
+            <div class="preview-row" id="salida-redondeo-row" style="display: none;">
+              <span class="caption">Redondeo BCRP (Efectivo a favor)</span>
+              <span class="preview-value mono" id="salida-redondeo" style="color: var(--success); font-weight: 600;">—</span>
+            </div>
             <div class="preview-row">
               <span class="caption">Monto total a pagar</span>
               <span class="preview-value mono monto-total" id="salida-monto">S/ 0.00</span>
             </div>
+            <p class="caption hidden" id="salida-adelanto-nota" style="margin: 4px 0 8px 0; color: #065F46;">
+              El adelanto de reserva cubre el total actual (saldo S/ 0.00; el excedente mínimo no genera vuelto).
+            </p>
 
             <div class="form-group" style="margin-top: 16px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
               <label for="select-verificacion-salida" class="form-label">
@@ -1993,7 +2009,7 @@
                 <span id="reserva-monto-adelanto" class="mono" style="font-size: 1.35rem; font-weight: 700; color: #1E3A8A;">S/ 0.00</span>
               </div>
               <p class="caption" style="margin-top: 6px; color: #475569;">
-                Se descuenta al salir. Si anulas dentro de los 30 min, se devuelve a tu medio de pago.
+                Se respeta la tarifa vigente de hoy al entrar. Se descuenta íntegro al salir (saldo mínimo S/ 0.00; sin vuelto por excedente). Si anulas dentro de los 30 min se devuelve el 100%; <strong>si vence sin ingresar ni anular, el adelanto no es reembolsable</strong>.
               </p>
             </div>
 
@@ -2024,6 +2040,11 @@
                   <span class="required">*</span>
                 </label>
                 <input type="text" id="vehiculo-placa" class="input-control mono" placeholder="ABC-123 / 1234-AB" maxlength="8" required>
+                <span class="caption" style="display:block;margin-top:4px;">Autos: <span class="mono">ABC-123</span>, <span class="mono">CD/PL/EP-1234</span> · Motos: <span class="mono">1234-AB</span>, <span class="mono">ABC-1234</span>.</span>
+                <label style="display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: #1E3A8A; cursor: pointer;">
+                  <input type="checkbox" id="check-vehiculo-extranjera">
+                  <span>Placa extranjera (4 a 10 caracteres)</span>
+                </label>
                 <div class="input-feedback" id="feedback-vehiculo-placa"></div>
               </div>
 
@@ -2088,7 +2109,10 @@
                 Tarjetas de crédito o débito (Visa, Mastercard, Amex, Diners).
               </p>
               <p class="caption hidden" id="modal-pago-minimo-aviso" style="margin: 6px 0 0 0; color: #92400E;">
-                Se aplica el monto mínimo en línea de S/ 3.00 exigido por la pasarela (se descontará íntegro en tu salida).
+                Se aplica el monto mínimo en línea de S/ 3.00 exigido por la pasarela (se descontará íntegro en tu salida; sin vuelto por excedente).
+              </p>
+              <p class="caption" style="margin: 8px 0 0 0; color: #92400E; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px; padding: 6px 8px;">
+                <strong>Aviso importante (INDECOPI):</strong> Tiene 30 minutos para ingresar o anular con devolución del 100%. Pasado ese plazo sin ingresar ni anular, la reserva vence <strong>sin derecho a reembolso</strong>. Se respeta la tarifa contratada al momento de reservar.
               </p>
               <div id="pasarela-pago-errors" class="input-feedback error" role="alert" style="margin-top: 8px;"></div>
             </div>

@@ -2,7 +2,7 @@ const express = require('express');
 
 const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
-const { validarPlacaYTipo } = require('../utils/placas');
+const { validarPlacaYTipo, posiblesPlacas } = require('../utils/placas');
 const { generarCodigoTicketUnico } = require('../utils/validaciones');
 
 const router = express.Router();
@@ -12,8 +12,8 @@ const router = express.Router();
 const LLAVE_LOCK_AFORO = 770000;
 
 router.post('/', async (req, res) => {
-  const { placa: placaRaw, tipo, nota, esPreferencial = false } = req.body || {};
-  const validacion = validarPlacaYTipo(placaRaw, tipo);
+  const { placa: placaRaw, tipo, nota, esPreferencial = false, esExtranjera = false } = req.body || {};
+  const validacion = validarPlacaYTipo(placaRaw, tipo, { esExtranjera });
 
   if (!validacion.ok) {
     return res.status(400).json({ error: validacion.error });
@@ -72,10 +72,11 @@ router.post('/', async (req, res) => {
       const llaveAforo = LLAVE_LOCK_AFORO + tipoVehiculo.id;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${llaveAforo})`;
 
-      const estadiaActiva = await tx.estadia.findFirst({ where: { placa, horaSalida: null } });
+      const placasEquivalentes = posiblesPlacas(placa);
+      const estadiaActiva = await tx.estadia.findFirst({ where: { placa: { in: placasEquivalentes }, horaSalida: null } });
 
       if (estadiaActiva) {
-        const err = new Error(`El vehículo con placa ${placa} ya registra un ingreso activo.`);
+        const err = new Error(`El vehículo con placa ${estadiaActiva.placa} ya registra un ingreso activo.`);
         err.statusCode = 409;
         throw err;
       }
@@ -84,7 +85,7 @@ router.post('/', async (req, res) => {
         where: {
           estado: 'VIGENTE',
           fechaLimite: { gte: new Date() },
-          vehiculo: { placa }
+          vehiculo: { placa: { in: placasEquivalentes } }
         },
         select: { codigo: true }
       });

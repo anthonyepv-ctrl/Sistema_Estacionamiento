@@ -2,6 +2,7 @@ const { assert, iniciarEntorno } = require('./_helper');
 
 (async () => {
   const env = await iniciarEntorno(3621, { conCulqi: true });
+  const origTarifas = await env.prisma.tarifa.findMany();
   const suf = String((Date.now() % 8999) + 1000);
   const userA = `u21_a_${suf}`;
   const userB = `u21_b_${suf}`;
@@ -144,7 +145,44 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rResDiscOk.status, 201, 'Reserva con espacio accesible CONADIS debe aprobarse');
     assert.strictEqual(rResDiscOk.data.reserva.esPreferencial, true);
     console.log('✅ [UPAO-21 | Caso 7] Protección de cupos CONADIS y reserva en espacio accesible');
+
+    // ============================================================================
+    // CASO DE PRUEBA 8: Tarifa congelada en reserva vigente ante cambio posterior
+    // ============================================================================
+    const resAId = resOk.data.reserva.id;
+    const resADb = await env.prisma.reserva.findUnique({ where: { id: resAId } });
+    assert.ok(resADb && resADb.idTarifa, 'La reserva creada debe congelar el idTarifa contratado');
+    const idTarifaOriginal = resADb.idTarifa;
+
+    const rSubir = await env.req(`/api/tarifas/${idTarifaOriginal}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ precioHora: 9.5, precioFraccion: 4.5 })
+    });
+    assert.strictEqual(rSubir.status, 200);
+    assert.notStrictEqual(rSubir.data.id, idTarifaOriginal, 'Con reserva vigente debe versionar la tarifa en vez de sobrescribirla');
+
+    const rConfA = await env.req(`/api/reservas/${resAId}/confirmar`, {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({})
+    });
+    assert.strictEqual(rConfA.status, 201);
+    env.limpiar.estadiaIds.push(rConfA.data.estadiaId);
+    const estA = await env.prisma.estadia.findUnique({ where: { id: rConfA.data.estadiaId } });
+    assert.strictEqual(estA.idTarifa, idTarifaOriginal, 'La estadía creada al confirmar reserva debe conservar la tarifa original congelada');
+    console.log('✅ [UPAO-21 | Caso 8] Tarifa congelada en reserva vigente ante cambio posterior (Art. 19 INDECOPI)');
   } finally {
+    const origIds = new Set(origTarifas.map((t) => t.id));
+    const allTarifas = await env.prisma.tarifa.findMany().catch(() => []);
+    for (const t of allTarifas) {
+      if (!origIds.has(t.id)) {
+        await env.prisma.tarifa.delete({ where: { id: t.id } }).catch(() => {});
+      }
+    }
+    for (const t of origTarifas) {
+      await env.prisma.tarifa.update({ where: { id: t.id }, data: { precioHora: t.precioHora, precioFraccion: t.precioFraccion, estado: t.estado } }).catch(() => {});
+    }
     await env.cerrar();
   }
 })();

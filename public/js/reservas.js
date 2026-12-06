@@ -780,10 +780,33 @@
     // 4. Formulario Registrar Vehículo del Conductor
     const inputPlacaVehiculo = document.getElementById('vehiculo-placa');
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
+    const checkVehiculoExtranjera = document.getElementById('check-vehiculo-extranjera');
     const PLACA_REGEX_VEH = {
-      auto: /^([A-Z][A-Z0-9]{2}-[0-9]{3}|(?:CD|CC|MI|TA)-[0-9]{4})$/,
+      auto: /^([A-Z][A-Z0-9]{2}-[0-9]{3}|(?:CD|CC|MI|TA|PL|KP|EP|EU)-[0-9]{4})$/,
       moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9][A-Z]-[0-9]{4})$/
     };
+
+    function normalizarPlacaExtranjeraVeh(valor) {
+      return String(valor || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/\s+/g, '').slice(0, 12);
+    }
+
+    function inferirTipoExtranjeraVeh(valor) {
+      const limpio = String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (limpio.length < 4) return null;
+      if (
+        /^[A-Z]{3}\d{2}[A-Z]$/.test(limpio) ||
+        /^[A-Z]\d{3}[A-Z]{3}$/.test(limpio) ||
+        /^\d{3}[A-Z]{3}$/.test(limpio) ||
+        /^[A-Z]{2}\d{3}[A-Z]$/.test(limpio) ||
+        /^\d{4}[A-Z]{2}$/.test(limpio) ||
+        /^[A-Z]{2,3}\d{2,3}$/.test(limpio)
+      ) {
+        return 'moto';
+      }
+      return 'auto';
+    }
+
+    let tipoVehiculoEditadoManual = false;
 
     function validarPlacaVehiculoConductor(mostrarMensaje) {
       const placa = inputPlacaVehiculo ? inputPlacaVehiculo.value.trim() : '';
@@ -791,6 +814,23 @@
       if (!placa) {
         if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese la placa del vehículo.');
         return false;
+      }
+      if (checkVehiculoExtranjera?.checked) {
+        const up = placa.toUpperCase();
+        const alfanumExt = up.replace(/-/g, '');
+        let errExt = '';
+        if (/\s/.test(up)) errExt = 'La placa extranjera no debe contener espacios.';
+        else if (/[^A-Z0-9-]/.test(up)) errExt = 'Solo se permiten letras (A-Z), números (0-9) y guiones.';
+        else if (/^-|-$|--/.test(up)) errExt = 'Formato de guiones inválido en la placa.';
+        else if (alfanumExt.length < 4 || alfanumExt.length > 10) errExt = 'La placa extranjera debe tener entre 4 y 10 caracteres alfanuméricos.';
+        else if (!/[A-Z]/.test(alfanumExt) || !/\d/.test(alfanumExt)) errExt = 'Debe combinar letras y números.';
+        else if (new Set(alfanumExt).size < 2 || /([A-Z])\1{3,}|0{4,}/.test(alfanumExt)) errExt = 'Secuencia repetida no válida.';
+        if (errExt) {
+          if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', errExt);
+          return false;
+        }
+        setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+        return true;
       }
       const alfanum = placa.replace(/[^A-Z0-9]/g, '');
       if (/^\d+$/.test(alfanum) || /^[A-Z]+$/.test(alfanum)) {
@@ -818,15 +858,32 @@
     }
 
     if (inputPlacaVehiculo) {
+      inputPlacaVehiculo.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.code === 'Space') {
+          e.preventDefault();
+        }
+      });
+
       inputPlacaVehiculo.addEventListener('input', () => {
-        inputPlacaVehiculo.value = normalizarPlacaInput(inputPlacaVehiculo.value);
-        if (selectTipoVehiculo && typeof window.inferirTipoPlacaMtc === 'function') {
-          const tipoInferido = window.inferirTipoPlacaMtc(inputPlacaVehiculo.value);
-          if (tipoInferido) {
-            selectTipoVehiculo.value = tipoInferido;
+        const esExt = Boolean(checkVehiculoExtranjera?.checked);
+        const sinEspacios = inputPlacaVehiculo.value.replace(/\s+/g, '');
+        inputPlacaVehiculo.value = esExt ? normalizarPlacaExtranjeraVeh(sinEspacios) : normalizarPlacaInput(sinEspacios);
+        const len = inputPlacaVehiculo.value.replace(/[^A-Z0-9]/g, '').length;
+        if (len === 0) tipoVehiculoEditadoManual = false;
+        if (selectTipoVehiculo) {
+          if (esExt) {
+            if (!tipoVehiculoEditadoManual) {
+              const tipoExt = inferirTipoExtranjeraVeh(inputPlacaVehiculo.value);
+              if (tipoExt) selectTipoVehiculo.value = tipoExt;
+            }
+          } else if (typeof window.inferirTipoPlacaMtc === 'function') {
+            const tipoInferido = window.inferirTipoPlacaMtc(inputPlacaVehiculo.value);
+            if (tipoInferido) {
+              selectTipoVehiculo.value = tipoInferido;
+            }
           }
         }
-        if (inputPlacaVehiculo.value.replace(/[^A-Z0-9]/g, '').length >= 6) {
+        if ((esExt && len >= 4) || (!esExt && len >= 6)) {
           validarPlacaVehiculoConductor(true);
         } else {
           setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
@@ -834,7 +891,29 @@
       });
     }
 
+    checkVehiculoExtranjera?.addEventListener('change', () => {
+      if (!inputPlacaVehiculo) return;
+      const esExt = checkVehiculoExtranjera.checked;
+      tipoVehiculoEditadoManual = false;
+      inputPlacaVehiculo.maxLength = esExt ? 12 : 8;
+      inputPlacaVehiculo.placeholder = esExt ? 'AA-123-BB / PBA-1234' : 'ABC-123 / 1234-AB';
+      const sinEspacios = inputPlacaVehiculo.value.replace(/\s+/g, '');
+      if (sinEspacios) {
+        inputPlacaVehiculo.value = esExt ? normalizarPlacaExtranjeraVeh(sinEspacios) : normalizarPlacaInput(sinEspacios);
+        if (selectTipoVehiculo) {
+          const tipoAuto = esExt
+            ? inferirTipoExtranjeraVeh(inputPlacaVehiculo.value)
+            : (typeof window.inferirTipoPlacaMtc === 'function' ? window.inferirTipoPlacaMtc(inputPlacaVehiculo.value) : null);
+          if (tipoAuto) selectTipoVehiculo.value = tipoAuto;
+        }
+        validarPlacaVehiculoConductor(true);
+      } else {
+        setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+      }
+    });
+
     selectTipoVehiculo?.addEventListener('change', () => {
+      tipoVehiculoEditadoManual = true;
       if (inputPlacaVehiculo && inputPlacaVehiculo.value.trim()) {
         validarPlacaVehiculoConductor(true);
       }
@@ -861,9 +940,18 @@
         try {
           const res = await window.pedirApi('/api/conductor/vehiculos', {
             method: 'POST',
-            body: JSON.stringify({ placa, tipo })
+            body: JSON.stringify({
+              placa,
+              tipo,
+              esExtranjera: Boolean(checkVehiculoExtranjera?.checked)
+            })
           });
-          if (inputPlacaVehiculo) inputPlacaVehiculo.value = '';
+          if (inputPlacaVehiculo) {
+            inputPlacaVehiculo.value = '';
+            inputPlacaVehiculo.maxLength = 8;
+            inputPlacaVehiculo.placeholder = 'ABC-123 / 1234-AB';
+          }
+          if (checkVehiculoExtranjera) checkVehiculoExtranjera.checked = false;
           setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
           window.mostrarToast(res.mensaje || 'Vehículo registrado.');
           await cargarVehiculosConductor();
