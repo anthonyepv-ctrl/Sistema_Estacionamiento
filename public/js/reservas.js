@@ -160,7 +160,7 @@
               <td>${tipoEsc}</td>
               <td class="text-right">
                 <button type="button" class="btn btn-secondary btn-sm btn-eliminar-vehiculo" data-id="${Number(v.id)}" data-placa="${placaEsc}">
-                  Eliminar
+                  Desvincular
                 </button>
               </td>
             </tr>
@@ -229,10 +229,17 @@
     const selectReserva = document.getElementById('reserva-vehiculo-select');
     const boxResumen = document.getElementById('box-resumen-adelanto');
     const elMonto = document.getElementById('reserva-monto-adelanto');
+    const grupoPref = document.getElementById('grupo-reserva-preferencial');
+    const chkPref = document.getElementById('check-reserva-preferencial');
     if (!selectReserva || !boxResumen || !elMonto) return;
 
     const idSel = Number(selectReserva.value);
     const veh = vehiculosConductor.find((v) => v.id === idSel);
+    if (grupoPref) {
+      const esAuto = Boolean(veh && veh.tipoCodigo === 'auto');
+      grupoPref.classList.toggle('hidden', !esAuto);
+      if (!esAuto && chkPref) chkPref.checked = false;
+    }
     if (!veh || veh.precioAdelanto === null || veh.precioAdelanto === undefined) {
       boxResumen.classList.add('hidden');
       return;
@@ -240,6 +247,30 @@
 
     elMonto.textContent = formatearSoles(veh.precioAdelanto);
     boxResumen.classList.remove('hidden');
+  }
+
+  async function cargarDisponibilidadEnReservas() {
+    try {
+      const resp = await fetch('/api/publico/disponibilidad');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const elReg = document.getElementById('res-disp-autos-reg');
+      const elDisc = document.getElementById('res-disp-autos-disc');
+      const elMotos = document.getElementById('res-disp-motos');
+      if (elReg && data.autos) {
+        const regLib = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles;
+        elReg.textContent = `${regLib} libre(s)`;
+        elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
+      }
+      if (elDisc && data.discapacidad) {
+        elDisc.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libre(s)`;
+        elDisc.style.color = data.discapacidad.disponibles === 0 ? '#DC2626' : '#1E3A8A';
+      }
+      if (elMotos && data.motos) {
+        elMotos.textContent = `${data.motos.disponibles} libre(s)`;
+        elMotos.style.color = data.motos.disponibles === 0 ? '#DC2626' : '#065F46';
+      }
+    } catch (_) {}
   }
 
   async function cargarMisReservas() {
@@ -275,7 +306,7 @@
                 <span class="mono" style="font-size:0.85rem;color:var(--text2);">${codigoEsc}</span>
               </h4>
               <p><strong>Placa:</strong> <span class="mono" style="font-weight:700;">${placaEsc}</span></p>
-              <p><strong>Tipo:</strong> ${tipoEsc}</p>
+              <p><strong>Tipo:</strong> ${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</p>
               <p><strong>Periodo:</strong> <span class="mono" style="font-size:0.82rem;">${formatearFechaHora(r.fechaReserva)} → ${formatearFechaHora(r.fechaLimite)}</span></p>
               <p><strong>Estado:</strong> ${badgeEstadoReserva(r.estado)}</p>
               <div class="reserva-monto-tag">
@@ -308,7 +339,7 @@
             <tr>
               <td class="mono" style="font-weight:700;">${codigoEsc}</td>
               <td class="mono" style="font-weight:700;">${placaEsc}</td>
-              <td>${tipoEsc}</td>
+              <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
               <td class="mono">${formatearFechaHora(r.fechaReserva)}</td>
               <td class="mono">${formatearFechaHora(r.fechaLimite)}</td>
               <td class="text-right mono" style="font-weight:600;">${formatearSoles(r.montoAdelanto)}</td>
@@ -384,7 +415,8 @@
     ocultarCheckoutPasarela();
     await Promise.all([
       cargarVehiculosConductor(),
-      cargarMisReservas()
+      cargarMisReservas(),
+      cargarDisponibilidadEnReservas()
     ]);
   }
 
@@ -501,7 +533,7 @@
           <tr>
             <td class="mono" style="font-weight:700;">${codigoEsc}</td>
             <td class="mono" style="font-weight:700;">${placaEsc}</td>
-            <td>${tipoEsc}</td>
+            <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
             <td class="celda-conductor" title="${nombreCond} (${dniCond})">${nombreCond} <span class="caption mono">(${dniCond})</span></td>
             <td class="mono">${formatearCorta(r.fechaReserva)}</td>
             <td class="mono">${formatearCorta(r.fechaLimite)}</td>
@@ -541,6 +573,18 @@
             if (inputNotaGarita) inputNotaGarita.value = '';
             if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
             window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
+            if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
+              window.mostrarTicketIngresoModal({
+                codigoTicket: res.codigoTicket,
+                placa: res.placa,
+                tipo: res.tipo,
+                esPreferencial: Boolean(res.esPreferencial),
+                horaIngreso: res.horaIngreso,
+                nota: res.nota,
+                codigoReserva: res.codigoReserva,
+                adelantoReserva: res.adelantoReserva || 0
+              });
+            }
             await cargarGaritaReservas();
           } catch (err) {
             window.mostrarToast(err.message, true);
@@ -629,11 +673,11 @@
           if (!primerError) primerError = msg;
         };
 
-        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre)) {
-          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, sin símbolos < ni >).');
+        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
+          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).');
         }
-        if (!/^\d{8}$/.test(dni)) {
-          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos).');
+        if (!/^\d{8}$/.test(dni) || /^(\d)\1{7}$/.test(dni)) {
+          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un número de documento válido (DNI: 8 dígitos reales).');
         }
         if (!/^9\d{8}$/.test(celular)) {
           marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular válido de 9 dígitos que inicie con 9.');
@@ -736,10 +780,33 @@
     // 4. Formulario Registrar Vehículo del Conductor
     const inputPlacaVehiculo = document.getElementById('vehiculo-placa');
     const selectTipoVehiculo = document.getElementById('vehiculo-tipo');
+    const checkVehiculoExtranjera = document.getElementById('check-vehiculo-extranjera');
     const PLACA_REGEX_VEH = {
-      auto: /^([A-Z][A-Z0-9]{2}-[0-9]{3}|(?:CD|CC|MI|TA)-[0-9]{4})$/,
+      auto: /^([A-Z][A-Z0-9]{2}-[0-9]{3}|(?:CD|CC|MI|TA|PL|KP|EP|EU)-[0-9]{4})$/,
       moto: /^([0-9]{4}-(?:[A-Z][A-Z0-9]|[0-9][A-Z])|[A-Z]{2}-[0-9]{4}|[A-Z][A-Z0-9][A-Z]-[0-9]{4})$/
     };
+
+    function normalizarPlacaExtranjeraVeh(valor) {
+      return String(valor || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/\s+/g, '').slice(0, 12);
+    }
+
+    function inferirTipoExtranjeraVeh(valor) {
+      const limpio = String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (limpio.length < 4) return null;
+      if (
+        /^[A-Z]{3}\d{2}[A-Z]$/.test(limpio) ||
+        /^[A-Z]\d{3}[A-Z]{3}$/.test(limpio) ||
+        /^\d{3}[A-Z]{3}$/.test(limpio) ||
+        /^[A-Z]{2}\d{3}[A-Z]$/.test(limpio) ||
+        /^\d{4}[A-Z]{2}$/.test(limpio) ||
+        /^[A-Z]{2,3}\d{2,3}$/.test(limpio)
+      ) {
+        return 'moto';
+      }
+      return 'auto';
+    }
+
+    let tipoVehiculoEditadoManual = false;
 
     function validarPlacaVehiculoConductor(mostrarMensaje) {
       const placa = inputPlacaVehiculo ? inputPlacaVehiculo.value.trim() : '';
@@ -747,6 +814,23 @@
       if (!placa) {
         if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', 'Ingrese la placa del vehículo.');
         return false;
+      }
+      if (checkVehiculoExtranjera?.checked) {
+        const up = placa.toUpperCase();
+        const alfanumExt = up.replace(/-/g, '');
+        let errExt = '';
+        if (/\s/.test(up)) errExt = 'La placa extranjera no debe contener espacios.';
+        else if (/[^A-Z0-9-]/.test(up)) errExt = 'Solo se permiten letras (A-Z), números (0-9) y guiones.';
+        else if (/^-|-$|--/.test(up)) errExt = 'Formato de guiones inválido en la placa.';
+        else if (alfanumExt.length < 4 || alfanumExt.length > 10) errExt = 'La placa extranjera debe tener entre 4 y 10 caracteres alfanuméricos.';
+        else if (!/[A-Z]/.test(alfanumExt) || !/\d/.test(alfanumExt)) errExt = 'Debe combinar letras y números.';
+        else if (new Set(alfanumExt).size < 2 || /([A-Z])\1{3,}|0{4,}/.test(alfanumExt)) errExt = 'Secuencia repetida no válida.';
+        if (errExt) {
+          if (mostrarMensaje) setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', errExt);
+          return false;
+        }
+        setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+        return true;
       }
       const alfanum = placa.replace(/[^A-Z0-9]/g, '');
       if (/^\d+$/.test(alfanum) || /^[A-Z]+$/.test(alfanum)) {
@@ -774,15 +858,32 @@
     }
 
     if (inputPlacaVehiculo) {
+      inputPlacaVehiculo.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.code === 'Space') {
+          e.preventDefault();
+        }
+      });
+
       inputPlacaVehiculo.addEventListener('input', () => {
-        inputPlacaVehiculo.value = normalizarPlacaInput(inputPlacaVehiculo.value);
-        if (selectTipoVehiculo && typeof window.inferirTipoPlacaMtc === 'function') {
-          const tipoInferido = window.inferirTipoPlacaMtc(inputPlacaVehiculo.value);
-          if (tipoInferido) {
-            selectTipoVehiculo.value = tipoInferido;
+        const esExt = Boolean(checkVehiculoExtranjera?.checked);
+        const sinEspacios = inputPlacaVehiculo.value.replace(/\s+/g, '');
+        inputPlacaVehiculo.value = esExt ? normalizarPlacaExtranjeraVeh(sinEspacios) : normalizarPlacaInput(sinEspacios);
+        const len = inputPlacaVehiculo.value.replace(/[^A-Z0-9]/g, '').length;
+        if (len === 0) tipoVehiculoEditadoManual = false;
+        if (selectTipoVehiculo) {
+          if (esExt) {
+            if (!tipoVehiculoEditadoManual) {
+              const tipoExt = inferirTipoExtranjeraVeh(inputPlacaVehiculo.value);
+              if (tipoExt) selectTipoVehiculo.value = tipoExt;
+            }
+          } else if (typeof window.inferirTipoPlacaMtc === 'function') {
+            const tipoInferido = window.inferirTipoPlacaMtc(inputPlacaVehiculo.value);
+            if (tipoInferido) {
+              selectTipoVehiculo.value = tipoInferido;
+            }
           }
         }
-        if (inputPlacaVehiculo.value.replace(/[^A-Z0-9]/g, '').length >= 6) {
+        if ((esExt && len >= 4) || (!esExt && len >= 6)) {
           validarPlacaVehiculoConductor(true);
         } else {
           setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
@@ -790,7 +891,29 @@
       });
     }
 
+    checkVehiculoExtranjera?.addEventListener('change', () => {
+      if (!inputPlacaVehiculo) return;
+      const esExt = checkVehiculoExtranjera.checked;
+      tipoVehiculoEditadoManual = false;
+      inputPlacaVehiculo.maxLength = esExt ? 12 : 8;
+      inputPlacaVehiculo.placeholder = esExt ? 'AA-123-BB / PBA-1234' : 'ABC-123 / 1234-AB';
+      const sinEspacios = inputPlacaVehiculo.value.replace(/\s+/g, '');
+      if (sinEspacios) {
+        inputPlacaVehiculo.value = esExt ? normalizarPlacaExtranjeraVeh(sinEspacios) : normalizarPlacaInput(sinEspacios);
+        if (selectTipoVehiculo) {
+          const tipoAuto = esExt
+            ? inferirTipoExtranjeraVeh(inputPlacaVehiculo.value)
+            : (typeof window.inferirTipoPlacaMtc === 'function' ? window.inferirTipoPlacaMtc(inputPlacaVehiculo.value) : null);
+          if (tipoAuto) selectTipoVehiculo.value = tipoAuto;
+        }
+        validarPlacaVehiculoConductor(true);
+      } else {
+        setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
+      }
+    });
+
     selectTipoVehiculo?.addEventListener('change', () => {
+      tipoVehiculoEditadoManual = true;
       if (inputPlacaVehiculo && inputPlacaVehiculo.value.trim()) {
         validarPlacaVehiculoConductor(true);
       }
@@ -817,9 +940,18 @@
         try {
           const res = await window.pedirApi('/api/conductor/vehiculos', {
             method: 'POST',
-            body: JSON.stringify({ placa, tipo })
+            body: JSON.stringify({
+              placa,
+              tipo,
+              esExtranjera: Boolean(checkVehiculoExtranjera?.checked)
+            })
           });
-          if (inputPlacaVehiculo) inputPlacaVehiculo.value = '';
+          if (inputPlacaVehiculo) {
+            inputPlacaVehiculo.value = '';
+            inputPlacaVehiculo.maxLength = 8;
+            inputPlacaVehiculo.placeholder = 'ABC-123 / 1234-AB';
+          }
+          if (checkVehiculoExtranjera) checkVehiculoExtranjera.checked = false;
           setFeedbackCampo('vehiculo-placa', 'feedback-vehiculo-placa', '');
           window.mostrarToast(res.mensaje || 'Vehículo registrado.');
           await cargarVehiculosConductor();
@@ -871,13 +1003,16 @@
           return;
         }
 
+        const chkPref = document.getElementById('check-reserva-preferencial');
+        const esPreferencial = Boolean(chkPref && chkPref.checked);
+
         btnPrepararPago.classList.add('loading');
         btnPrepararPago.disabled = true;
 
         try {
           preparacionActual = await window.pedirApi('/api/reservas/preparar-pago', {
             method: 'POST',
-            body: JSON.stringify({ idVehiculo })
+            body: JSON.stringify({ idVehiculo, esPreferencial })
           });
 
           const elMonto = document.getElementById('reserva-monto-adelanto');
@@ -890,7 +1025,10 @@
           const errDiv = document.getElementById('pasarela-pago-errors');
           const vehSel = vehiculosConductor.find((v) => v.id === idVehiculo);
 
-          if (modalPagoVeh) modalPagoVeh.textContent = vehSel ? `${vehSel.placa} (${vehSel.tipo})` : 'Vehículo seleccionado';
+          if (modalPagoVeh) {
+            const prefTag = preparacionActual.esPreferencial ? ' · ♿ Accesible (CONADIS)' : '';
+            modalPagoVeh.textContent = vehSel ? `${vehSel.placa} (${vehSel.tipo})${prefTag}` : 'Vehículo seleccionado';
+          }
           if (modalPagoMonto) modalPagoMonto.textContent = formatearSoles(preparacionActual.montoAdelanto);
           if (modalPagoMetodos) {
             modalPagoMetodos.textContent = preparacionActual.yapeHabilitado
@@ -965,7 +1103,8 @@
                 idVehiculo,
                 sourceToken: tokenRes.sourceToken,
                 email: tokenRes.email || '',
-                idempotencyKey
+                idempotencyKey,
+                esPreferencial: Boolean(preparacionActual.esPreferencial)
               })
             });
           } catch (postErr) {
@@ -988,9 +1127,11 @@
           }
 
           window.mostrarToast((respuestaReserva && respuestaReserva.mensaje) || 'Reserva creada exitosamente.');
+          const chkPrefReset = document.getElementById('check-reserva-preferencial');
+          if (chkPrefReset) chkPrefReset.checked = false;
           ocultarCheckoutPasarela();
           try {
-            await cargarMisReservas();
+            await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
           } catch (_) {}
         } catch (err) {
           if (err && err.cancelado) return;
@@ -1029,7 +1170,7 @@
 
         const refrescarTrasAnulacion = async () => {
           try {
-            await cargarMisReservas();
+            await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
           } catch (_) {}
           if (window.disponibilidadModulo && typeof window.disponibilidadModulo.recargar === 'function') {
             window.disponibilidadModulo.recargar();

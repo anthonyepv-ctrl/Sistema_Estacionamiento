@@ -93,6 +93,76 @@ const { assert, iniciarEntorno } = require('./_helper');
     });
     assert.strictEqual((await env.req('/api/usuarios', { headers: { Authorization: `Bearer ${rCond.data.token}` } })).status, 403);
     console.log('✅ [UPAO-3 | Caso 6] Acceso por Recepcionista o Conductor');
+
+    // ============================================================================
+    // CASO DE PRUEBA 7: Bloqueo al desactivar conductor con reserva o auto adentro
+    // ============================================================================
+    const condDb = await env.prisma.usuario.findUnique({ where: { usuario: userCond } });
+    const idCond = condDb.id;
+    const hdrCond = { Authorization: `Bearer ${rCond.data.token}` };
+    const placaCond = `U3C-${suf.slice(1)}`;
+    const rVehCond = await env.req('/api/conductor/vehiculos', {
+      method: 'POST',
+      headers: hdrCond,
+      body: JSON.stringify({ placa: placaCond, tipo: 'auto' })
+    });
+    assert.strictEqual(rVehCond.status, 201);
+
+    const tarifaAuto = await env.prisma.tarifa.findFirst({ where: { estado: true, tipoVehiculo: { nombre: { contains: 'Auto', mode: 'insensitive' } } } });
+    const resTemp = await env.prisma.reserva.create({
+      data: {
+        codigo: `RES-U3${suf}`,
+        idUsuario: idCond,
+        idVehiculo: rVehCond.data.id,
+        idTipoVehiculo: tarifaAuto.idTipoVehiculo,
+        idTarifa: tarifaAuto.id,
+        estado: 'VIGENTE',
+        estadoPago: 'PAGADO',
+        montoAdelanto: 5,
+        fechaLimite: new Date(Date.now() + 30 * 60 * 1000)
+      }
+    });
+    const rBlockRes = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ activo: false })
+    });
+    assert.strictEqual(rBlockRes.status, 409, 'No debe desactivar conductor con reserva vigente');
+    await env.prisma.reserva.delete({ where: { id: resTemp.id } });
+
+    const disp = (await env.req('/api/publico/disponibilidad')).data;
+    if (disp.autos.disponibles < 1) {
+      env.guardarCapacidad({ capacidadAutos: disp.autos.enCochera + disp.autos.reservasVigentes + 2, capacidadMotos: disp.motos.capacidad });
+    }
+    const rIngCond = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: placaCond, tipo: 'auto' })
+    });
+    assert.strictEqual(rIngCond.status, 201);
+    env.limpiar.estadiaIds.push(rIngCond.data.id);
+
+    const rBlockEst = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ activo: false })
+    });
+    assert.strictEqual(rBlockEst.status, 409, 'No debe desactivar conductor con vehículo estacionado');
+
+    const rSalCond = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ estadiaId: rIngCond.data.id, metodoPago: 'Efectivo' })
+    });
+    assert.strictEqual(rSalCond.status, 200);
+
+    const rOffOk = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ activo: false })
+    });
+    assert.strictEqual(rOffOk.status, 200, 'Debe permitir desactivar conductor una vez sin reservas ni estadías activas');
+    console.log('✅ [UPAO-3 | Caso 7] Bloqueo al desactivar conductor con reserva vigente o vehículo estacionado');
   } finally {
     await env.cerrar();
   }

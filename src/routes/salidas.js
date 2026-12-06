@@ -1,12 +1,18 @@
 const express = require('express');
 
 const prisma = require('../config/prisma');
-const { normalizarPlaca } = require('../utils/placas');
-const { parsearIdEntero } = require('../utils/validaciones');
+const { posiblesPlacas } = require('../utils/placas');
+const { parsearIdEntero, esDniValido } = require('../utils/validaciones');
 
 const router = express.Router();
 
 const METODOS_PERMITIDOS = ['Efectivo', 'Yape', 'POS'];
+const VERIFICACIONES_PERMITIDAS = ['TICKET', 'SIN_TICKET_DNI'];
+const CORTESIA_MAX_MS = 5 * 60 * 1000;
+const MOTIVOS_CORTESIA = [
+  'Desistimiento del cliente (<= 5 min)',
+  'Error de digitación de placa en garita'
+];
 
 async function asegurarMetodoPago(nombre) {
   return prisma.metodoPago.upsert({
@@ -50,6 +56,7 @@ router.get('/activos', async (req, res) => {
     return res.json(
       estadias.map((estadia) => ({
         id: estadia.id,
+        codigoTicket: estadia.codigoTicket ?? null,
         placa: estadia.placa,
         tipo: estadia.tipoVehiculo.nombre,
         horaIngreso: estadia.horaIngreso,
@@ -84,13 +91,57 @@ router.get('/metodos-pago', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { estadiaId, placa, metodoPago = 'Efectivo' } = req.body || {};
+  const {
+    estadiaId,
+    placa,
+    codigoTicket,
+    metodoPago = 'Efectivo',
+    esCortesia = false,
+    motivoCortesia,
+    verificacionSalida = 'TICKET',
+    dniRetiro,
+    tivVerificada
+  } = req.body || {};
+
+  if (typeof esCortesia !== 'boolean') {
+    return res.status(400).json({ error: 'El indicador de salida de cortesía debe ser verdadero o falso.' });
+  }
+
+  const verificacionNorm = typeof verificacionSalida === 'string'
+    ? verificacionSalida.trim().toUpperCase()
+    : '';
+  if (!VERIFICACIONES_PERMITIDAS.includes(verificacionNorm)) {
+    return res.status(400).json({ error: 'Tipo de verificación de salida inválido (use TICKET o SIN_TICKET_DNI).' });
+  }
+
+  let dniRetiroLimpio = null;
+  if (verificacionNorm === 'SIN_TICKET_DNI') {
+    const dniCand = typeof dniRetiro === 'string' || typeof dniRetiro === 'number'
+      ? String(dniRetiro).trim()
+      : '';
+    if (!esDniValido(dniCand)) {
+      return res.status(400).json({
+        error: 'Protocolo Sin Ticket (Ley N.° 29461): ingrese un DNI peruano válido de 8 dígitos de quien retira el vehículo.'
+      });
+    }
+    if (tivVerificada !== true) {
+      return res.status(400).json({
+        error: 'Protocolo Sin Ticket (Ley N.° 29461): confirme la verificación visual del DNI y la Tarjeta de Identificación Vehicular (TIV).'
+      });
+    }
+    dniRetiroLimpio = dniCand;
+  }
+
+  const ticketIngresado = typeof codigoTicket === 'string' && codigoTicket.trim() !== ''
+    ? codigoTicket.trim().toUpperCase()
+    : null;
 
   const tieneEstadiaId = estadiaId !== undefined && estadiaId !== null && estadiaId !== '';
   const tienePlaca = placa !== undefined && placa !== null && placa !== '';
+  const tieneTicket = Boolean(ticketIngresado);
 
-  if (!tieneEstadiaId && !tienePlaca) {
-    return res.status(400).json({ error: 'Debe especificar el vehículo para registrar la salida.' });
+  if (!tieneEstadiaId && !tienePlaca && !tieneTicket) {
+    return res.status(400).json({ error: 'Debe especificar el vehículo (placa, ID o código de ticket) para registrar la salida.' });
   }
 
   let whereCond;
@@ -100,18 +151,28 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Identificador de estadía inválido.' });
     }
     whereCond = { id: idValido, horaSalida: null };
-  } else {
+  } else if (tienePlaca) {
     if (typeof placa !== 'string') {
       return res.status(400).json({ error: 'La placa debe ser una cadena de texto válida.' });
     }
-    const placaNormalizada = normalizarPlaca(placa);
-    if (!placaNormalizada) {
+    const placasEquivalentes = posiblesPlacas(placa);
+    if (placasEquivalentes.length === 0) {
       return res.status(400).json({ error: 'Debe especificar una placa válida para registrar la salida.' });
     }
-    whereCond = { placa: placaNormalizada, horaSalida: null };
+    whereCond = { placa: { in: placasEquivalentes }, horaSalida: null };
+  } else {
+    whereCond = { codigoTicket: ticketIngresado, horaSalida: null };
   }
 
-  if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
+  let motivoCortesiaLimpio = null;
+  if (esCortesia) {
+    if (typeof motivoCortesia !== 'string' || !MOTIVOS_CORTESIA.includes(motivoCortesia.trim())) {
+      return res.status(400).json({
+        error: 'Seleccione un motivo válido para la salida de cortesía.'
+      });
+    }
+    motivoCortesiaLimpio = motivoCortesia.trim();
+  } else if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
     return res.status(400).json({
       error: `Método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
     });
@@ -131,6 +192,75 @@ router.post('/', async (req, res) => {
       return res.status(404).json({ error: 'No se encontró una estadía activa para el vehículo especificado.' });
     }
 
+    if (
+      verificacionNorm === 'TICKET'
+      && ticketIngresado
+      && estadia.codigoTicket
+      && ticketIngresado !== estadia.codigoTicket.toUpperCase()
+    ) {
+      return res.status(400).json({
+        error: `El código de ticket ingresado (${ticketIngresado}) no coincide con el ticket de la placa ${estadia.placa}. Verifique el ticket o use el protocolo Sin Ticket (DNI + TIV).`
+      });
+    }
+
+    const horaIngresoDate = new Date(estadia.horaIngreso);
+    const horaSalida = new Date(Math.max(Date.now(), horaIngresoDate.getTime()));
+
+    if (esCortesia) {
+      if (estadia.idReserva || estadia.reserva) {
+        return res.status(409).json({
+          error: 'La salida de cortesía no aplica para vehículos que ingresaron con reserva web pagada.'
+        });
+      }
+
+      const diffMs = Math.max(0, horaSalida.getTime() - horaIngresoDate.getTime());
+      if (diffMs > CORTESIA_MAX_MS) {
+        return res.status(409).json({
+          error: 'La tolerancia de cortesía (5 minutos) ha expirado. Debe registrar la salida con cobro normal.'
+        });
+      }
+
+      const cierreCortesia = await prisma.estadia.updateMany({
+        where: { id: estadia.id, horaSalida: null },
+        data: {
+          horaSalida,
+          verificacionSalida: verificacionNorm,
+          dniRetiro: dniRetiroLimpio
+        }
+      });
+
+      if (cierreCortesia.count === 0) {
+        return res.status(409).json({
+          error: 'La salida de este vehículo ya fue registrada por otra operación. Recargue la lista de vehículos activos.'
+        });
+      }
+
+      const minutosCortesia = Math.floor(diffMs / 60000);
+      return res.status(200).json({
+        mensaje: `Salida de cortesía registrada: Placa [${estadia.placa}] · S/ 0.00`,
+        salida: {
+          idEstadia: estadia.id,
+          codigoTicket: estadia.codigoTicket ?? null,
+          verificacionSalida: verificacionNorm,
+          dniRetiro: dniRetiroLimpio,
+          placa: estadia.placa,
+          tipo: estadia.tipoVehiculo.nombre,
+          horaIngreso: estadia.horaIngreso,
+          horaSalida,
+          tiempo: `0 h ${minutosCortesia} min`,
+          tiempoHoras: 0,
+          tiempoMinutos: minutosCortesia,
+          montoBruto: 0,
+          adelantoReserva: 0,
+          monto: 0,
+          metodoPago: 'Cortesía (≤ 5 min)',
+          esCortesia: true,
+          motivoCortesia: motivoCortesiaLimpio,
+          idPago: null
+        }
+      });
+    }
+
     let tarifa = estadia.tarifa;
     if (!tarifa) {
       tarifa = await prisma.tarifa.findFirst({
@@ -143,8 +273,6 @@ router.post('/', async (req, res) => {
     }
 
     const metodo = await asegurarMetodoPago(metodoPago);
-    const horaIngresoDate = new Date(estadia.horaIngreso);
-    const horaSalida = new Date(Math.max(Date.now(), horaIngresoDate.getTime()));
     const cobroBase = calcularTiempoYCobro(
       horaIngresoDate,
       horaSalida,
@@ -156,6 +284,7 @@ router.post('/', async (req, res) => {
     const montoFinal = metodoPago === 'Efectivo'
       ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
       : montoNetoExacto;
+    const redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
     const cobro = {
       ...cobroBase,
       monto: montoFinal
@@ -173,7 +302,11 @@ router.post('/', async (req, res) => {
       // genera un segundo cobro, evitando duplicar la recaudación.
       const cierre = await tx.estadia.updateMany({
         where: { id: estadia.id, horaSalida: null },
-        data: { horaSalida }
+        data: {
+          horaSalida,
+          verificacionSalida: verificacionNorm,
+          dniRetiro: dniRetiroLimpio
+        }
       });
 
       if (cierre.count === 0) {
@@ -211,13 +344,19 @@ router.post('/', async (req, res) => {
       mensaje: `Salida registrada: Placa [${resultado.estadiaActualizada.placa}] · S/ ${cobro.monto.toFixed(2)} · ${metodo.nombre}`,
       salida: {
         idEstadia: resultado.estadiaActualizada.id,
+        codigoTicket: estadia.codigoTicket ?? null,
+        verificacionSalida: verificacionNorm,
+        dniRetiro: dniRetiroLimpio,
         placa: resultado.estadiaActualizada.placa,
         tipo: resultado.estadiaActualizada.tipoVehiculo.nombre,
         horaIngreso: estadia.horaIngreso,
         horaSalida,
         tiempo: `${cobro.horasCompletas} h ${cobro.minutos} min`,
+        tiempoHoras: cobro.horasCompletas,
+        tiempoMinutos: cobro.minutos,
         montoBruto: cobroBase.monto,
         adelantoReserva: adelanto,
+        redondeoBcrp,
         monto: cobro.monto,
         metodoPago: metodo.nombre,
         idPago: resultado.nuevoPago.id

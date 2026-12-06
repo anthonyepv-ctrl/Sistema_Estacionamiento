@@ -1,0 +1,170 @@
+================================================================================
+AUDITORIA DE HUECOS REALES DEL SISTEMA (MODO CLIENTE, RECEPCION Y DUENO)
+Sistema de Gestion de Cochera (Cochera SP)
+Fecha: 2026-12-05
+================================================================================
+
+Estos son los huecos reales de negocio, validacion y leyes peruanas que aparecen
+al probar el sistema hoy mismo como un cliente exigente, un recepcionista o un
+inspector de INDECOPI/MTC/SUNAT/BCRP (sin tecnicismos).
+
+--------------------------------------------------------------------------------
+1. INGRESO Y ARREPENTIMIENTO / ERROR DE DIGITACION (Recepcion y Cliente)
+--------------------------------------------------------------------------------
+
+[HUECO 1] "Entre a la cochera y a los 2 minutos me arrepenti (o el recepcionista
+          se equivoco de placa): Me deja salir sin cobrar?"
+- Que hace el sistema hoy: NO. No existe tolerancia de cortesia (ej. 5 minutos
+  gratis) ni opcion para anular un ingreso registrado por error.
+- Consecuencia: Aunque hayan pasado 10 segundos (0 h 0 min), la unica forma de
+  sacar el vehiculo es por "Registrar Salida" y el sistema COBRA obligatoriamente
+  la tarifa de fraccion (ej. S/ 2.50), sumando un dinero inexistente a la Caja
+  Diaria del Dueno.
+
+--------------------------------------------------------------------------------
+2. ESPACIOS PARA PERSONAS CON DISCAPACIDAD (Ley N. 29973 y Norma A.120 RNE)
+--------------------------------------------------------------------------------
+
+[HUECO 2] Autos normales pueden quitarle el sitio a personas con discapacidad
+- Que hace el sistema hoy: Aunque el Dueno configure por ley 1 o 2 espacios
+  accesibles (ej. 10 autos totales y 2 accesibles), el sistema permite que
+  ingresen 10 autos NORMALES seguidos sin bloquear los ultimos 2 cupos para
+  personas con discapacidad.
+- Consecuencia: Cuando llega una persona con discapacidad y el recepcionista
+  marca la casilla de espacio accesible, el sistema dice "Aforo lleno" porque
+  los autos normales ocuparon los sitios reservados por ley.
+
+[HUECO 3] Una persona con discapacidad no puede reservar espacio accesible online
+- Que hace el sistema hoy: En la pantalla del Conductor ("Realizar Reserva") y
+  al confirmar reservas en garita ("Buscar Reservas") no existe opcion para
+  solicitar o asignar un espacio preferencial/accesible. Solo existe en el
+  ingreso presencial normal.
+
+[HUECO 4] Regla del minimo legal de espacios accesibles (Norma A.120)
+- Dato clave para defender: En Peru la Norma Tecnica A.120 exige:
+  * De 1 a 20 estacionamientos: minimo 1 espacio accesible.
+  * De 21 a 50 estacionamientos: minimo 2 espacios accesibles.
+  * De 51 a 400: 2 por cada 50.
+  El sistema SI exige ese minimo al configurar capacidad (si pones 25 autos te
+  exige minimo 2 accesibles), pero falla en protegerlos (Hueco 2).
+
+--------------------------------------------------------------------------------
+3. PLACAS VEHICULARES PERUANAS (MTC / SUNARP - D.S. N. 017-2008-MTC)
+--------------------------------------------------------------------------------
+
+[HUECO 5] Contradiccion con placa "AAA-000" (Tu Excel vs el sistema)
+- Que hace el sistema hoy: En Peru las placas particulares van del 000 al 999,
+  por lo que AAA-000 SI existe y tu sistema la ACEPTA correctamente.
+- El hueco: En tu Excel (UPAO-6, Caso 4) pusiste 'AAA-000' como placa INVALIDA.
+  Si el evaluador prueba AAA-000 leyendo tu Excel, el sistema la va a aceptar.
+  Debes cambiar el Excel a placas realmente invalidas (ej. '123-ABC', '123456').
+
+[HUECO 6] Vehiculos de Policia, Bomberos o Estado (PL-1234, EP-1234) se detectan
+          como MOTO
+- Que hace el sistema hoy: Si llega un patrullero o camioneta estatal con placa
+  de 2 letras y 4 numeros (ej. PL-1234 o EP-1234), el sistema la clasifica
+  automaticamente como MOTOCICLETA y NO deja cambiarla a Automovil (solo
+  acepta CD, CC, MI y TA como autos de 2 letras + 4 numeros).
+
+[HUECO 7] Auto recien comprado sin placa ("EN TRAMITE")
+- Que hace el sistema hoy: No permite registrar un vehiculo nuevo con permiso
+  provisional "EN TRAMITE", porque exige obligatoriamente placa definitiva MTC.
+
+--------------------------------------------------------------------------------
+4. COBROS, TARIFAS, BCRP Y RESERVAS (Cliente, Recepcion y Dueno)
+--------------------------------------------------------------------------------
+
+[HUECO 8] Cobro menor a 1 hora contradice el texto "primera hora mas fracciones"
+- Que hace el sistema hoy: Si un vehiculo entra y sale a los 10 minutos, el
+  sistema cobra solo la TARIFA DE FRACCION (ej. S/ 2.50), NO la primera hora
+  completa (S/ 5.00). Recien cobra Hora + Fraccion despues de pasar 1 hora.
+- Riesgo en vivo: Tu historia UPAO-7 dice "(primera hora mas fracciones)". Si
+  ingresan un auto y lo sacan en 2 minutos, preguntaran por que cobro S/ 2.50.
+
+[HUECO 9] Si el Dueno sube la tarifa despues de que el cliente pago su reserva,
+          al cliente le cobran la tarifa NUEVA mas cara
+- Que hace el sistema hoy: Si el cliente reservo pagando S/ 5.00 (tarifa vigente
+  en ese momento) y antes de llegar el Dueno sube la hora a S/ 8.00, al entrar
+  por garita el sistema le asigna la tarifa nueva de S/ 8.00.
+- Consecuencia legal (INDECOPI): Se incumple el precio ofertado y contratado
+  al momento de la reserva (Art. 19 del Codigo de Proteccion al Consumidor).
+
+[HUECO 10] Saldo a favor de adelanto y cobro de S/ 0.00 sin explicacion
+- Que hace el sistema hoy: Si un cliente pago S/ 5.00 de adelanto (o S/ 3.00
+  minimo online en moto) y sale a los 20 minutos (calculo S/ 2.50), el sistema
+  cobra S/ 0.00 pero igual pide elegir metodo de pago (Efectivo/Yape/POS) y no
+  informa claramente que el excedente del adelanto minimo no genera vuelto.
+
+[HUECO 11] Reserva vencida al minuto 31: no advierte antes de pagar que se pierde
+           el dinero
+- Que hace el sistema hoy: Si el cliente llega al minuto 31, la reserva pasa a
+  VENCIDA y pierde el 100% del adelanto sin reembolso. Sin embargo, en la
+  pantalla previa al pago solo dice que puede anular dentro de los 30 minutos,
+  pero NO advierte de forma expresa que "si vence sin anular no hay reembolso"
+  (deber de informacion - Art. 2 Ley N. 29571).
+
+[HUECO 12] Redondeo BCRP en efectivo ocurre en silencio
+- Que hace el sistema hoy: Al elegir Efectivo, si el cobro termina en S/ 0.05
+  (ej. S/ 4.75), baja automaticamente a S/ 4.70 (correcto por ley BCRP a favor
+  del consumidor), pero en pantalla no muestra ninguna nota que diga "Redondeo
+  BCRP aplicado (-S/ 0.05)", lo que puede parecer un error de calculo al cambiar
+  entre Efectivo y Yape. Tampoco existe calculo de vuelto si pagan con billete.
+
+--------------------------------------------------------------------------------
+5. CUENTA DEL CONDUCTOR Y VEHICULOS (Cliente / Conductor)
+--------------------------------------------------------------------------------
+
+[HUECO 13] Un auto vendido o compartido queda bloqueado de por vida en una cuenta
+- Que hace el sistema hoy:
+  a) Si el Conductor A registra la placa ABC-123 y hace al menos 1 reserva (aun
+     ya finalizada o anulada), nunca mas puede eliminar ese vehiculo de su
+     cuenta ("tiene historial de reservas y no puede eliminarse").
+  b) Si vende ese auto al Conductor B (o lo comparte con un familiar), el
+     Conductor B queda bloqueado para siempre porque la placa ya pertenece a
+     otra cuenta, y ni el Dueno puede desvincularla.
+
+[HUECO 14] El Conductor no puede actualizar su correo ni su celular
+- Que hace el sistema hoy: Si un conductor cambia de celular o escribio mal su
+  correo al registrarse, no tiene una opcion de "Mi Perfil" para corregirlo
+  (solo puede cambiar su contrasena).
+
+[HUECO 15] Si el Dueno desactiva a un Conductor con reserva vigente, el cliente
+           no puede anular ni recuperar su adelanto
+- Que hace el sistema hoy: El Dueno puede desactivar la cuenta de un conductor
+  sin que el sistema le avise si ese cliente tiene una reserva pagada vigente o
+  un vehiculo dentro de la cochera. Al quedar bloqueado, el cliente ya no puede
+  entrar a anular su reserva dentro de los 30 minutos.
+
+--------------------------------------------------------------------------------
+6. LIBRO DE RECLAMACIONES Y PROTECCION DE DATOS (INDECOPI / Ley 29733)
+--------------------------------------------------------------------------------
+
+[HUECO 16] El Libro de Reclamaciones no envia copia real al correo ni permite
+           consultar respuesta
+- Que hace el sistema hoy: La constancia menciona "copia referencial para el
+  correo registrado", pero el sistema no envia correo electronico real (solo
+  permite imprimir en ese instante). Si el consumidor cierra la ventana, no
+  tiene forma de volver a consultar su codigo LR-YYYY-NNNN ni leer la respuesta
+  que registro el Dueno.
+
+[HUECO 17] Derechos ARCO (Ley 29733) solo por correo/telefono
+- Que hace el sistema hoy: El cliente no tiene un boton para descargar o
+  solicitar la eliminacion de sus datos dentro de su panel; debe escribir al
+  correo o telefono indicado en la Politica de Privacidad. (Es defendible por
+  conservacion legal tributaria/INDECOPI, pero conviene saberlo).
+
+--------------------------------------------------------------------------------
+7. ESTADO ACTUAL PARA TU EXPOSICION
+--------------------------------------------------------------------------------
+
+[HUECO 18] Aforo lleno / sobrecupo actual en tus datos de prueba
+- Que pasa ahora mismo: Tienes 10 autos adentro de 10 permitidos (lleno) y
+  12 motos adentro de 10 permitidas (sobrecupo). Si abres el sistema asi en tu
+  presentacion, la portada saldra en rojo ("Aforo lleno") y no podras registrar
+  ingresos ni reservas hasta dar salida a esos vehiculos de prueba.
+
+[HUECO 19] Funciones del sistema que no tienen Caso de Prueba en tu Excel
+- Espacios accesibles (Ley 29973 / Norma A.120), tope S/ 2,000 en efectivo y
+  redondeo BCRP, menor de edad con apoderado, Pasaporte y respuesta del Dueno
+  en Libro de Reclamaciones ya existen en pantalla pero no figuran en tu Excel.
+================================================================================

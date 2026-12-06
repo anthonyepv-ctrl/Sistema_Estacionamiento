@@ -155,6 +155,12 @@
       if (data.motos) {
         renderizarPanel('motos', data.motos, horaStr);
       }
+      const dispRegAutosEl = document.getElementById('disp-regulares-autos');
+      if (dispRegAutosEl && data.autos) {
+        const regLibres = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles;
+        const regCap = data.autos.regularesCapacidad !== undefined ? data.autos.regularesCapacidad : data.autos.capacidad;
+        dispRegAutosEl.textContent = `${regLibres} / ${regCap} libres`;
+      }
       const dispDiscEl = document.getElementById('disp-discapacidad-info');
       if (dispDiscEl && data.discapacidad) {
         dispDiscEl.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libres`;
@@ -262,7 +268,7 @@
         titulo: 'Términos y Condiciones — Cochera SP (Ley N.° 29461)',
         html: `
           <p><strong>1. Titular del servicio y horario:</strong> FLORES LEONARDO ALBERTH JAIR (Cochera SP, RUC 10607991664), ubicado en Av. América Sur 3145, Urb. Monserrate, Trujillo, La Libertad. Atención continua las 24 horas de lunes a domingo; todas las permanencias se computan por hora o fracción conforme a la tarifa exhibida al ingreso.</p>
-          <p><strong>2. Tarifas y comprobantes SUNAT:</strong> Todos los precios incluyen tributos de ley (PEN S/) y se informan antes del ingreso. Por cada servicio se emite constancia de ingreso y salida; conforme a la R.S. N.° 007-99/SUNAT y régimen Nuevo RUS, se emite boleta de venta física de manera obligatoria en operaciones mayores a S/ 5.00 y a solicitud del consumidor en montos menores.</p>
+          <p><strong>2. Tarifas y comprobantes SUNAT:</strong> Todos los precios incluyen tributos de ley (PEN S/) y se informan antes del ingreso. En ingresos presenciales sin reserva, se otorga una tolerancia de cortesía de hasta 5 minutos ante desistimiento inmediato o error de registro en garita (no aplica a reservas web confirmadas). Por cada servicio se emite constancia de ingreso y salida; conforme a la R.S. N.° 007-99/SUNAT y régimen Nuevo RUS, se emite boleta de venta física de manera obligatoria en operaciones mayores a S/ 5.00 y a solicitud del consumidor en montos menores.</p>
           <p><strong>3. Reserva web y vigencia:</strong> El conductor puede reservar pagando por adelantado el equivalente a 1 hora de tarifa vigente (mínimo S/ 3.00 tarjeta / S/ 6.00 Yape). La reserva tiene 30 minutos de vigencia; al ingresar dentro del plazo, el adelanto se descuenta íntegramente del total calculado al registrar la salida.</p>
           <p><strong>4. Responsabilidad y custodia (Ley N.° 29461, Art. 6):</strong> Cochera SP asume responsabilidad civil por la vigilancia y seguridad del vehículo y sus autopartes durante la permanencia. Los bienes u objetos dejados dentro del vehículo solo quedan bajo custodia si son declarados expresamente al ingreso mediante el registro de observación o nota. Se prohíbe todo aviso eximente de responsabilidad.</p>
           <p><strong>5. Pérdida de constancia de ingreso:</strong> En caso de extravío del ticket o constancia, no se aplican multas ni penalidades abusivas; la entrega del vehículo procede previa verificación de identidad (DNI) y Tarjeta de Identificación Vehicular contra el registro electrónico del sistema.</p>
@@ -450,14 +456,24 @@
         if (nombreConsumidor.length < 3 || nombreConsumidor.length > 120 || /[<>]/.test(nombreConsumidor)) {
           marcarError('rec-nombre', 'feedback-rec-nombre', 'Ingrese el nombre completo del consumidor (3 a 120 caracteres).');
         }
+        const validarRucMod11 = (ruc) => {
+          if (!/^(10|15|17|20)\d{9}$/.test(ruc)) return false;
+          const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+          let suma = 0;
+          for (let i = 0; i < 10; i++) suma += Number(ruc[i]) * pesos[i];
+          const resto = 11 - (suma % 11);
+          const digito = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
+          return Number(ruc[10]) === digito;
+        };
         const docValido = (tipoDocumento === 'DNI' && /^\d{8}$/.test(numeroDocumento) && !/^(\d)\1{7}$/.test(numeroDocumento))
-          || (tipoDocumento === 'RUC' && /^(10|15|17|20)\d{9}$/.test(numeroDocumento))
-          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento))
+          || (tipoDocumento === 'RUC' && validarRucMod11(numeroDocumento))
+          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento))
           || (tipoDocumento === 'PASAPORTE' && /^[A-Z0-9]{6,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento));
         if (!docValido) {
           marcarError('rec-num-doc', 'feedback-rec-num-doc', 'El número de documento no corresponde al formato seleccionado.');
         }
-        if (!/^\+?\d{7,15}$/.test(telefono)) {
+        const digitosTel = telefono.replace(/\D/g, '');
+        if (!/^\+?\d{7,15}$/.test(telefono) || /^(\d)\1+$/.test(digitosTel)) {
           marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un teléfono de contacto válido (7 a 15 dígitos).');
         }
         if (!correo || correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
@@ -519,7 +535,8 @@
             montoReclamado: montoRaw || null,
             domicilio,
             detalle,
-            pedido
+            pedido,
+            aceptoPrivacidad
           };
 
           const resp = await fetch('/api/publico/reclamos', {

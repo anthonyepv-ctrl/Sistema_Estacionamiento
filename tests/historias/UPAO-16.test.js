@@ -41,6 +41,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rSalEfec = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIngEfec.data.id, metodoPago: 'Efectivo' }) });
     assert.strictEqual(rSalEfec.status, 200);
     assert.strictEqual(Number(rSalEfec.data.salida.monto), 3.20, 'El cobro en Efectivo debe aplicar redondeo BCRP a S/ 0.10 a favor del consumidor');
+    assert.strictEqual(Number(rSalEfec.data.salida.redondeoBcrp), 0.05, 'Debe devolver el descuento de redondeo BCRP (S/ 0.05)');
     console.log('✅ [UPAO-16 | Caso 1] Actualizar tarifa válida de automóvil');
 
     // ============================================================================
@@ -84,8 +85,23 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual((await env.req('/api/tarifas', { headers: hdrCond })).status, 403);
     console.log('✅ [UPAO-16 | Caso 5] Modificación por rol no autorizado');
   } finally {
+    const origIds = new Set(origTarifas.map((t) => t.id));
+    for (const idEst of env.limpiar.estadiaIds) {
+      const est = await env.prisma.estadia.findUnique({ where: { id: idEst }, select: { idPago: true } }).catch(() => null);
+      await env.prisma.estadia.deleteMany({ where: { id: idEst } }).catch(() => {});
+      if (est && est.idPago) {
+        await env.prisma.pago.deleteMany({ where: { id: est.idPago } }).catch(() => {});
+      }
+    }
+    env.limpiar.estadiaIds.length = 0;
+    const allTarifas = await env.prisma.tarifa.findMany();
+    for (const t of allTarifas) {
+      if (!origIds.has(t.id)) {
+        await env.prisma.tarifa.delete({ where: { id: t.id } }).catch(() => {});
+      }
+    }
     for (const t of origTarifas) {
-      await env.prisma.tarifa.update({ where: { id: t.id }, data: { precioHora: t.precioHora, precioFraccion: t.precioFraccion } });
+      await env.prisma.tarifa.update({ where: { id: t.id }, data: { precioHora: t.precioHora, precioFraccion: t.precioFraccion, estado: t.estado } });
     }
     await env.cerrar();
   }

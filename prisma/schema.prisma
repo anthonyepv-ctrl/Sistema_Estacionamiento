@@ -72,6 +72,7 @@ model Tarifa {
 
   tipoVehiculo TipoVehiculo @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   estadias     Estadia[]
+  reservas     Reserva[]
 
   @@map("tarifa")
 }
@@ -84,10 +85,13 @@ model Estadia {
   idUsuario      Int       @map("id_usuario")
   idPago         Int?      @unique @map("id_pago")
   idReserva      Int?      @unique @map("id_reserva")
-  horaIngreso    DateTime  @default(now()) @map("hora_ingreso")
-  horaSalida     DateTime? @map("hora_salida")
-  nota           String?   @db.VarChar(250) @map("nota")
-  esPreferencial Boolean   @default(false) @map("es_preferencial")
+  horaIngreso        DateTime  @default(now()) @map("hora_ingreso")
+  horaSalida         DateTime? @map("hora_salida")
+  nota               String?   @db.VarChar(250) @map("nota")
+  esPreferencial     Boolean   @default(false) @map("es_preferencial")
+  codigoTicket       String?   @unique @db.VarChar(16) @map("codigo_ticket")
+  verificacionSalida String?   @db.VarChar(20) @map("verificacion_salida")
+  dniRetiro          String?   @db.VarChar(8) @map("dni_retiro")
 
   tipoVehiculo TipoVehiculo @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   tarifa       Tarifa       @relation(fields: [idTarifa], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -123,17 +127,20 @@ model MetodoPago {
 }
 
 model VehiculoConductor {
-  id             Int      @id @default(autoincrement()) @map("id_vehiculo")
-  idUsuario      Int      @map("id_usuario")
-  placa          String   @db.VarChar(10)
-  idTipoVehiculo Int      @map("id_tipo_vehiculo")
-  creadoEn       DateTime @default(now()) @map("creado_en")
+  id             Int       @id @default(autoincrement()) @map("id_vehiculo")
+  idUsuario      Int       @map("id_usuario")
+  placa          String    @db.VarChar(10)
+  idTipoVehiculo Int       @map("id_tipo_vehiculo")
+  activo         Boolean   @default(true)
+  desvinculadoEn DateTime? @map("desvinculado_en")
+  creadoEn       DateTime  @default(now()) @map("creado_en")
 
   usuario      Usuario      @relation(fields: [idUsuario], references: [id], onDelete: Cascade, onUpdate: Cascade)
   tipoVehiculo TipoVehiculo @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   reservas     Reserva[]
 
   @@unique([idUsuario, placa])
+  @@index([placa, activo])
   @@map("vehiculo_conductor")
 }
 
@@ -143,6 +150,7 @@ model Reserva {
   idUsuario             Int               @map("id_usuario")
   idVehiculo            Int               @map("id_vehiculo")
   idTipoVehiculo        Int               @map("id_tipo_vehiculo")
+  idTarifa              Int?              @map("id_tarifa")
   fechaReserva          DateTime          @default(now()) @map("fecha_reserva")
   fechaLimite           DateTime          @map("fecha_limite")
   estado                EstadoReserva     @default(VIGENTE)
@@ -151,12 +159,14 @@ model Reserva {
   pasarelaProveedor   String            @default("culqi") @db.VarChar(30) @map("pasarela_proveedor")
   pasarelaReembolsoId String?           @db.VarChar(100) @map("pasarela_reembolso_id")
   estadoPago          EstadoPagoReserva @default(PAGADO) @map("estado_pago")
-  fechaAnulacion        DateTime?         @map("fecha_anulacion")
+  esPreferencial      Boolean           @default(false) @map("es_preferencial")
+  fechaAnulacion      DateTime?         @map("fecha_anulacion")
   creadoEn              DateTime          @default(now()) @map("creado_en")
 
   usuario      Usuario           @relation(fields: [idUsuario], references: [id], onDelete: Restrict, onUpdate: Cascade)
   vehiculo     VehiculoConductor @relation(fields: [idVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
   tipoVehiculo TipoVehiculo      @relation(fields: [idTipoVehiculo], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tarifa       Tarifa?           @relation(fields: [idTarifa], references: [id], onDelete: SetNull, onUpdate: Cascade)
   estadia      Estadia?
 
   @@index([estado, idTipoVehiculo])

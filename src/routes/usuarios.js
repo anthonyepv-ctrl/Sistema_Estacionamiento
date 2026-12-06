@@ -74,6 +74,14 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    const existente = await prisma.usuario.findFirst({
+      where: { usuario: { equals: usuarioLimpio, mode: 'insensitive' } },
+      select: { id: true }
+    });
+    if (existente) {
+      return res.status(409).json({ error: 'Ya existe un usuario con ese identificador.' });
+    }
+
     const hash = await bcrypt.hash(contrasena, 10);
     const creado = await prisma.usuario.create({
       data: {
@@ -136,6 +144,9 @@ router.put('/:id', async (req, res) => {
       if (!ROLES_GESTIONABLES.includes(rolNorm)) {
         return res.status(400).json({ error: 'Rol no permitido. Use RECEPCIONISTA o DUENO.' });
       }
+      if (id === req.sesion.sub && rolNorm !== 'DUENO') {
+        return res.status(409).json({ error: 'No puede degradar el rol de su propia cuenta en sesión.' });
+      }
       if (objetivo.rol === 'CONDUCTOR') {
         return res.status(409).json({ error: 'No se puede cambiar el rol de una cuenta de Conductor desde personal.' });
       }
@@ -178,6 +189,38 @@ router.put('/:id', async (req, res) => {
         return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
       }
       data.contrasena = await bcrypt.hash(contrasena, 10);
+    }
+
+    if (objetivo.rol === 'CONDUCTOR' && data.activo === false) {
+      const [reservaVigente, vehiculosConductor] = await Promise.all([
+        prisma.reserva.findFirst({
+          where: { idUsuario: id, estado: 'VIGENTE', fechaLimite: { gte: new Date() } },
+          select: { codigo: true }
+        }),
+        prisma.vehiculoConductor.findMany({
+          where: { idUsuario: id },
+          select: { placa: true }
+        })
+      ]);
+
+      if (reservaVigente) {
+        return res.status(409).json({
+          error: `No se puede desactivar esta cuenta porque el conductor tiene una reserva vigente (${reservaVigente.codigo}). Espere a que se utilice, anule o venza.`
+        });
+      }
+
+      const placasCond = vehiculosConductor.map((v) => v.placa);
+      if (placasCond.length > 0) {
+        const estadiaActiva = await prisma.estadia.findFirst({
+          where: { placa: { in: placasCond }, horaSalida: null },
+          select: { placa: true }
+        });
+        if (estadiaActiva) {
+          return res.status(409).json({
+            error: `No se puede desactivar esta cuenta porque el vehículo ${estadiaActiva.placa} se encuentra actualmente dentro de la cochera.`
+          });
+        }
+      }
     }
 
     if (objetivo.rol === 'DUENO' && (data.activo === false || (data.rol && data.rol !== 'DUENO'))) {

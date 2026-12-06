@@ -74,12 +74,15 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('✅ [UPAO-6 | Caso 4] Placa inválida, prohibida o campos vacíos');
 
     // ============================================================================
-    // CASO DE PRUEBA 5: Aforo lleno o dos ingresos simultáneos con último cupo
+    // CASO DE PRUEBA 5: Aforo lleno o dos ingresos simultáneos con último cupo regular
     // ============================================================================
     const disp2 = (await env.req('/api/publico/disponibilidad')).data;
+    const compReg2 = Math.max(0, (disp2.autos.enCochera - disp2.discapacidad.enCochera) + (disp2.autos.reservasVigentes - (disp2.discapacidad.reservasVigentes || 0)));
+    const capDisc2 = Math.max(1, disp2.discapacidad.capacidad || 1);
     env.guardarCapacidad({
-      capacidadAutos: disp2.autos.enCochera + disp2.autos.reservasVigentes + 1,
-      capacidadMotos: disp2.motos.capacidad
+      capacidadAutos: compReg2 + capDisc2 + 1,
+      capacidadMotos: disp2.motos.capacidad,
+      capacidadDiscapacidad: capDisc2
     });
     const pC1 = `CAA-${suf}`;
     const pC2 = `CAB-${suf}`;
@@ -88,10 +91,22 @@ const { assert, iniciarEntorno } = require('./_helper');
       env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pC2, tipo: 'auto' }) })
     ]);
     const statuses = [rc1.status, rc2.status].sort((a, b) => a - b);
-    assert.deepStrictEqual(statuses, [201, 409], `Concurrencia último cupo debe ser [201, 409]: ${JSON.stringify(statuses)}`);
+    assert.deepStrictEqual(statuses, [201, 409], `Concurrencia último cupo regular debe ser [201, 409]: ${JSON.stringify(statuses)}`);
     if (rc1.status === 201) env.limpiar.estadiaIds.push(rc1.data.id);
     if (rc2.status === 201) env.limpiar.estadiaIds.push(rc2.data.id);
-    console.log('✅ [UPAO-6 | Caso 5] Aforo lleno o dos ingresos simultáneos con último cupo');
+    console.log('✅ [UPAO-6 | Caso 5] Aforo lleno o dos ingresos simultáneos con último cupo regular');
+
+    // ============================================================================
+    // CASO DE PRUEBA 8: Protección de espacios accesibles (Ley N.° 29973 / CONADIS)
+    // ============================================================================
+    const pRegBlock = `CAC-${suf}`;
+    const rRegBlock = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pRegBlock, tipo: 'auto', esPreferencial: false }) });
+    assert.strictEqual(rRegBlock.status, 409, 'Auto regular no debe poder quitar el espacio reservado para discapacidad');
+    const pDiscOk = `CAD-${suf}`;
+    const rDiscOk = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pDiscOk, tipo: 'auto', esPreferencial: true }) });
+    assert.strictEqual(rDiscOk.status, 201, 'Auto con espacio accesible CONADIS sí debe ingresar en su cupo reservado');
+    env.limpiar.estadiaIds.push(rDiscOk.data.id);
+    console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) frente a autos regulares');
 
     // ============================================================================
     // CASO DE PRUEBA 6: Placa con reserva web vigente en ingreso normal
@@ -168,6 +183,23 @@ const { assert, iniciarEntorno } = require('./_helper');
       assert.strictEqual(okDipl.tipo, 'auto');
       assert.strictEqual(okDipl.err, false, 'Placa diplomática CD-0123 debe aceptarse como auto');
 
+      for (const oficial of [
+        { raw: 'pl1234', esperado: 'PL-1234' },
+        { raw: 'ep5678', esperado: 'EP-5678' }
+      ]) {
+        await page.click('#btn-limpiar-ingreso');
+        await page.locator('#input-placa').pressSequentially(oficial.raw, { delay: 15 });
+        await page.locator('#input-placa').blur();
+        const okOf = await page.evaluate(() => ({
+          val: document.getElementById('input-placa').value,
+          tipo: document.getElementById('select-tipo-ingreso').value,
+          err: document.getElementById('input-placa').classList.contains('error')
+        }));
+        assert.strictEqual(okOf.val, oficial.esperado);
+        assert.strictEqual(okOf.tipo, 'auto', `${oficial.esperado} debe detectarse como Automóvil`);
+        assert.strictEqual(okOf.err, false, `Placa policial/estatal ${oficial.esperado} debe aceptarse sin error`);
+      }
+
       await page.click('#btn-limpiar-ingreso');
       await page.locator('#input-placa').pressSequentially('123abc', { delay: 15 });
       await page.locator('#input-placa').blur();
@@ -187,8 +219,76 @@ const { assert, iniciarEntorno } = require('./_helper');
       }));
       assert.strictEqual(backUi.val, 'TPM-123');
       assert.strictEqual(backUi.tipo, 'auto');
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.check('#check-placa-extranjera');
+      await page.locator('#input-placa').pressSequentially('aa 123 bb', { delay: 10 });
+      await page.locator('#input-placa').blur();
+      const extUi = await page.evaluate(() => ({
+        val: document.getElementById('input-placa').value,
+        tipo: document.getElementById('select-tipo-ingreso').value,
+        err: document.getElementById('input-placa').classList.contains('error'),
+        etiqueta: document.getElementById('preview-especial-texto')?.textContent?.trim()
+      }));
+      assert.strictEqual(extUi.val, 'AA123BB', 'En UI extranjera los espacios deben bloquearse automáticamente');
+      assert.strictEqual(extUi.tipo, 'auto');
+      assert.strictEqual(extUi.err, false);
+      assert.ok(extUi.etiqueta && extUi.etiqueta.includes('Placa Extranjera'), `Debe mostrar etiqueta Placa Extranjera (fue ${extUi.etiqueta})`);
+
+      await page.click('#btn-limpiar-ingreso');
+      await page.check('#check-placa-extranjera');
+      await page.locator('#input-placa').pressSequentially('ABC12D', { delay: 10 });
+      const extMotoUi = await page.evaluate(() => ({
+        tipo: document.getElementById('select-tipo-ingreso').value,
+        prefOculto: document.getElementById('grupo-preferencial-ingreso').classList.contains('hidden')
+      }));
+      assert.strictEqual(extMotoUi.tipo, 'moto', 'Placa extranjera de moto (ej. ABC12D) debe autodetectar Motocicleta');
+      assert.strictEqual(extMotoUi.prefOculto, true, 'Al autodetectar moto debe ocultarse la opción CONADIS');
     });
-    console.log('✅ [UPAO-6 | Extra] Formatos SUNARP/MTC en UI Playwright verificados.');
+    console.log('✅ [UPAO-6 | Extra] Formatos SUNARP/MTC y Placa Extranjera en UI Playwright verificados.');
+
+    // ============================================================================
+    // CASO DE PRUEBA 9: Placa extranjera blindada (espacios, símbolos, repetidos y duplicados)
+    // ============================================================================
+    for (const badExt of ['AA 123 BB', '   ', 'AA$123', '<script>', 'AAAA12', 'AB0000', 'ABCDEF', '123456', 'AB1', 'ABCDEFGHIJ1', '-AA123-', 'AA--12']) {
+      const rBadExt = await env.req('/api/ingresos', {
+        method: 'POST',
+        headers: hdrRecep,
+        body: JSON.stringify({ placa: badExt, tipo: 'auto', esExtranjera: true })
+      });
+      assert.strictEqual(rBadExt.status, 400, `Placa extranjera inválida "${badExt}" debe rechazarse`);
+    }
+
+    const rExtOk = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: `PBA-${suf}`, tipo: 'auto', esExtranjera: true })
+    });
+    assert.strictEqual(rExtOk.status, 201, 'Placa extranjera de 7 chars como auto debe aceptarse sin bloqueo de moto');
+    assert.strictEqual(rExtOk.data.placa, `PBA${suf}`);
+    env.limpiar.estadiaIds.push(rExtOk.data.id);
+
+    const rExtDup = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: `PBA-${suf}`, tipo: 'auto', esExtranjera: true })
+    });
+    assert.strictEqual(rExtDup.status, 409, 'Debe bloquear duplicado de placa extranjera activa');
+
+    const rExtCrossDup = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: placaAuto.replace('-', ''), tipo: 'auto', esExtranjera: true })
+    });
+    assert.strictEqual(rExtCrossDup.status, 409, 'Debe bloquear duplicado cruzado entre placa peruana (con guion) y extranjera (sin guion)');
+
+    const rSalExt = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: `PBA-${suf}`, metodoPago: 'Efectivo' })
+    });
+    assert.strictEqual(rSalExt.status, 200, 'Debe permitir salida buscando placa extranjera con o sin guion');
+    console.log('✅ [UPAO-6 | Caso 9] Placa extranjera blindada (espacios, símbolos, repetidos y duplicados cruzados)');
   } finally {
     await env.cerrar();
   }

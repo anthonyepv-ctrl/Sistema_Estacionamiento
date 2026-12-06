@@ -44,9 +44,12 @@ async function obtenerEstadiasActivasPorTipo() {
 
   const ocupadosAutos = conteoPorId.get(idAutos) || 0;
   const ocupadosMotos = conteoPorId.get(idMotos) || 0;
-  const ocupadosDiscapacidad = idAutos
-    ? await prisma.estadia.count({ where: { idTipoVehiculo: idAutos, horaSalida: null, esPreferencial: true } })
-    : 0;
+  const [ocupadosDiscapacidad, reservasVigentesDiscapacidad] = idAutos
+    ? await Promise.all([
+        prisma.estadia.count({ where: { idTipoVehiculo: idAutos, horaSalida: null, esPreferencial: true } }),
+        prisma.reserva.count({ where: { idTipoVehiculo: idAutos, estado: 'VIGENTE', esPreferencial: true } })
+      ])
+    : [0, 0];
   const reservasVigentesAutos = reservasPorId.get(idAutos) || 0;
   const reservasVigentesMotos = reservasPorId.get(idMotos) || 0;
   const totalActivas = agrupado.reduce((acumulado, fila) => acumulado + fila._count._all, 0);
@@ -56,6 +59,7 @@ async function obtenerEstadiasActivasPorTipo() {
     ocupadosAutos,
     ocupadosMotos,
     ocupadosDiscapacidad,
+    reservasVigentesDiscapacidad,
     otrosEnCochera,
     reservasVigentesAutos,
     reservasVigentesMotos,
@@ -83,6 +87,7 @@ router.get('/disponibilidad', async (req, res) => {
       ocupadosAutos,
       ocupadosMotos,
       ocupadosDiscapacidad,
+      reservasVigentesDiscapacidad,
       otrosEnCochera,
       reservasVigentesAutos,
       reservasVigentesMotos,
@@ -93,8 +98,12 @@ router.get('/disponibilidad', async (req, res) => {
     const disponiblesAutos = calcularDisponibles(capacidad.capacidadAutos, ocupadosAutos, reservasVigentesAutos);
     const disponiblesMotos = calcularDisponibles(capacidad.capacidadMotos, ocupadosMotos, reservasVigentesMotos);
     const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
-    const capDiscapacidad = capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120;
-    const disponiblesDiscapacidad = Math.max(0, Math.min(disponiblesAutos, capDiscapacidad - ocupadosDiscapacidad));
+    const capDiscapacidad = Math.min(capacidad.capacidadAutos, capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120);
+    const disponiblesDiscapacidad = Math.max(0, Math.min(disponiblesAutos, capDiscapacidad - ocupadosDiscapacidad - reservasVigentesDiscapacidad));
+    const capRegularesAutos = Math.max(0, capacidad.capacidadAutos - capDiscapacidad);
+    const ocupadosRegularesAutos = Math.max(0, ocupadosAutos - ocupadosDiscapacidad);
+    const reservasRegularesAutos = Math.max(0, reservasVigentesAutos - reservasVigentesDiscapacidad);
+    const disponiblesRegularesAutos = Math.max(0, Math.min(disponiblesAutos, capRegularesAutos - ocupadosRegularesAutos - reservasRegularesAutos));
 
     const totalCapacidad = capacidad.capacidadAutos + capacidad.capacidadMotos;
     const totalEnCochera = ocupadosAutos + ocupadosMotos + otrosEnCochera;
@@ -117,6 +126,8 @@ router.get('/disponibilidad', async (req, res) => {
         enCochera: ocupadosAutos,
         reservasVigentes: reservasVigentesAutos,
         disponibles: disponiblesAutos,
+        regularesCapacidad: capRegularesAutos,
+        regularesDisponibles: disponiblesRegularesAutos,
         precioHora: tarifaAutos.precioHora,
         precioFraccion: tarifaAutos.precioFraccion
       },
@@ -131,6 +142,7 @@ router.get('/disponibilidad', async (req, res) => {
       discapacidad: {
         capacidad: capDiscapacidad,
         enCochera: ocupadosDiscapacidad,
+        reservasVigentes: reservasVigentesDiscapacidad,
         disponibles: disponiblesDiscapacidad,
         minimoLegalA120
       },

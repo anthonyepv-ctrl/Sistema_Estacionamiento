@@ -82,6 +82,10 @@ Registro de ingresos y salidas (tabla central).
 | `hora_ingreso` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 | `hora_salida` | TIMESTAMP | NULL mientras la estadía está activa |
 | `nota` | VARCHAR(250) | NULL (observaciones/daños físicos al ingresar; opcional e inmutable) |
+| `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (espacio accesible Ley N.° 29973) |
+| `codigo_ticket` | VARCHAR(16) | UNIQUE, NULL (código aleatorio alfanumérico único de ticket `TK-XXXXXX` generado al ingresar o confirmar reserva) |
+| `verificacion_salida` | VARCHAR(20) | NULL (`TICKET` o `SIN_TICKET_DNI` según protocolo de retiro Ley N.° 29461) |
+| `dni_retiro` | VARCHAR(8) | NULL (DNI de 8 dígitos de quien retira el vehículo cuando se activa protocolo sin ticket + TIV; permite múltiples retiros con el mismo DNI) |
 
 Índices/restricciones adicionales:
 
@@ -121,6 +125,8 @@ Vehículos asociados a la cuenta de un conductor (`Sprint 3 / UPAO-21`).
 | `id_usuario` | INTEGER | FK → `usuario`, NOT NULL (ON DELETE CASCADE) |
 | `placa` | VARCHAR(10) | NOT NULL — `UNIQUE(id_usuario, placa)` |
 | `id_tipo_vehiculo` | INTEGER | FK → `tipo_vehiculo`, NOT NULL |
+| `activo` | BOOLEAN | NOT NULL, DEFAULT `true` (en `false` al desvincular un vehículo con historial para liberar la placa) |
+| `desvinculado_en` | TIMESTAMP | NULL (fecha de desvinculación; delimita la privacidad del historial del conductor) |
 | `creado_en` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 
 ### reserva
@@ -134,6 +140,7 @@ Reservas web realizadas por conductores con adelanto de 1 hora (mínimo `S/ 3.00
 | `id_usuario` | INTEGER | FK → `usuario`, NOT NULL |
 | `id_vehiculo` | INTEGER | FK → `vehiculo_conductor`, NOT NULL |
 | `id_tipo_vehiculo` | INTEGER | FK → `tipo_vehiculo`, NOT NULL |
+| `id_tarifa` | INTEGER | FK → `tarifa`, NULL (tarifa contratada vigente al momento de reservar; se respeta al confirmar en garita — Art. 19 INDECOPI) |
 | `fecha_reserva` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 | `fecha_limite` | TIMESTAMP | NOT NULL (`fecha_reserva + 30 min`) |
 | `estado` | ENUM `estado_reserva` | NOT NULL, DEFAULT `VIGENTE` (`VIGENTE`, `UTILIZADA`, `ANULADA`, `VENCIDA`) |
@@ -142,6 +149,7 @@ Reservas web realizadas por conductores con adelanto de 1 hora (mínimo `S/ 3.00
 | `pasarela_proveedor` | VARCHAR(30) | NOT NULL, DEFAULT `'culqi'` |
 | `pasarela_reembolso_id` | VARCHAR(100) | NULL (ID de devolución en Culqi `ref_...`) |
 | `estado_pago` | ENUM `estado_pago_reserva` | NOT NULL, DEFAULT `PAGADO` (`PAGADO`, `REEMBOLSADO`) |
+| `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (reserva de espacio accesible Ley N.° 29973 / CONADIS) |
 | `fecha_anulacion` | TIMESTAMP | NULL |
 | `creado_en` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 
