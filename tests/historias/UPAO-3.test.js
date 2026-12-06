@@ -162,7 +162,28 @@ const { assert, iniciarEntorno } = require('./_helper');
       body: JSON.stringify({ activo: false })
     });
     assert.strictEqual(rOffOk.status, 200, 'Debe permitir desactivar conductor una vez sin reservas ni estadías activas');
-    console.log('✅ [UPAO-3 | Caso 7] Bloqueo al desactivar conductor con reserva vigente o vehículo estacionado');
+
+    const rPwdEspacio = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ contrasena: 'Clave Con Espacio' })
+    });
+    assert.strictEqual(rPwdEspacio.status, 400, 'No debe aceptar contraseña con espacios');
+
+    const rPwdIgual = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ contrasena: 'ClaveCond3' })
+    });
+    assert.strictEqual(rPwdIgual.status, 400, 'No debe aceptar nueva contraseña igual a la anterior');
+
+    const rEditCondParcial = await env.req(`/api/usuarios/${idCond}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ celular: '911223344', correo: `${userCond}@test.pe`, contrasena: 'ClaveNueva99' })
+    });
+    assert.strictEqual(rEditCondParcial.status, 200, 'Debe actualizar celular y contraseña sin rechazar el correo si no cambió');
+    console.log('✅ [UPAO-3 | Caso 7] Bloqueo al desactivar conductor + edición parcial de cliente y validación de clave');
   } finally {
     await env.cerrar();
   }

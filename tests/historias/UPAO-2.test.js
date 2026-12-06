@@ -63,7 +63,9 @@ const { assert, iniciarEntorno } = require('./_helper');
       { nombre: 'Juan Perez', dni: `7391${suf}`, celular: '900000000', correo: 'valido@gmail.com', usuario: `u2b3_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
       { nombre: 'Juan Perez', dni: `7392${suf}`, celular: '987654321', correo: 'loooooooooooooooollllll@gmallllllllllll.com', usuario: `u2b4_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
       { nombre: 'Juan Perez', dni: `7393${suf}`, celular: '987654321', correo: '@askjdkasdsak.com', usuario: `u2b5_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
-      { nombre: 'Juan Perez', dni: `7394${suf}`, celular: '987654321', correo: 'test@askjdkasdsak.com', usuario: `u2b6_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true }
+      { nombre: 'Juan Perez', dni: `7394${suf}`, celular: '987654321', correo: 'test@askjdkasdsak.com', usuario: `u2b6_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7395${suf}`, celular: '987654321', correo: 'usuario@gmail.co', usuario: `u2b7_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true },
+      { nombre: 'Juan Perez', dni: `7396${suf}`, celular: '987654321', correo: 'usuario@dominio.prueba', usuario: `u2b8_${suf}`, contrasena: 'ClaveOk1', aceptoTerminos: true }
     ]) {
       const rInval = await env.req('/api/auth/registro-conductor', {
         method: 'POST',

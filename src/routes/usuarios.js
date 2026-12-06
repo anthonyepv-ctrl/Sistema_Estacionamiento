@@ -1,12 +1,11 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/prisma');
-const { parsearIdEntero, tieneLetrasReales } = require('../utils/validaciones');
+const { parsearIdEntero, tieneLetrasReales, esCelularValido, esCorreoValido } = require('../utils/validaciones');
 const { firmarToken, revocarSesionesDeUsuario } = require('../config/auth');
 
 const router = express.Router();
 const REGEX_USUARIO = /^[a-zA-Z0-9._-]{4,50}$/;
-const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ROLES_GESTIONABLES = ['RECEPCIONISTA', 'DUENO'];
 
 router.get('/', async (req, res) => {
@@ -48,8 +47,8 @@ router.post('/', async (req, res) => {
   if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio) || !tieneLetrasReales(nombreLimpio, 2)) {
     return res.status(400).json({ error: 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).' });
   }
-  if (contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
-    return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
+  if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
+    return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres sin espacios.' });
   }
   if (!ROLES_GESTIONABLES.includes(rolFinal)) {
     return res.status(400).json({ error: 'Rol no permitido. Use RECEPCIONISTA o DUENO.' });
@@ -58,8 +57,8 @@ router.post('/', async (req, res) => {
   let correoLimpio = null;
   if (correo !== undefined && correo !== null && String(correo).trim() !== '') {
     const cand = String(correo).trim().toLowerCase();
-    if (cand.length > 120 || !REGEX_CORREO.test(cand)) {
-      return res.status(400).json({ error: 'Ingrese un correo electrónico válido.' });
+    if (!esCorreoValido(cand)) {
+      return res.status(400).json({ error: 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real).' });
     }
     correoLimpio = cand;
   }
@@ -67,8 +66,8 @@ router.post('/', async (req, res) => {
   let celularLimpio = null;
   if (celular !== undefined && celular !== null && String(celular).trim() !== '') {
     const cel = String(celular).trim();
-    if (!/^9\d{8}$/.test(cel)) {
-      return res.status(400).json({ error: 'El celular debe tener 9 dígitos e iniciar con 9.' });
+    if (!esCelularValido(cel)) {
+      return res.status(400).json({ error: 'El celular debe tener 9 dígitos, iniciar con 9 y no ser un número repetido.' });
     }
     celularLimpio = cel;
   }
@@ -161,32 +160,53 @@ router.put('/:id', async (req, res) => {
     }
 
     if (correo !== undefined) {
+      const correoActual = (objetivo.correo || '').trim().toLowerCase();
       if (correo === null || String(correo).trim() === '') {
-        data.correo = null;
+        if (correoActual !== '') {
+          data.correo = null;
+        }
       } else {
         const cand = String(correo).trim().toLowerCase();
-        if (cand.length > 120 || !REGEX_CORREO.test(cand)) {
-          return res.status(400).json({ error: 'Correo electrónico inválido.' });
+        if (cand !== correoActual) {
+          if (!esCorreoValido(cand)) {
+            return res.status(400).json({ error: 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real).' });
+          }
+          const otroConCorreo = await prisma.usuario.findFirst({
+            where: { id: { not: id }, correo: { equals: cand, mode: 'insensitive' } },
+            select: { id: true }
+          });
+          if (otroConCorreo) {
+            return res.status(409).json({ error: 'Ese correo electrónico ya pertenece a otra cuenta.' });
+          }
+          data.correo = cand;
         }
-        data.correo = cand;
       }
     }
 
     if (celular !== undefined) {
+      const celActual = (objetivo.celular || '').trim();
       if (celular === null || String(celular).trim() === '') {
-        data.celular = null;
+        if (celActual !== '') {
+          data.celular = null;
+        }
       } else {
         const cel = String(celular).trim();
-        if (!/^9\d{8}$/.test(cel)) {
-          return res.status(400).json({ error: 'El celular debe tener 9 dígitos e iniciar con 9.' });
+        if (cel !== celActual) {
+          if (!esCelularValido(cel)) {
+            return res.status(400).json({ error: 'El celular debe tener 9 dígitos, iniciar con 9 y no ser un número repetido.' });
+          }
+          data.celular = cel;
         }
-        data.celular = cel;
       }
     }
 
     if (contrasena !== undefined && contrasena !== null && contrasena !== '') {
-      if (typeof contrasena !== 'string' || contrasena.length < 6 || contrasena.length > 72 || contrasena.trim().length < 6) {
-        return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres válidos.' });
+      if (typeof contrasena !== 'string' || contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
+        return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres sin espacios.' });
+      }
+      const esMismaClave = await bcrypt.compare(contrasena, objetivo.contrasena);
+      if (esMismaClave) {
+        return res.status(400).json({ error: 'La nueva contraseña debe ser distinta a la contraseña actual.' });
       }
       data.contrasena = await bcrypt.hash(contrasena, 10);
     }

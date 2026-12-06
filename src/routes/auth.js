@@ -162,8 +162,8 @@ router.put('/cambiar-contrasena', autenticar, async (req, res) => {
   if (typeof contrasenaActual !== 'string' || typeof contrasenaNueva !== 'string') {
     return res.status(400).json({ error: 'Ingrese la contraseña actual y la nueva.' });
   }
-  if (contrasenaNueva.length < 6 || contrasenaNueva.length > 72 || contrasenaNueva.trim().length < 6) {
-    return res.status(400).json({ error: 'La nueva contraseña debe tener entre 6 y 72 caracteres válidos.' });
+  if (contrasenaNueva.length < 6 || contrasenaNueva.length > 72 || /\s/.test(contrasenaNueva)) {
+    return res.status(400).json({ error: 'La nueva contraseña debe tener entre 6 y 72 caracteres sin espacios.' });
   }
 
   try {
