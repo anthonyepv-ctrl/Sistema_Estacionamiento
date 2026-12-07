@@ -8,7 +8,8 @@ const {
   esPasaporteValido,
   tieneLetrasReales,
   obtenerAnioPeru,
-  calcularFechaLimiteHabilPeru
+  calcularFechaLimiteHabilPeru,
+  contarDiasHabilesRestantesPeru
 } = require('../utils/validaciones');
 
 const publicoReclamosRouter = express.Router();
@@ -180,11 +181,15 @@ adminReclamosRouter.get('/', async (req, res) => {
       take: 100
     });
     return res.json({
-      reclamos: reclamos.map((r) => ({
-        ...r,
-        montoReclamado: r.montoReclamado !== null ? Number(r.montoReclamado) : null,
-        fechaLimiteRespuesta: calcularFechaLimiteHabilPeru(r.creadoEn, 15)
-      }))
+      reclamos: reclamos.map((r) => {
+        const fechaLimiteRespuesta = calcularFechaLimiteHabilPeru(r.creadoEn, 15);
+        return {
+          ...r,
+          montoReclamado: r.montoReclamado !== null ? Number(r.montoReclamado) : null,
+          fechaLimiteRespuesta,
+          diasHabilesRestantes: r.estado === 'ATENDIDO' ? 0 : contarDiasHabilesRestantesPeru(fechaLimiteRespuesta)
+        };
+      })
     });
   } catch (error) {
     console.error('Error al listar reclamos:', error);

@@ -1496,16 +1496,84 @@ document.addEventListener('DOMContentLoaded', () => {
   const inputDniRetiro = document.getElementById('input-dni-retiro');
   const checkTivVerificada = document.getElementById('check-tiv-verificada');
   const selectMetodoPago = document.getElementById('select-metodo-pago');
+  const avisoTopeEfectivo = document.getElementById('aviso-tope-efectivo');
+  const wrapTogglePagoMixto = document.getElementById('wrap-toggle-pago-mixto');
+  const btnTogglePagoMixto = document.getElementById('btn-toggle-pago-mixto');
+  const boxPagoMixto = document.getElementById('box-pago-mixto');
+  const inputMontoPago1 = document.getElementById('input-monto-pago-1');
+  const selectMetodoPago2 = document.getElementById('select-metodo-pago-2');
+  const resumenPagoMixto = document.getElementById('resumen-pago-mixto');
   const btnRegistrarSalida = document.getElementById('btn-registrar-salida');
   const btnCancelarSalida = document.getElementById('btn-cancelar-salida');
   const salidaNotaContainer = document.getElementById('salida-nota-container');
   const boxCortesiaSalida = document.getElementById('box-cortesia-salida');
+  const badgeCortesiaRestante = document.getElementById('badge-cortesia-restante');
   const selectMotivoCortesia = document.getElementById('select-motivo-cortesia');
   const btnSalidaCortesia = document.getElementById('btn-salida-cortesia');
 
   let activos = [];
   let tarifasSalida = [];
   let activoSeleccionado = null;
+  let pagoMixtoActivo = false;
+  let saldoNetoExactoActual = 0;
+  let timerCortesiaSalida = null;
+
+  function detenerTimerCortesia() {
+    if (timerCortesiaSalida) {
+      clearInterval(timerCortesiaSalida);
+      timerCortesiaSalida = null;
+    }
+  }
+
+  function actualizarOpcionesMetodo2() {
+    if (!selectMetodoPago || !selectMetodoPago2) return;
+    const m1 = selectMetodoPago.value;
+    Array.from(selectMetodoPago2.options).forEach((opt) => {
+      opt.disabled = opt.value === m1;
+    });
+    if (selectMetodoPago2.value === m1) {
+      const alt = Array.from(selectMetodoPago2.options).find((opt) => !opt.disabled);
+      if (alt) selectMetodoPago2.value = alt.value;
+    }
+  }
+
+  function actualizarResumenPagoMixto() {
+    if (!pagoMixtoActivo || !resumenPagoMixto || !selectMetodoPago || !selectMetodoPago2) return;
+    const m1Nombre = selectMetodoPago.value;
+    const m2Nombre = selectMetodoPago2.value;
+    const m1Val = Number(inputMontoPago1?.value || 0);
+    if (!Number.isFinite(m1Val) || m1Val <= 0 || m1Val >= saldoNetoExactoActual) {
+      resumenPagoMixto.textContent = `Ingrese un monto mayor a S/ 0.00 y menor a S/ ${saldoNetoExactoActual.toFixed(2)}.`;
+      resumenPagoMixto.style.color = '#DC2626';
+      return;
+    }
+    const m1Red = Number(m1Val.toFixed(2));
+    const m2Raw = Number((saldoNetoExactoActual - m1Red).toFixed(2));
+    const aplicarBcrp = (m, nom) => (nom === 'Efectivo' ? Number((Math.floor((m * 10) + 1e-9) / 10).toFixed(2)) : m);
+    const m1Final = aplicarBcrp(m1Red, m1Nombre);
+    const m2Final = aplicarBcrp(m2Raw, m2Nombre);
+    const redondeoMix = Number(Math.max(0, (m1Red - m1Final) + (m2Raw - m2Final)).toFixed(2));
+    const totalMix = Number((m1Final + m2Final).toFixed(2));
+    const efectivoMix = (m1Nombre === 'Efectivo' ? m1Final : 0) + (m2Nombre === 'Efectivo' ? m2Final : 0);
+
+    if (efectivoMix >= 2000) {
+      resumenPagoMixto.textContent = 'La parte en Efectivo no puede ser igual o mayor a S/ 2,000.00 (Ley N.° 28194).';
+      resumenPagoMixto.style.color = '#DC2626';
+      return;
+    }
+
+    resumenPagoMixto.style.color = '#0F172A';
+    resumenPagoMixto.textContent = `${m1Nombre}: S/ ${m1Final.toFixed(2)} + ${m2Nombre}: S/ ${m2Final.toFixed(2)} = Total S/ ${totalMix.toFixed(2)}${redondeoMix > 0 ? ` (Redondeo BCRP -S/ ${redondeoMix.toFixed(2)})` : ''}`;
+    if (salidaMonto) salidaMonto.textContent = `S/ ${totalMix.toFixed(2)}`;
+  }
+
+  function resetearPagoMixto() {
+    pagoMixtoActivo = false;
+    if (boxPagoMixto) boxPagoMixto.classList.add('hidden');
+    if (inputMontoPago1) inputMontoPago1.value = '';
+    if (btnTogglePagoMixto) btnTogglePagoMixto.textContent = '+ Complementar con otro método de pago';
+    actualizarOpcionesMetodo2();
+  }
 
   function formatearHora(fechaISO) {
     return window.formatearHoraPeru(fechaISO, false);
@@ -1674,6 +1742,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function mostrarResumen(activo) {
     if (!salidaResumen || !salidaVacio) return;
+    detenerTimerCortesia();
 
     if (!activo) {
       salidaResumen.style.display = 'none';
@@ -1681,6 +1750,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (salidaNotaContainer) salidaNotaContainer.innerHTML = '';
       if (boxCortesiaSalida) boxCortesiaSalida.classList.add('hidden');
       if (selectMotivoCortesia) selectMotivoCortesia.value = '';
+      if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
+      resetearPagoMixto();
       resetearVerificacionSalida();
       return;
     }
@@ -1713,13 +1784,30 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tarifaAplicada) {
       const bruto = montoDeCobro(tarifaAplicada, cobro);
       const netoExacto = Math.max(0, Number((bruto - adelanto).toFixed(2)));
+      saldoNetoExactoActual = netoExacto;
+
+      const optEfectivo = selectMetodoPago
+        ? Array.from(selectMetodoPago.options).find((o) => o.value === 'Efectivo')
+        : null;
+      const superaTopeEfectivo = netoExacto >= 2000;
+      if (optEfectivo) {
+        optEfectivo.disabled = superaTopeEfectivo && !pagoMixtoActivo;
+      }
+      if (superaTopeEfectivo && !pagoMixtoActivo && selectMetodoPago && selectMetodoPago.value === 'Efectivo') {
+        selectMetodoPago.value = 'Yape';
+      }
+      if (avisoTopeEfectivo) {
+        avisoTopeEfectivo.classList.toggle('hidden', !superaTopeEfectivo);
+      }
+      actualizarOpcionesMetodo2();
+
       const metodoActual = selectMetodoPago?.value || 'Efectivo';
       const neto = metodoActual === 'Efectivo'
         ? Number((Math.floor((netoExacto * 10) + 1e-9) / 10).toFixed(2))
         : netoExacto;
       const redondeoAplicado = Number(Math.max(0, netoExacto - neto).toFixed(2));
       if (salidaRedondeoRow && salidaRedondeo) {
-        if (redondeoAplicado > 0) {
+        if (!pagoMixtoActivo && redondeoAplicado > 0) {
           salidaRedondeo.textContent = `-S/ ${redondeoAplicado.toFixed(2)}`;
           salidaRedondeoRow.style.display = '';
         } else {
@@ -1735,21 +1823,46 @@ document.addEventListener('DOMContentLoaded', () => {
       if (grupoMetodoPago) {
         grupoMetodoPago.classList.toggle('hidden', cubiertoPorAdelanto);
       }
+      if (wrapTogglePagoMixto) {
+        wrapTogglePagoMixto.classList.toggle('hidden', cubiertoPorAdelanto || netoExacto <= 0.10);
+      }
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
+      if (pagoMixtoActivo) actualizarResumenPagoMixto();
     } else {
+      saldoNetoExactoActual = 0;
       if (salidaRedondeoRow) salidaRedondeoRow.style.display = 'none';
       if (salidaAdelantoNota) salidaAdelantoNota.classList.add('hidden');
+      if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
+      if (wrapTogglePagoMixto) wrapTogglePagoMixto.classList.add('hidden');
       salidaTarifa.textContent = 'Sin tarifa vigente';
       salidaMonto.textContent = 'S/ —';
     }
 
-    if (boxCortesiaSalida) {
-      const elegibleCortesia = !activo.codigoReserva && adelanto <= 0 && cobro.diffMs <= 5 * 60 * 1000;
-      boxCortesiaSalida.classList.toggle('hidden', !elegibleCortesia);
-      if (selectMotivoCortesia && !elegibleCortesia) {
-        selectMotivoCortesia.value = '';
+    const actualizarEstadoCortesiaEnVivo = () => {
+      if (!boxCortesiaSalida || !activoSeleccionado || activoSeleccionado.id !== activo.id) {
+        detenerTimerCortesia();
+        return;
       }
+      const cActual = calcularCobro(activo.horaIngreso);
+      if (salidaTiempo) salidaTiempo.textContent = `${cActual.horas} h ${cActual.minutos} min`;
+      const restanteMs = Math.max(0, (5 * 60 * 1000) - cActual.diffMs);
+      const elegible = !activo.codigoReserva && adelanto <= 0 && restanteMs > 0;
+      boxCortesiaSalida.classList.toggle('hidden', !elegible);
+      if (elegible && badgeCortesiaRestante) {
+        const segTot = Math.ceil(restanteMs / 1000);
+        const mm = String(Math.floor(segTot / 60)).padStart(2, '0');
+        const ss = String(segTot % 60).padStart(2, '0');
+        badgeCortesiaRestante.textContent = `S/ 0.00 · Quedan ${mm}:${ss}`;
+      } else if (!elegible) {
+        if (selectMotivoCortesia) selectMotivoCortesia.value = '';
+        detenerTimerCortesia();
+      }
+    };
+
+    actualizarEstadoCortesiaEnVivo();
+    if (!activo.codigoReserva && adelanto <= 0 && cobro.diffMs <= 5 * 60 * 1000) {
+      timerCortesiaSalida = setInterval(actualizarEstadoCortesiaEnVivo, 1000);
     }
 
     salidaVacio.style.display = 'none';
@@ -1874,8 +1987,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (selectMetodoPago) {
     selectMetodoPago.addEventListener('change', () => {
+      actualizarOpcionesMetodo2();
       if (activoSeleccionado) mostrarResumen(activoSeleccionado);
     });
+  }
+
+  if (btnTogglePagoMixto) {
+    btnTogglePagoMixto.addEventListener('click', () => {
+      pagoMixtoActivo = !pagoMixtoActivo;
+      if (boxPagoMixto) boxPagoMixto.classList.toggle('hidden', !pagoMixtoActivo);
+      btnTogglePagoMixto.textContent = pagoMixtoActivo
+        ? '− Quitar segundo método de pago'
+        : '+ Complementar con otro método de pago';
+      if (pagoMixtoActivo && inputMontoPago1 && !inputMontoPago1.value && saldoNetoExactoActual > 0.20) {
+        inputMontoPago1.value = (saldoNetoExactoActual / 2).toFixed(2);
+      }
+      actualizarOpcionesMetodo2();
+      if (activoSeleccionado) mostrarResumen(activoSeleccionado);
+    });
+  }
+
+  if (inputMontoPago1) {
+    inputMontoPago1.addEventListener('input', actualizarResumenPagoMixto);
+  }
+  if (selectMetodoPago2) {
+    selectMetodoPago2.addEventListener('change', actualizarResumenPagoMixto);
   }
 
   if (btnRegistrarSalida) {
@@ -1889,6 +2025,27 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!datosVerif) return;
 
       const metodo = selectMetodoPago?.value || 'Efectivo';
+      const payloadCobro = {
+        estadiaId: activoSeleccionado.id,
+        metodoPago: metodo,
+        ...datosVerif
+      };
+
+      if (pagoMixtoActivo && saldoNetoExactoActual > 0) {
+        const m1 = Number(inputMontoPago1?.value || 0);
+        const m2 = selectMetodoPago2?.value || '';
+        if (!Number.isFinite(m1) || m1 <= 0 || m1 >= saldoNetoExactoActual) {
+          mostrarToast(`En pago mixto, ingrese un primer monto entre S/ 0.01 y S/ ${(saldoNetoExactoActual - 0.01).toFixed(2)}.`, true);
+          inputMontoPago1?.focus();
+          return;
+        }
+        if (!m2 || m2 === metodo) {
+          mostrarToast('Seleccione un segundo método de pago distinto al principal.', true);
+          return;
+        }
+        payloadCobro.metodoPago2 = m2;
+        payloadCobro.montoPago1 = Number(m1.toFixed(2));
+      }
 
       btnRegistrarSalida.classList.add('loading');
       btnRegistrarSalida.disabled = true;
@@ -1896,11 +2053,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const respuesta = await pedirApi('/api/salidas', {
           method: 'POST',
-          body: JSON.stringify({
-            estadiaId: activoSeleccionado.id,
-            metodoPago: metodo,
-            ...datosVerif
-          })
+          body: JSON.stringify(payloadCobro)
         });
 
         eliminarNotaLocal(activoSeleccionado.placa);
@@ -2205,9 +2358,22 @@ document.addEventListener('DOMContentLoaded', () => {
         if (listaReclamos.length === 0) {
           tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6">Sin reclamos ni quejas registrados.</td></tr>';
         } else {
-          tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => `
+          tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => {
+            let badgePlazoHtml = '';
+            if (r.estado !== 'ATENDIDO' && typeof r.diasHabilesRestantes === 'number') {
+              if (r.diasHabilesRestantes < 0) {
+                badgePlazoHtml = `<br><span class="badge badge-danger" style="font-size:10px; margin-top:3px;">Vencido (${Math.abs(r.diasHabilesRestantes)} d.h.)</span>`;
+              } else if (r.diasHabilesRestantes === 0) {
+                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Vence hoy</span>`;
+              } else if (r.diasHabilesRestantes <= 3) {
+                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+              } else {
+                badgePlazoHtml = `<br><span class="badge badge-primary" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+              }
+            }
+            return `
             <tr>
-              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small></td>
+              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small>${badgePlazoHtml}</td>
               <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
               <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
               <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
@@ -2222,7 +2388,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
               </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
           tbodyReclamosAdmin.querySelectorAll('.btn-estado-reclamo').forEach((btn) => {
             btn.addEventListener('click', async (e) => {

@@ -268,7 +268,10 @@
     boxResumen.classList.remove('hidden');
   }
 
-  async function cargarDisponibilidadEnReservas() {
+  let pollingReservaTimer = null;
+  let ultimoSnapshotCupos = null;
+
+  async function cargarDisponibilidadEnReservas(desdePolling = false) {
     try {
       const resp = await fetch('/api/publico/disponibilidad');
       if (!resp.ok) return;
@@ -276,20 +279,59 @@
       const elReg = document.getElementById('res-disp-autos-reg');
       const elDisc = document.getElementById('res-disp-autos-disc');
       const elMotos = document.getElementById('res-disp-motos');
+      const avisoCambio = document.getElementById('aviso-cambio-cupos-reserva');
+      const textoCambio = document.getElementById('texto-cambio-cupos-reserva');
+
+      const regLib = data.autos
+        ? (data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles)
+        : 0;
+      const discLib = data.discapacidad ? Number(data.discapacidad.disponibles) : 0;
+      const motosLib = data.motos ? Number(data.motos.disponibles) : 0;
+
       if (elReg && data.autos) {
-        const regLib = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles;
         elReg.textContent = `${regLib} libre(s)`;
         elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
       }
       if (elDisc && data.discapacidad) {
-        elDisc.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libre(s)`;
-        elDisc.style.color = data.discapacidad.disponibles === 0 ? '#DC2626' : '#1E3A8A';
+        elDisc.textContent = `${discLib} / ${data.discapacidad.capacidad} libre(s)`;
+        elDisc.style.color = discLib === 0 ? '#DC2626' : '#1E3A8A';
       }
       if (elMotos && data.motos) {
-        elMotos.textContent = `${data.motos.disponibles} libre(s)`;
-        elMotos.style.color = data.motos.disponibles === 0 ? '#DC2626' : '#065F46';
+        elMotos.textContent = `${motosLib} libre(s)`;
+        elMotos.style.color = motosLib === 0 ? '#DC2626' : '#065F46';
       }
+
+      if (desdePolling && ultimoSnapshotCupos && avisoCambio && textoCambio) {
+        const cambio = ultimoSnapshotCupos.regLib !== regLib
+          || ultimoSnapshotCupos.discLib !== discLib
+          || ultimoSnapshotCupos.motosLib !== motosLib;
+        if (cambio) {
+          const totalAntes = ultimoSnapshotCupos.regLib + ultimoSnapshotCupos.discLib + ultimoSnapshotCupos.motosLib;
+          const totalAhora = regLib + discLib + motosLib;
+          textoCambio.textContent = totalAhora < totalAntes
+            ? 'Alguien ocupó un espacio recién. Cupos actualizados en tiempo real.'
+            : 'Se liberó un espacio disponible. Cupos actualizados en tiempo real.';
+          avisoCambio.classList.remove('hidden');
+        }
+      } else if (!desdePolling && avisoCambio) {
+        avisoCambio.classList.add('hidden');
+      }
+
+      ultimoSnapshotCupos = { regLib, discLib, motosLib };
     } catch (_) {}
+  }
+
+  function iniciarPollingDisponibilidadReserva() {
+    if (pollingReservaTimer) return;
+    pollingReservaTimer = setInterval(() => {
+      const view = document.getElementById('view-conductor-reservas');
+      if (view && view.classList.contains('active')) {
+        cargarDisponibilidadEnReservas(true);
+      } else {
+        clearInterval(pollingReservaTimer);
+        pollingReservaTimer = null;
+      }
+    }, 30000);
   }
 
   async function cargarMisReservas() {
@@ -435,8 +477,9 @@
     await Promise.all([
       cargarVehiculosConductor(),
       cargarMisReservas(),
-      cargarDisponibilidadEnReservas()
+      cargarDisponibilidadEnReservas(false)
     ]);
+    iniciarPollingDisponibilidadReserva();
   }
 
   function ocultarCheckoutPasarela() {
@@ -446,10 +489,12 @@
     }
     const modalPago = document.getElementById('modal-pago-reserva');
     const errDiv = document.getElementById('pasarela-pago-errors');
+    const avisoCupo = document.getElementById('modal-pago-cupo-agotado');
     const avisoMin = document.getElementById('modal-pago-minimo-aviso');
     const btnConfirmar = document.getElementById('btn-confirmar-pago-reserva');
     if (modalPago) modalPago.classList.add('hidden');
     if (errDiv) errDiv.textContent = '';
+    if (avisoCupo) avisoCupo.classList.add('hidden');
     if (avisoMin) avisoMin.classList.add('hidden');
     if (btnConfirmar) {
       btnConfirmar.classList.remove('loading');
@@ -1169,12 +1214,37 @@
         } catch (err) {
           if (err && err.cancelado) return;
           if (errDiv) errDiv.textContent = err.message;
+          const esErrorCupo = /cupo|aforo|espacio|disponible/i.test(err.message || '');
+          const avisoCupo = document.getElementById('modal-pago-cupo-agotado');
+          const txtCupo = document.getElementById('texto-modal-cupo-agotado');
+          if (esErrorCupo && avisoCupo) {
+            if (txtCupo) txtCupo.textContent = err.message;
+            avisoCupo.classList.remove('hidden');
+            cargarDisponibilidadEnReservas(false);
+          }
           window.mostrarToast(err.message, true);
         } finally {
           btnConfirmar.classList.remove('loading');
           btnConfirmar.disabled = false;
           if (btnCancelar) btnCancelar.disabled = false;
         }
+      });
+    }
+
+    const btnRefrescarCuposReserva = document.getElementById('btn-refrescar-cupos-reserva');
+    if (btnRefrescarCuposReserva) {
+      btnRefrescarCuposReserva.addEventListener('click', async () => {
+        await cargarDisponibilidadEnReservas(false);
+        window.mostrarToast('Disponibilidad actualizada.');
+      });
+    }
+
+    const btnActualizarCuposModal = document.getElementById('btn-actualizar-cupos-modal');
+    if (btnActualizarCuposModal) {
+      btnActualizarCuposModal.addEventListener('click', async () => {
+        ocultarCheckoutPasarela();
+        await cargarDisponibilidadEnReservas(false);
+        window.mostrarToast('Cupos actualizados en tiempo real.');
       });
     }
 

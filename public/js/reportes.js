@@ -219,24 +219,33 @@ document.addEventListener('DOMContentLoaded', () => {
     let countOtros = 0;
 
     movimientos.forEach(m => {
-      const metodo = (m.metodoPago || '').toLowerCase();
-      const monto = Number(m.monto) || 0;
-      if (metodo.includes('efectivo')) {
-        totalEfectivo += monto;
-        countEfectivo++;
-      } else if (metodo.includes('yape')) {
-        totalYape += monto;
-        countYape++;
-      } else if (metodo.includes('pos') || metodo.includes('tarjeta')) {
-        totalPos += monto;
-        countPos++;
-      } else if (metodo.includes('culqi')) {
-        totalCulqi += monto;
-        countCulqi++;
-      } else {
-        totalOtros += monto;
-        countOtros++;
-      }
+      if (m.esCortesia || m.esReembolso) return;
+
+      const partes = Array.isArray(m.desglosePago) && m.desglosePago.length > 0
+        ? m.desglosePago
+        : [{ metodo: m.metodoPago || '', monto: Number(m.monto) || 0 }];
+
+      partes.forEach(parte => {
+        const metodo = (parte.metodo || '').toLowerCase();
+        const monto = Number(parte.monto) || 0;
+        if (monto <= 0) return;
+        if (metodo.includes('efectivo')) {
+          totalEfectivo += monto;
+          countEfectivo++;
+        } else if (metodo.includes('yape')) {
+          totalYape += monto;
+          countYape++;
+        } else if (metodo.includes('pos') || metodo.includes('tarjeta')) {
+          totalPos += monto;
+          countPos++;
+        } else if (metodo.includes('culqi')) {
+          totalCulqi += monto;
+          countCulqi++;
+        } else {
+          totalOtros += monto;
+          countOtros++;
+        }
+      });
     });
 
     const totalDigital = totalYape + totalPos + totalCulqi + totalOtros;
@@ -307,11 +316,21 @@ document.addEventListener('DOMContentLoaded', () => {
     listaFiltrada.forEach(m => {
       const tr = document.createElement('tr');
       const metodoNorm = (m.metodoPago || '').toLowerCase();
-      const esEfectivo = metodoNorm.includes('efectivo');
-      const esPos = metodoNorm.includes('pos') || metodoNorm.includes('tarjeta');
-      const esCulqi = metodoNorm.includes('culqi');
-      const badgeClase = esEfectivo ? 'badge-metodo-efectivo' : 'badge-metodo-yape';
-      const icono = esEfectivo ? '💵' : (esPos ? '💳' : (esCulqi ? '🌐' : '📱'));
+      const esCortesia = Boolean(m.esCortesia);
+      const esReembolso = Boolean(m.esReembolso);
+      const esEfectivo = !esCortesia && !esReembolso && metodoNorm.includes('efectivo');
+      const esPos = !esCortesia && !esReembolso && (metodoNorm.includes('pos') || metodoNorm.includes('tarjeta'));
+      const esCulqi = !esCortesia && !esReembolso && metodoNorm.includes('culqi');
+      const badgeClase = esCortesia
+        ? 'badge badge-warning'
+        : (esReembolso ? 'badge badge-danger' : (esEfectivo ? 'badge-metodo-efectivo' : 'badge-metodo-yape'));
+      const icono = esCortesia ? '🆓' : (esReembolso ? '↩️' : (m.esPagoMixto ? '🔀' : (esEfectivo ? '💵' : (esPos ? '💳' : (esCulqi ? '🌐' : '📱')))));
+      const detalleHtml = m.detalle
+        ? `<div style="font-size:11px;color:#64748B;margin-top:2px;">${esc(m.detalle)}</div>`
+        : '';
+      const montoTexto = esReembolso && m.montoReembolsado
+        ? `<span style="color:#DC2626;">-${formatearMoneda(m.montoReembolsado)}</span> <small style="color:#64748B;">(anulado)</small>`
+        : formatearMoneda(m.monto);
 
       tr.innerHTML = `
         <td class="mono" style="font-weight: 700; color: #1e3a8a;">${esc(m.placa)}</td>
@@ -319,8 +338,9 @@ document.addEventListener('DOMContentLoaded', () => {
         <td class="mono">${esc(m.horaSalida)}</td>
         <td>
           <span class="${badgeClase}">${icono} ${esc(m.metodoPago)}</span>
+          ${detalleHtml}
         </td>
-        <td class="mono" style="text-align: right; font-weight: 600; color: #111827;">${formatearMoneda(m.monto)}</td>
+        <td class="mono" style="text-align: right; font-weight: 600; color: #111827;">${montoTexto}</td>
       `;
       tablaBody.appendChild(tr);
     });

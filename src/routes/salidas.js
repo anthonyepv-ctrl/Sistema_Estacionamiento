@@ -96,6 +96,8 @@ router.post('/', async (req, res) => {
     placa,
     codigoTicket,
     metodoPago = 'Efectivo',
+    metodoPago2,
+    montoPago1,
     esCortesia = false,
     motivoCortesia,
     verificacionSalida = 'TICKET',
@@ -165,6 +167,7 @@ router.post('/', async (req, res) => {
   }
 
   let motivoCortesiaLimpio = null;
+  let esPagoMixto = false;
   if (esCortesia) {
     if (typeof motivoCortesia !== 'string' || !MOTIVOS_CORTESIA.includes(motivoCortesia.trim())) {
       return res.status(400).json({
@@ -172,10 +175,25 @@ router.post('/', async (req, res) => {
       });
     }
     motivoCortesiaLimpio = motivoCortesia.trim();
-  } else if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
-    return res.status(400).json({
-      error: `Método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
-    });
+  } else {
+    if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
+      return res.status(400).json({
+        error: `Método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
+      });
+    }
+    if (metodoPago2 !== undefined && metodoPago2 !== null && String(metodoPago2).trim() !== '') {
+      if (typeof metodoPago2 !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago2)) {
+        return res.status(400).json({
+          error: `Segundo método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
+        });
+      }
+      if (metodoPago2 === metodoPago) {
+        return res.status(400).json({
+          error: 'En pago mixto, el segundo método debe ser distinto al método principal.'
+        });
+      }
+      esPagoMixto = true;
+    }
   }
 
   try {
@@ -220,12 +238,17 @@ router.post('/', async (req, res) => {
         });
       }
 
+      const notaCortesia = estadia.nota
+        ? `${estadia.nota} | Cortesía: ${motivoCortesiaLimpio}`.slice(0, 250)
+        : `Cortesía: ${motivoCortesiaLimpio}`.slice(0, 250);
+
       const cierreCortesia = await prisma.estadia.updateMany({
         where: { id: estadia.id, horaSalida: null },
         data: {
           horaSalida,
           verificacionSalida: verificacionNorm,
-          dniRetiro: dniRetiroLimpio
+          dniRetiro: dniRetiroLimpio,
+          nota: notaCortesia
         }
       });
 
@@ -272,7 +295,6 @@ router.post('/', async (req, res) => {
       return res.status(500).json({ error: 'No hay una tarifa vigente para procesar el cobro de este vehículo.' });
     }
 
-    const metodo = await asegurarMetodoPago(metodoPago);
     const cobroBase = calcularTiempoYCobro(
       horaIngresoDate,
       horaSalida,
@@ -281,16 +303,58 @@ router.post('/', async (req, res) => {
     );
     const adelanto = estadia.reserva ? Number(estadia.reserva.montoAdelanto) : 0;
     const montoNetoExacto = Math.max(0, Number((cobroBase.monto - adelanto).toFixed(2)));
-    const montoFinal = metodoPago === 'Efectivo'
-      ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
-      : montoNetoExacto;
-    const redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
+
+    let nombreMetodoRegistro = metodoPago;
+    let nombreMetodoLegible = metodoPago;
+    let montoFinal = 0;
+    let redondeoBcrp = 0;
+    let montoEfectivoTotal = 0;
+    let desglosePago = null;
+
+    if (esPagoMixto) {
+      if (montoNetoExacto <= 0) {
+        return res.status(400).json({ error: 'El saldo ya es S/ 0.00; no corresponde pago mixto.' });
+      }
+      const m1 = Number(montoPago1);
+      if (!Number.isFinite(m1) || m1 <= 0 || m1 >= montoNetoExacto) {
+        return res.status(400).json({
+          error: `En pago mixto, el primer monto debe ser mayor a S/ 0.00 y menor al saldo total (S/ ${montoNetoExacto.toFixed(2)}).`
+        });
+      }
+      const m1Red = Number(m1.toFixed(2));
+      const m2Raw = Number((montoNetoExacto - m1Red).toFixed(2));
+
+      const aplicarBcrp = (m, nom) => (nom === 'Efectivo'
+        ? Number((Math.floor((m * 10) + 1e-9) / 10).toFixed(2))
+        : m);
+
+      const m1Final = aplicarBcrp(m1Red, metodoPago);
+      const m2Final = aplicarBcrp(m2Raw, metodoPago2);
+      redondeoBcrp = Number(Math.max(0, (m1Red - m1Final) + (m2Raw - m2Final)).toFixed(2));
+      montoFinal = Number((m1Final + m2Final).toFixed(2));
+      montoEfectivoTotal = (metodoPago === 'Efectivo' ? m1Final : 0) + (metodoPago2 === 'Efectivo' ? m2Final : 0);
+
+      nombreMetodoRegistro = `${metodoPago} S/${m1Final.toFixed(2)} + ${metodoPago2} S/${m2Final.toFixed(2)}`;
+      nombreMetodoLegible = `${metodoPago} (S/ ${m1Final.toFixed(2)}) + ${metodoPago2} (S/ ${m2Final.toFixed(2)})`;
+      desglosePago = [
+        { metodo: metodoPago, monto: m1Final },
+        { metodo: metodoPago2, monto: m2Final }
+      ];
+    } else {
+      montoFinal = metodoPago === 'Efectivo'
+        ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
+        : montoNetoExacto;
+      redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
+      montoEfectivoTotal = metodoPago === 'Efectivo' ? montoFinal : 0;
+    }
+
+    const metodo = await asegurarMetodoPago(nombreMetodoRegistro);
     const cobro = {
       ...cobroBase,
       monto: montoFinal
     };
 
-    if (metodoPago === 'Efectivo' && cobro.monto >= 2000) {
+    if (montoEfectivoTotal >= 2000) {
       return res.status(400).json({
         error: 'Por Ley N.° 28194 (Bancarización), montos iguales o mayores a S/ 2,000.00 deben cobrarse mediante Yape o POS, no en Efectivo.'
       });
@@ -341,7 +405,7 @@ router.post('/', async (req, res) => {
     }
 
     return res.status(200).json({
-      mensaje: `Salida registrada: Placa [${resultado.estadiaActualizada.placa}] · S/ ${cobro.monto.toFixed(2)} · ${metodo.nombre}`,
+      mensaje: `Salida registrada: Placa [${resultado.estadiaActualizada.placa}] · S/ ${cobro.monto.toFixed(2)} · ${nombreMetodoLegible}`,
       salida: {
         idEstadia: resultado.estadiaActualizada.id,
         codigoTicket: estadia.codigoTicket ?? null,
@@ -358,7 +422,8 @@ router.post('/', async (req, res) => {
         adelantoReserva: adelanto,
         redondeoBcrp,
         monto: cobro.monto,
-        metodoPago: metodo.nombre,
+        metodoPago: nombreMetodoLegible,
+        ...(desglosePago ? { desglosePago } : {}),
         idPago: resultado.nuevoPago.id
       }
     });

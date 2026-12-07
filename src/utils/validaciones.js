@@ -259,6 +259,32 @@ function calcularFechaLimiteHabilPeru(fechaBase = new Date(), diasHabiles = 15) 
   return cursor.toISOString().slice(0, 10);
 }
 
+function contarDiasHabilesRestantesPeru(fechaLimiteISO, fechaBase = new Date()) {
+  if (!fechaLimiteISO || !/^\d{4}-\d{2}-\d{2}$/.test(String(fechaLimiteISO))) return null;
+  const hoyISO = obtenerFechaLimaISO(fechaBase);
+  if (hoyISO === fechaLimiteISO) return 0;
+
+  const cacheMoviles = new Map();
+  const [a1, m1, d1] = hoyISO.split('-').map(Number);
+  const [a2, m2, d2] = fechaLimiteISO.split('-').map(Number);
+  const inicio = new Date(Date.UTC(a1, m1 - 1, d1));
+  const fin = new Date(Date.UTC(a2, m2 - 1, d2));
+  const signo = fin >= inicio ? 1 : -1;
+  const cursor = new Date(signo > 0 ? inicio : fin);
+  const meta = signo > 0 ? fin : inicio;
+  let habiles = 0;
+
+  while (cursor < meta) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const diaSemana = cursor.getUTCDay();
+    if (diaSemana === 0 || diaSemana === 6) continue;
+    if (esFeriadoPeruUTC(cursor, cacheMoviles)) continue;
+    habiles += 1;
+  }
+
+  return signo * habiles;
+}
+
 function calcularMinimoEspaciosDiscapacidadA120(capacidadAutos) {
   const total = Number(capacidadAutos);
   if (!Number.isFinite(total) || total <= 0) return 0;
@@ -282,6 +308,7 @@ module.exports = {
   obtenerFechaLimaISO,
   obtenerAnioPeru,
   calcularFechaLimiteHabilPeru,
+  contarDiasHabilesRestantesPeru,
   calcularMinimoEspaciosDiscapacidadA120,
   generarCodigoTicket,
   generarCodigoTicketUnico

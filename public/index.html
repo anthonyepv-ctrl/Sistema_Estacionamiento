@@ -1107,6 +1107,40 @@
                 <option value="Yape">Yape</option>
                 <option value="POS">POS</option>
               </select>
+              <div id="aviso-tope-efectivo" class="hidden" style="margin-top: 8px; padding: 8px 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; font-size: 12px; color: #991B1B;">
+                <strong>Ley N.° 28194 (Bancarización):</strong> Montos iguales o mayores a <strong>S/ 2,000.00</strong> deben pagarse mediante Yape o POS, no en Efectivo.
+              </div>
+              <div id="wrap-toggle-pago-mixto" style="margin-top: 8px;">
+                <button type="button" id="btn-toggle-pago-mixto" class="btn btn-secondary btn-sm" style="font-size: 12px; padding: 4px 10px;">
+                  + Complementar con otro método de pago
+                </button>
+              </div>
+              <div id="box-pago-mixto" class="hidden" style="margin-top: 10px; padding: 10px 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
+                <div style="font-size: 12px; font-weight: 600; color: #1E3A8A; margin-bottom: 8px;">
+                  Pago mixto (combinar dos métodos en el mismo comprobante)
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                  <div>
+                    <label for="input-monto-pago-1" class="form-label" style="font-size: 12px;">
+                      <span>Monto con método principal (S/)</span>
+                    </label>
+                    <input type="number" id="input-monto-pago-1" class="input-control mono" min="0.10" step="0.10" placeholder="0.00">
+                  </div>
+                  <div>
+                    <label for="select-metodo-pago-2" class="form-label" style="font-size: 12px;">
+                      <span>Complementar con</span>
+                    </label>
+                    <select id="select-metodo-pago-2" class="input-control">
+                      <option value="Yape">Yape</option>
+                      <option value="POS">POS</option>
+                      <option value="Efectivo">Efectivo</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="resumen-pago-mixto" class="caption mono" style="margin-top: 8px; color: #0F172A; font-weight: 600;">
+                  Complemento: S/ 0.00
+                </div>
+              </div>
             </div>
 
             <div class="form-actions">
@@ -2052,13 +2086,19 @@
             </div>
 
             <div id="box-disponibilidad-reserva" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
-              <div style="font-size: 12px; font-weight: 600; color: #1E3A8A; margin-bottom: 6px;">Disponibilidad en tiempo real para reservar</div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                <span style="font-size: 12px; font-weight: 600; color: #1E3A8A;">Disponibilidad en tiempo real para reservar</span>
+                <button type="button" id="btn-refrescar-cupos-reserva" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">↻ Actualizar</button>
+              </div>
               <div id="reserva-disp-detalle" style="display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #334155;">
                 <span>Autos Regulares: <strong class="mono" id="res-disp-autos-reg">--</strong></span>
                 <span>·</span>
                 <span>Accesibles (Ley 29973 / CONADIS): <strong class="mono" id="res-disp-autos-disc">--</strong></span>
                 <span>·</span>
                 <span>Motos: <strong class="mono" id="res-disp-motos">--</strong></span>
+              </div>
+              <div id="aviso-cambio-cupos-reserva" class="hidden" style="margin-top: 8px; padding: 6px 10px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px; font-size: 12px; color: #92400E; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <span id="texto-cambio-cupos-reserva">La disponibilidad cambió recientemente.</span>
               </div>
             </div>
 
@@ -2181,6 +2221,13 @@
                 <strong>Aviso importante (INDECOPI):</strong> Tiene 30 minutos para ingresar o anular con devolución del 100%. Pasado ese plazo sin ingresar ni anular, la reserva vence <strong>sin derecho a reembolso</strong>. Se respeta la tarifa contratada al momento de reservar.
               </p>
               <div id="pasarela-pago-errors" class="input-feedback error" role="alert" style="margin-top: 8px;"></div>
+              <div id="modal-pago-cupo-agotado" class="hidden" style="margin-top: 10px; padding: 10px 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; font-size: 12px; color: #991B1B;">
+                <strong style="display: block; margin-bottom: 4px;">Cupo ocupado durante el pago</strong>
+                <span id="texto-modal-cupo-agotado">Otro usuario acaba de tomar el último espacio disponible. No se realizó ningún cobro.</span>
+                <div style="margin-top: 8px;">
+                  <button type="button" id="btn-actualizar-cupos-modal" class="btn btn-secondary btn-sm">Refrescar disponibilidad</button>
+                </div>
+              </div>
             </div>
           </div>
           <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
