@@ -3053,4 +3053,76 @@ document.addEventListener('DOMContentLoaded', () => {
       mostrarPantalla('disponibilidad');
     }
   });
+
+  // Monitor global cada 7s para notificar cambios de cupos/movimientos entre múltiples cuentas o pestañas
+  const bannerCambiosTR = document.getElementById('banner-cambios-tiempo-real');
+  const textoBannerTR = document.getElementById('texto-banner-cambios-tr');
+  const btnRefrescarTR = document.getElementById('btn-refrescar-vista-tr');
+  const btnCerrarBannerTR = document.getElementById('btn-cerrar-banner-tr');
+  let snapshotGlobalTR = null;
+
+  async function verificarCambiosTiempoReal() {
+    if (document.visibilityState !== 'visible') return;
+    if (!window.sesionActual || !window.sesionActual.rol) return;
+    try {
+      const resp = await fetch('/api/publico/disponibilidad');
+      if (!resp.ok) return;
+      const d = await resp.json();
+      const firma = [
+        d.autos?.enCochera,
+        d.autos?.reservasVigentes,
+        d.autos?.disponibles,
+        d.discapacidad?.ocupados,
+        d.discapacidad?.reservasVigentes,
+        d.discapacidad?.disponibles,
+        d.motos?.enCochera,
+        d.motos?.reservasVigentes,
+        d.motos?.disponibles,
+        d.autos?.capacidad,
+        d.motos?.capacidad
+      ].join('|');
+
+      if (snapshotGlobalTR !== null && snapshotGlobalTR !== firma && bannerCambiosTR) {
+        if (textoBannerTR) {
+          textoBannerTR.textContent = 'Hubo cambios recientes en los cupos o movimientos. Refresque para ver los nuevos datos.';
+        }
+        bannerCambiosTR.classList.remove('hidden');
+      }
+      snapshotGlobalTR = firma;
+    } catch (_) {}
+  }
+
+  if (btnCerrarBannerTR && bannerCambiosTR) {
+    btnCerrarBannerTR.addEventListener('click', () => {
+      bannerCambiosTR.classList.add('hidden');
+    });
+  }
+
+  if (btnRefrescarTR) {
+    btnRefrescarTR.addEventListener('click', async () => {
+      if (bannerCambiosTR) bannerCambiosTR.classList.add('hidden');
+      const activa = document.querySelector('.view-section.active')?.id || '';
+      try {
+        if (activa === 'view-salida') {
+          await cargarSalida();
+        } else if (activa === 'view-aforo') {
+          document.getElementById('card-modulo-aforo')?.click();
+        } else if (activa === 'view-conductor-reservas' && window.reservasModulo?.cargarVistaConductor) {
+          await window.reservasModulo.cargarVistaConductor();
+        } else if (activa === 'view-garita-reservas' && window.reservasModulo?.cargarGaritaReservas) {
+          await window.reservasModulo.cargarGaritaReservas();
+        } else if (activa === 'view-disponibilidad' && window.disponibilidadModulo?.recargar) {
+          await window.disponibilidadModulo.recargar();
+        } else {
+          window.location.reload();
+          return;
+        }
+        mostrarToast('Datos actualizados en tiempo real.');
+      } catch (_) {
+        window.location.reload();
+      }
+    });
+  }
+
+  setInterval(verificarCambiosTiempoReal, 7000);
 });

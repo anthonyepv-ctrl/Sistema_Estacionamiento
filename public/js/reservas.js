@@ -331,7 +331,7 @@
         clearInterval(pollingReservaTimer);
         pollingReservaTimer = null;
       }
-    }, 30000);
+    }, 8000);
   }
 
   async function cargarMisReservas() {

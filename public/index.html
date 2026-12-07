@@ -67,6 +67,14 @@
   <!-- Contenedor para Notificaciones Toast (3.5s - 4.0s) -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <!-- Mini notificación de cambios en tiempo real entre cuentas/pestañas -->
+  <div id="banner-cambios-tiempo-real" class="hidden" role="status" aria-live="polite" style="position: fixed; bottom: 18px; right: 18px; z-index: 9500; background: #1E3A8A; color: #FFFFFF; padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25); display: flex; align-items: center; gap: 10px; max-width: 390px; font-size: 13px;">
+    <span aria-hidden="true">🔔</span>
+    <span id="texto-banner-cambios-tr" style="flex: 1; line-height: 1.35;">Hubo cambios en los cupos. Actualice para ver los nuevos datos.</span>
+    <button type="button" id="btn-refrescar-vista-tr" class="btn btn-secondary btn-sm" style="background: #F59E0B; color: #111827; border: none; font-weight: 700; padding: 5px 10px; white-space: nowrap;">↻ Refrescar</button>
+    <button type="button" id="btn-cerrar-banner-tr" aria-label="Cerrar aviso" style="background: transparent; border: none; color: #CBD5E1; cursor: pointer; font-size: 15px; padding: 2px 4px;">✕</button>
+  </div>
+
   <!-- Modal Mini-Interfaz de Ticket de Ingreso (UPAO-6 / UPAO-8 / Ley N.° 29461) -->
   <div id="modal-ticket-ingreso" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-ticket">
     <div class="modal-card" style="max-width: 400px; padding: 0; overflow: hidden;">
