@@ -170,14 +170,33 @@
           tbody.querySelectorAll('.btn-eliminar-vehiculo').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = btn.getAttribute('data-id');
+              if (btn.getAttribute('data-confirmando') !== '1') {
+                btn.setAttribute('data-confirmando', '1');
+                btn.textContent = '¿Confirmar?';
+                btn.style.borderColor = '#EF4444';
+                btn.style.color = '#DC2626';
+                setTimeout(() => {
+                  if (btn.getAttribute('data-confirmando') === '1' && !btn.disabled) {
+                    btn.removeAttribute('data-confirmando');
+                    btn.textContent = 'Desvincular';
+                    btn.style.borderColor = '';
+                    btn.style.color = '';
+                  }
+                }, 4000);
+                return;
+              }
+              btn.removeAttribute('data-confirmando');
               btn.disabled = true;
               try {
                 const res = await window.pedirApi(`/api/conductor/vehiculos/${id}`, { method: 'DELETE' });
-                window.mostrarToast(res.mensaje || 'Vehículo eliminado.');
+                window.mostrarToast(res.mensaje || 'Vehículo desvinculado.');
                 await cargarVehiculosConductor();
               } catch (err) {
                 window.mostrarToast(err.message, true);
                 btn.disabled = false;
+                btn.textContent = 'Desvincular';
+                btn.style.borderColor = '';
+                btn.style.color = '';
               }
             });
           });
@@ -563,6 +582,10 @@
             window.mostrarToast('La nota no debe superar los 250 caracteres.', true);
             return;
           }
+          if (/[<>]/.test(notaValor)) {
+            window.mostrarToast('La nota no puede contener los símbolos < ni >.', true);
+            return;
+          }
           btn.classList.add('loading');
           btn.disabled = true;
           try {
@@ -685,7 +708,7 @@
         if (!correo || (typeof window.esCorreoValido === 'function' ? !window.esCorreoValido(correo) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))) {
           marcarError('reg-correo', 'feedback-reg-correo', 'Ingrese un correo válido (Gmail, Hotmail, Outlook, Yahoo, iCloud o dominio corporativo/institucional real como @upao.edu.pe).');
         }
-        if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
+        if (!/^[a-zA-ZñÑ0-9._-]{4,50}$/.test(usuario)) {
           marcarError('reg-usuario', 'feedback-reg-usuario', 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.');
         }
         if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
@@ -1386,6 +1409,27 @@
         const sk = document.getElementById('input-pasarela-sk').value.trim();
         const btnGuardar = document.getElementById('btn-guardar-pasarela');
 
+        if (!pk || !sk) {
+          window.mostrarToast('Ingrese tanto la llave pública (pk_) como la llave secreta (sk_) de Culqi.', true);
+          return;
+        }
+        if (/\s/.test(pk) || /\s/.test(sk)) {
+          window.mostrarToast('Las llaves de Culqi no deben contener espacios.', true);
+          return;
+        }
+        if (!/^pk_(test|live)_[A-Za-z0-9_-]{8,}$/.test(pk)) {
+          window.mostrarToast('La llave pública debe iniciar con pk_test_ o pk_live_ (no pegue la llave secreta aquí).', true);
+          return;
+        }
+        if (!/^sk_(test|live)_[A-Za-z0-9_-]{8,}$/.test(sk)) {
+          window.mostrarToast('La llave secreta debe iniciar con sk_test_ o sk_live_ (no pegue la llave pública aquí).', true);
+          return;
+        }
+        if ((pk.startsWith('pk_test_') && sk.startsWith('sk_live_')) || (pk.startsWith('pk_live_') && sk.startsWith('sk_test_'))) {
+          window.mostrarToast('No puede mezclar llaves de prueba (test) con llaves de producción (live).', true);
+          return;
+        }
+
         btnGuardar.classList.add('loading');
         btnGuardar.disabled = true;
 
@@ -1410,6 +1454,28 @@
     const btnRestaurarPasarela = document.getElementById('btn-restaurar-pasarela');
     if (btnRestaurarPasarela) {
       btnRestaurarPasarela.addEventListener('click', async () => {
+        if (btnRestaurarPasarela.getAttribute('data-confirmando') !== '1') {
+          btnRestaurarPasarela.setAttribute('data-confirmando', '1');
+          const txtOrig = btnRestaurarPasarela.textContent;
+          btnRestaurarPasarela.setAttribute('data-orig-text', txtOrig);
+          btnRestaurarPasarela.textContent = '¿Confirmar desactivar Culqi?';
+          btnRestaurarPasarela.style.borderColor = '#EF4444';
+          btnRestaurarPasarela.style.color = '#DC2626';
+          window.mostrarToast('Vuelva a presionar para confirmar. Esto desactivará las reservas online.', true);
+          setTimeout(() => {
+            if (btnRestaurarPasarela.getAttribute('data-confirmando') === '1' && !btnRestaurarPasarela.disabled) {
+              btnRestaurarPasarela.removeAttribute('data-confirmando');
+              btnRestaurarPasarela.textContent = btnRestaurarPasarela.getAttribute('data-orig-text') || 'Restaurar por defecto';
+              btnRestaurarPasarela.style.borderColor = '';
+              btnRestaurarPasarela.style.color = '';
+            }
+          }, 5000);
+          return;
+        }
+        btnRestaurarPasarela.removeAttribute('data-confirmando');
+        btnRestaurarPasarela.textContent = btnRestaurarPasarela.getAttribute('data-orig-text') || 'Restaurar por defecto';
+        btnRestaurarPasarela.style.borderColor = '';
+        btnRestaurarPasarela.style.color = '';
         btnRestaurarPasarela.classList.add('loading');
         btnRestaurarPasarela.disabled = true;
         try {

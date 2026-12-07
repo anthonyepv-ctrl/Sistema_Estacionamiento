@@ -47,7 +47,7 @@ router.post('/registro-conductor', async (req, res) => {
   if (!esCelularValido(celularLimpio)) {
     return res.status(400).json({ error: 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).' });
   }
-  if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuarioLimpio)) {
+  if (!/^[a-zA-ZñÑ0-9._-]{4,50}$/.test(usuarioLimpio)) {
     return res.status(400).json({ error: 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.' });
   }
   if (clave.length < 6 || clave.length > 72 || clave.trim().length < 6) {

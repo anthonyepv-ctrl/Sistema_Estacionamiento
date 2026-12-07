@@ -86,9 +86,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Inicialización de límites de fecha
+  const FECHA_MIN_REPORTE = '2024-01-01';
   function inicializarSelectorFecha() {
     if (!inputFecha) return;
     const hoyISO = obtenerFechaHoyISO();
+    inputFecha.min = FECHA_MIN_REPORTE;
     inputFecha.max = hoyISO;
     if (!inputFecha.value) {
       inputFecha.value = hoyISO;
@@ -129,12 +131,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnConsultar) {
     btnConsultar.addEventListener('click', () => {
-      const fecha = inputFecha.value;
-      if (!fecha) return;
-
+      const fecha = (inputFecha.value || '').trim();
       const hoyISO = obtenerFechaHoyISO();
-      if (fecha > hoyISO) {
-        if (errorFecha) errorFecha.style.display = 'block';
+      if (!fecha || fecha < FECHA_MIN_REPORTE || fecha > hoyISO) {
+        if (errorFecha) {
+          errorFecha.textContent = 'Seleccione una fecha válida entre 01/01/2024 y hoy.';
+          errorFecha.style.display = 'block';
+        }
+        if (typeof window.mostrarToast === 'function') {
+          window.mostrarToast('Seleccione una fecha válida entre 01/01/2024 y hoy.', true);
+        }
         return;
       }
 

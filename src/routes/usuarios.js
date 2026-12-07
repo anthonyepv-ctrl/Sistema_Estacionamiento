@@ -5,7 +5,7 @@ const { parsearIdEntero, tieneLetrasReales, esCelularValido, esCorreoValido } = 
 const { firmarToken, revocarSesionesDeUsuario } = require('../config/auth');
 
 const router = express.Router();
-const REGEX_USUARIO = /^[a-zA-Z0-9._-]{4,50}$/;
+const REGEX_USUARIO = /^[a-zA-ZñÑ0-9._-]{4,50}$/;
 const ROLES_GESTIONABLES = ['RECEPCIONISTA', 'DUENO'];
 
 router.get('/', async (req, res) => {
