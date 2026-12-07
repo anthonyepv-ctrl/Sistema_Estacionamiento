@@ -34,9 +34,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    if (inputCapAutos) {
-        inputCapAutos.addEventListener('input', actualizarHintDiscapacidad);
-    }
+    [inputCapAutos, inputCapMotos, inputCapDiscapacidad].forEach((inp) => {
+        if (!inp) return;
+        inp.addEventListener('input', () => {
+            const limpio = String(inp.value || '').replace(/\D/g, '').slice(0, 4);
+            if (inp.value !== limpio) inp.value = limpio;
+            if (inp === inputCapAutos) actualizarHintDiscapacidad();
+        });
+    });
 
     if (cardModuloAforo && viewDashboard && viewAforo) {
         cardModuloAforo.addEventListener('click', (e) => {
@@ -204,9 +209,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const capacidadMotos = Number(inputCapMotos ? inputCapMotos.value : 0);
             const capacidadDiscapacidad = Number(inputCapDiscapacidad ? inputCapDiscapacidad.value : 0);
             const minA120 = calcularMinimoA120Client(capacidadAutos);
-            if (!Number.isInteger(capacidadAutos) || capacidadAutos < 1 || !Number.isInteger(capacidadMotos) || capacidadMotos < 1) {
+            if (!Number.isInteger(capacidadAutos) || capacidadAutos < 1 || capacidadAutos > 5000 || !Number.isInteger(capacidadMotos) || capacidadMotos < 1 || capacidadMotos > 5000) {
                 if (typeof window.mostrarToast === 'function') {
-                    window.mostrarToast('Ingrese capacidades enteras mayores a 0.', true);
+                    window.mostrarToast('Ingrese capacidades enteras válidas entre 1 y 5000.', true);
+                }
+                return;
+            }
+            if (capacidadAutos > 1 && capacidadDiscapacidad >= capacidadAutos) {
+                if (typeof window.mostrarToast === 'function') {
+                    window.mostrarToast('Debe reservar al menos 1 espacio para automóviles regulares (accesibles no puede ser 100% del aforo).', true);
                 }
                 return;
             }

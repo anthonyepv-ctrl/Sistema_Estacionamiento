@@ -1401,6 +1401,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const placa = inputPlaca.value.trim();
       const tipo = selectTipoIngreso.value;
       const notaValor = inputNotaIngreso ? inputNotaIngreso.value.trim() : '';
+      if (/[<>]/.test(notaValor)) {
+        mostrarToast('Las observaciones no pueden contener los símbolos < ni >.', true);
+        if (inputNotaIngreso) inputNotaIngreso.focus();
+        return;
+      }
 
       const datosIngreso = {
         placa,
@@ -1721,8 +1726,14 @@ document.addEventListener('DOMContentLoaded', () => {
           salidaRedondeoRow.style.display = 'none';
         }
       }
+      const cubiertoPorAdelanto = adelanto > 0 && neto === 0;
       if (salidaAdelantoNota) {
-        salidaAdelantoNota.classList.toggle('hidden', !(adelanto > 0 && neto === 0));
+        salidaAdelantoNota.textContent = 'Saldo cubierto por adelanto web (S/ 0.00) — no requiere cobro adicional en garita.';
+        salidaAdelantoNota.classList.toggle('hidden', !cubiertoPorAdelanto);
+      }
+      const grupoMetodoPago = selectMetodoPago ? selectMetodoPago.closest('.form-group') : null;
+      if (grupoMetodoPago) {
+        grupoMetodoPago.classList.toggle('hidden', cubiertoPorAdelanto);
       }
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
@@ -2266,7 +2277,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mostrarToast('Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).', true);
         return;
       }
-      if (!/^[a-zA-Z0-9._-]{4,50}$/.test(usuario)) {
+      if (!/^[a-zA-ZñÑ0-9._-]{4,50}$/.test(usuario)) {
         mostrarToast('El usuario debe tener entre 4 y 50 caracteres alfanuméricos.', true);
         return;
       }
@@ -2723,6 +2734,18 @@ document.addEventListener('DOMContentLoaded', () => {
         el.value = el.value.replace(/\D/g, '').slice(0, maxDig);
       });
     }
+  });
+
+  ['login-usuario', 'reg-usuario', 'usr-usuario'].forEach((idUsr) => {
+    const el = document.getElementById(idUsr);
+    if (!el) return;
+    el.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.code === 'Space') e.preventDefault();
+    });
+    el.addEventListener('input', () => {
+      const sinEsp = el.value.replace(/\s+/g, '');
+      if (el.value !== sinEsp) el.value = sinEsp;
+    });
   });
 
   ['input-cap-autos', 'input-cap-motos', 'input-cap-discapacidad'].forEach((idCap) => {
