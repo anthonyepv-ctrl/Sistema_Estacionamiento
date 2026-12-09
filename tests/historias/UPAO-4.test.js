@@ -18,7 +18,7 @@ const { assert, iniciarEntorno } = require('./_helper');
 
       await page.click('#btn-abrir-libro-reclamaciones');
       await page.waitForFunction(() => !document.getElementById('modal-libro-reclamaciones').classList.contains('hidden'));
-      await page.fill('#rec-nombre', 'Consumidor UPAO4');
+      await page.fill('#rec-nombre', 'Consumidor UPAO Cuatro');
       await page.selectOption('#rec-tipo-doc', 'DNI');
       await page.fill('#rec-num-doc', `7412${suf}`);
       await page.fill('#rec-telefono', '987654321');
@@ -97,7 +97,7 @@ const { assert, iniciarEntorno } = require('./_helper');
       body: JSON.stringify({
         tipo: 'QUEJA',
         tipoBien: 'SERVICIO',
-        nombreConsumidor: 'Consumidor Eliminar UPAO4',
+        nombreConsumidor: 'Consumidor Eliminar UPAO Cuatro',
         tipoDocumento: 'DNI',
         numeroDocumento: docNuevo,
         correo: `u4del_${suf}@correo.pe`,
@@ -119,6 +119,45 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('✅ [UPAO-4 | Caso 2B] Eliminación de reclamo pendiente por el consumidor');
 
     // ============================================================================
+    // CASO DE PRUEBA 2C: El correlativo no se rompe al eliminar una hoja intermedia
+    // ============================================================================
+    const crearHoja = async (nombre, doc, correoSufijo) => env.req('/api/publico/reclamos', {
+      method: 'POST',
+      body: JSON.stringify({
+        tipo: 'QUEJA',
+        tipoBien: 'SERVICIO',
+        nombreConsumidor: nombre,
+        tipoDocumento: 'DNI',
+        numeroDocumento: doc,
+        correo: `u4corr_${correoSufijo}_${suf}@correo.pe`,
+        telefono: '987654325',
+        domicilio: 'Av. Larco 456, Trujillo',
+        servicio: 'Estacionamiento',
+        detalle: 'Detalle de prueba para validar el correlativo de hojas de reclamación.',
+        pedido: 'Confirmar que el correlativo no se repita después de una eliminación.',
+        aceptoPrivacidad: true
+      })
+    });
+    const docCorrA = `7430${suf}`;
+    const docCorrB = `7431${suf}`;
+    const docCorrC = `7432${suf}`;
+    const rCorrA = await crearHoja('Consumidor Correlativo Alfa', docCorrA, 'a');
+    const rCorrB = await crearHoja('Consumidor Correlativo Beta', docCorrB, 'b');
+    assert.strictEqual(rCorrA.status, 201);
+    assert.strictEqual(rCorrB.status, 201);
+    const codCorrA = rCorrA.data.reclamo.codigo;
+    const codCorrB = rCorrB.data.reclamo.codigo;
+    env.limpiar.reclamoCodigos.push(codCorrA, codCorrB);
+    const rDelCorrA = await env.req(`/api/publico/reclamos/${encodeURIComponent(codCorrA)}?doc=${encodeURIComponent(docCorrA)}`, { method: 'DELETE' });
+    assert.strictEqual(rDelCorrA.status, 200);
+    const rCorrC = await crearHoja('Consumidor Correlativo Gamma', docCorrC, 'c');
+    assert.strictEqual(rCorrC.status, 201, 'Eliminar una hoja intermedia no debe romper el siguiente correlativo');
+    const codCorrC = rCorrC.data.reclamo.codigo;
+    env.limpiar.reclamoCodigos.push(codCorrC);
+    assert.notStrictEqual(codCorrC, codCorrB, 'El nuevo código no debe repetir uno existente');
+    console.log('✅ [UPAO-4 | Caso 2C] El correlativo se mantiene tras eliminar una hoja intermedia');
+
+    // ============================================================================
     // CASO DE PRUEBA 3: Datos incompletos, documento inválido o sin aceptar privacidad
     // ============================================================================
     await env.abrirBrowser(async (page) => {
@@ -136,6 +175,42 @@ const { assert, iniciarEntorno } = require('./_helper');
       assert.ok(errVisible, 'Todos los campos inválidos y privacidad deben marcarse inline');
     });
     console.log('✅ [UPAO-4 | Caso 3] Datos incompletos, documento inválido o sin aceptar privacidad');
+
+    // ============================================================================
+    // CASO DE PRUEBA 3B: Validaciones estrictas de documento, celular y nombre
+    // ============================================================================
+    const baseValido = {
+      tipo: 'RECLAMO',
+      tipoBien: 'SERVICIO',
+      nombreConsumidor: 'Consumidor Valido',
+      tipoDocumento: 'DNI',
+      numeroDocumento: `7425${suf}`,
+      correo: `u4val_${suf}@correo.pe`,
+      telefono: '987654324',
+      domicilio: 'Av. America Sur 3145, Trujillo',
+      servicio: 'Estacionamiento',
+      detalle: 'Detalle valido para probar las validaciones estrictas del formulario.',
+      pedido: 'Validar que se rechacen los datos incorrectos.',
+      aceptoPrivacidad: true
+    };
+    const casosInvalidos = [
+      ['DNI de 7 dígitos', { numeroDocumento: '7425123' }],
+      ['DNI con letras', { numeroDocumento: '7425ABCD' }],
+      ['RUC de 10 dígitos', { tipoDocumento: 'RUC', numeroDocumento: '1060799166' }],
+      ['celular de 8 dígitos', { telefono: '98765432' }],
+      ['celular que no empieza con 9', { telefono: '887654321' }],
+      ['nombre con números', { nombreConsumidor: 'Consumidor 123' }],
+      ['domicilio solo con símbolos', { domicilio: '...---###' }],
+      ['sin aceptar privacidad', { aceptoPrivacidad: false }]
+    ];
+    for (const [nombreCaso, cambio] of casosInvalidos) {
+      const rInvalido = await env.req('/api/publico/reclamos', {
+        method: 'POST',
+        body: JSON.stringify({ ...baseValido, ...cambio })
+      });
+      assert.strictEqual(rInvalido.status, 400, `El caso "${nombreCaso}" debe rechazarse con 400`);
+    }
+    console.log('✅ [UPAO-4 | Caso 3B] Validaciones estrictas de documento, celular, nombre y privacidad');
 
     // ============================================================================
     // CASO DE PRUEBA 4: Acceso a bandeja de reclamos por rol no autorizado
@@ -184,7 +259,7 @@ const { assert, iniciarEntorno } = require('./_helper');
       body: JSON.stringify({
         tipo: 'RECLAMO',
         tipoBien: 'SERVICIO',
-        nombreConsumidor: 'Consumidor Admin UPAO4',
+        nombreConsumidor: 'Consumidor Admin UPAO Cuatro',
         tipoDocumento: 'DNI',
         numeroDocumento: docAdmin,
         correo: `u4adm_${suf}@correo.pe`,
@@ -229,6 +304,105 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.click('#btn-cancelar-resp-rec');
     });
     console.log('✅ [UPAO-4 | Caso 6] El dueño lee el mensaje del usuario antes de responder');
+
+    // ============================================================================
+    // CASO DE PRUEBA 7: El conductor ve su reclamo y la notificación en su panel
+    // ============================================================================
+    const usuarioConductor = `cond${suf}`;
+    const dniConductor = `7421${suf}`;
+    const celularConductor = `987${suf}12`;
+    const correoConductor = `cond_${suf}@correo.pe`;
+    const rRegConductor = await env.req('/api/auth/registro-conductor', {
+      method: 'POST',
+      body: JSON.stringify({
+        nombre: 'Conductor Reclamos',
+        dni: dniConductor,
+        celular: celularConductor,
+        correo: correoConductor,
+        usuario: usuarioConductor,
+        contrasena: '123456',
+        aceptoTerminos: true
+      })
+    });
+    assert.strictEqual(rRegConductor.status, 201, `No se pudo registrar el conductor: ${JSON.stringify(rRegConductor.data)}`);
+    env.limpiar.usuarios.push(usuarioConductor);
+
+    const rRecConductor = await env.req('/api/publico/reclamos', {
+      method: 'POST',
+      body: JSON.stringify({
+        tipo: 'RECLAMO',
+        tipoBien: 'SERVICIO',
+        nombreConsumidor: 'Conductor Reclamos',
+        tipoDocumento: 'DNI',
+        numeroDocumento: dniConductor,
+        correo: correoConductor,
+        telefono: celularConductor,
+        domicilio: 'Av. America Sur 3145, Trujillo',
+        servicio: 'Reserva web',
+        detalle: 'Reclamo registrado por el conductor para validar la notificación en su panel.',
+        pedido: 'Que la respuesta aparezca en el panel del conductor.',
+        aceptoPrivacidad: true
+      })
+    });
+    assert.strictEqual(rRecConductor.status, 201);
+    const codigoConductor = rRecConductor.data.reclamo.codigo;
+    env.limpiar.reclamoCodigos.push(codigoConductor);
+
+    const hdrDuenoConductor = { Authorization: (await env.login('admin', '123456')).Authorization };
+    const listaConductorAdmin = (await env.req('/api/reclamos', { headers: hdrDuenoConductor })).data.reclamos;
+    const mioConductor = listaConductorAdmin.find((x) => x.codigo === codigoConductor);
+    assert.ok(mioConductor, 'El dueño debe ver el reclamo del conductor');
+    const respuestaConductor = 'Se revisó el caso del conductor y se brindó la solución solicitada.';
+    const rAtenderConductor = await env.req(`/api/reclamos/${mioConductor.id}`, {
+      method: 'PATCH',
+      headers: hdrDuenoConductor,
+      body: JSON.stringify({ estado: 'ATENDIDO', respuestaProveedor: respuestaConductor })
+    });
+    assert.strictEqual(rAtenderConductor.status, 200);
+
+    const hdrConductor = { Authorization: (await env.login(usuarioConductor, '123456')).Authorization };
+    const rMiosConductor = await env.req('/api/mis-reclamos', { headers: hdrConductor });
+    assert.strictEqual(rMiosConductor.status, 200);
+    assert.ok(rMiosConductor.data.reclamos.some((x) => x.codigo === codigoConductor), 'El conductor debe ver su reclamo por DNI');
+    const rMiosSinSesion = await env.req('/api/mis-reclamos');
+    assert.strictEqual(rMiosSinSesion.status, 401, 'Mis reclamos debe exigir sesión');
+
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.fill('#login-usuario', usuarioConductor);
+      await page.fill('#login-password', '123456');
+      await page.click('#btn-login-submit');
+      await page.waitForSelector('#view-dashboard.active');
+      await page.waitForSelector('#card-modulo-reclamos:visible');
+      await page.waitForSelector('#badge-card-reclamos:not(.hidden)');
+      await page.waitForSelector('#banner-respuesta-reclamo-dashboard:not(.hidden)');
+
+      await page.click('#card-modulo-reclamos');
+      await page.waitForSelector('#view-reclamos.active');
+      await page.waitForFunction(
+        (codigo) => document.getElementById('lista-mis-reclamos-panel')?.textContent?.includes(codigo),
+        codigoConductor
+      );
+
+      const btnVerPanel = page.locator('#lista-mis-reclamos-panel .btn-ver-reclamo-guardado').first();
+      await btnVerPanel.click();
+      await page.waitForFunction(() => !document.getElementById('modal-consultar-reclamo').classList.contains('hidden'));
+      await page.waitForFunction(
+        (respuesta) => document.getElementById('res-cons-respuesta')?.textContent?.includes(respuesta),
+        respuestaConductor
+      );
+      await page.click('#btn-cerrar-consulta-reclamo');
+
+      await page.click('#card-reclamo-nuevo');
+      await page.waitForFunction(() => !document.getElementById('modal-libro-reclamaciones').classList.contains('hidden'));
+      assert.strictEqual(await page.inputValue('#rec-num-doc'), dniConductor, 'El DNI del conductor debe precargarse');
+      await page.selectOption('#rec-tipo-doc', 'RUC');
+      assert.strictEqual(await page.getAttribute('#rec-num-doc', 'maxlength'), '11', 'RUC debe limitar a 11 dígitos');
+      await page.selectOption('#rec-tipo-doc', 'DNI');
+      assert.strictEqual(await page.getAttribute('#rec-num-doc', 'maxlength'), '8', 'DNI debe limitar a 8 dígitos');
+      await page.click('#btn-cancelar-reclamo');
+    });
+    console.log('✅ [UPAO-4 | Caso 7] El conductor ve su reclamo y la notificación en su panel');
 
     // ============================================================================
     // VERIFICACIONES COMPLEMENTARIAS (UI / SEGURIDAD ADICIONAL)

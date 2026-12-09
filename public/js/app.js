@@ -155,6 +155,17 @@
     return true;
   }
 
+  function esRucValidoUi(ruc) {
+    const valor = String(ruc || '').trim();
+    if (!/^(10|15|17|20)\d{9}$/.test(valor)) return false;
+    const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    let suma = 0;
+    for (let i = 0; i < 10; i += 1) suma += Number(valor[i]) * pesos[i];
+    const resto = 11 - (suma % 11);
+    const digitoEsperado = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
+    return Number(valor[10]) === digitoEsperado;
+  }
+
   function esCorreoValidoUi(correo) {
     const valor = String(correo || '').trim().toLowerCase();
     if (!valor || valor.length < 6 || valor.length > 120 || /\s/.test(valor)) return false;
@@ -188,6 +199,7 @@
   window.inferirTipoPlacaMtc = inferirTipoPlacaMtc;
   window.esDniValido = esDniValidoUi;
   window.esCelularValido = esCelularValidoUi;
+  window.esRucValido = esRucValidoUi;
   window.esCorreoValido = esCorreoValidoUi;
 })();
 
@@ -247,7 +259,8 @@ document.addEventListener('DOMContentLoaded', () => {
     aforo: ['DUENO', 'RECEPCIONISTA'],
     'garita-reservas': ['DUENO', 'RECEPCIONISTA'],
     'conductor-reservas': ['CONDUCTOR'],
-    'conductor-historial': ['CONDUCTOR']
+    'conductor-historial': ['CONDUCTOR'],
+    reclamos: ['DUENO', 'RECEPCIONISTA', 'CONDUCTOR']
   };
 
   function mostrarPantalla(nombre, opciones = {}) {
@@ -384,6 +397,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.reservasModulo && typeof window.reservasModulo.cargarHistorialConductor === 'function') {
         window.reservasModulo.cargarHistorialConductor();
       }
+    } else if (nombre === 'reclamos') {
+      const viewReclamos = document.getElementById('view-reclamos');
+      if (viewReclamos) viewReclamos.classList.add('active');
+      headerUserSection.style.display = 'flex';
+      if (window.reclamosModulo && typeof window.reclamosModulo.iniciarPanel === 'function') {
+        window.reclamosModulo.iniciarPanel();
+      }
     } else if (nombre === 'garita-reservas') {
       const viewGaritaReservas = document.getElementById('view-garita-reservas');
       if (viewGaritaReservas) viewGaritaReservas.classList.add('active');
@@ -450,6 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cardConductorHistorial = document.getElementById('card-modulo-conductor-historial');
     const cardPasarela = document.getElementById('card-modulo-pasarela');
     const cardUsuarios = document.getElementById('card-modulo-usuarios');
+    const cardReclamos = document.getElementById('card-modulo-reclamos');
 
     if (cardTarifas) cardTarifas.style.display = esDueno ? '' : 'none';
     if (cardPasarela) cardPasarela.style.display = esDueno ? '' : 'none';
@@ -465,6 +486,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cardConductorHistorial) cardConductorHistorial.style.display = esConductor ? '' : 'none';
     const cardDisponibilidad = document.getElementById('card-modulo-disponibilidad');
     if (cardDisponibilidad) cardDisponibilidad.style.display = '';
+    if (cardReclamos) {
+      cardReclamos.style.display = '';
+      const titulo = cardReclamos.querySelector('h2');
+      const descripcion = cardReclamos.querySelector('p');
+      if (esDueno) {
+        if (titulo) titulo.textContent = 'Reclamos Recibidos';
+        if (descripcion) descripcion.textContent = 'Revise, responda y dé seguimiento a las hojas del Libro de Reclamaciones.';
+      } else {
+        if (titulo) titulo.textContent = 'Libro de Reclamaciones';
+        if (descripcion) descripcion.textContent = 'Registre una hoja, consulte su estado y revise la respuesta del proveedor desde su cuenta.';
+      }
+    }
   }
 
   let ultimoToastSesionExpiradaMs = 0;
@@ -652,12 +685,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         rolActual = sesion.rol;
-        window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol };
+        window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol, dni: sesion.dni || null };
         guardarSesion({
           token: sesion.token,
           usuario: sesion.usuario,
           nombre: sesion.nombre,
-          rol: sesion.rol
+          rol: sesion.rol,
+          dni: sesion.dni || null
         });
 
         if (sessionUserName) sessionUserName.textContent = sesion.nombre;
@@ -671,6 +705,9 @@ document.addEventListener('DOMContentLoaded', () => {
           mostrarPantalla('conductor-reservas');
         } else {
           mostrarPantalla('dashboard');
+        }
+        if (window.reclamosModulo && typeof window.reclamosModulo.sincronizar === 'function') {
+          window.reclamosModulo.sincronizar();
         }
       } catch (error) {
         mostrarErrorLogin(error.message);
@@ -695,6 +732,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       rolActual = '';
       window.sesionActual = null;
+      if (window.reclamosModulo && typeof window.reclamosModulo.limpiarSesion === 'function') {
+        window.reclamosModulo.limpiarSesion();
+      }
       olvidarSesion();
       try { localStorage.removeItem('cochera_vista_activa'); } catch (_) {}
       if (sessionUserName) sessionUserName.textContent = '';
@@ -2221,17 +2261,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function activarSesion(sesion) {
     rolActual = sesion.rol;
-    window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol };
+    window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol, dni: sesion.dni || null };
     guardarSesion({
       token: sesion.token,
       usuario: sesion.usuario,
       nombre: sesion.nombre,
-      rol: sesion.rol
+      rol: sesion.rol,
+      dni: sesion.dni || null
     });
     if (sessionUserName) sessionUserName.textContent = sesion.nombre;
     if (sessionUserRole) sessionUserRole.textContent = formatearRolLegible(sesion.rol);
     if (sessionUserBadge) sessionUserBadge.textContent = sesion.rol;
     actualizarAvatarUsuario(sesion.nombre);
+    if (window.reclamosModulo && typeof window.reclamosModulo.sincronizar === 'function') {
+      window.reclamosModulo.sincronizar();
+    }
   }
 
   document.querySelectorAll('#app-sidebar .sidebar-link').forEach((link) => {
@@ -2265,6 +2309,30 @@ document.addEventListener('DOMContentLoaded', () => {
   window.activarSesion = activarSesion;
 
   const cardModuloUsuarios = document.getElementById('card-modulo-usuarios');
+  const cardModuloReclamos = document.getElementById('card-modulo-reclamos');
+  const btnVolverDesdeReclamos = document.getElementById('btn-volver-menu-desde-reclamos');
+
+  if (cardModuloReclamos) {
+    cardModuloReclamos.addEventListener('click', () => {
+      const esDueno = rolActual === 'DUENO' || rolActual === 'DUEÑO';
+      if (esDueno) {
+        mostrarPantalla('usuarios');
+        setTimeout(() => {
+          const tabla = document.getElementById('tabla-reclamos-admin');
+          if (tabla) tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 250);
+      } else {
+        mostrarPantalla('reclamos');
+      }
+    });
+  }
+
+  if (btnVolverDesdeReclamos) {
+    btnVolverDesdeReclamos.addEventListener('click', () => {
+      mostrarPantalla('dashboard');
+    });
+  }
+
   const btnVolverDesdeUsuarios = document.getElementById('btn-volver-menu-desde-usuarios');
   const tbodyUsuariosAdmin = document.getElementById('tbody-usuarios-admin');
   const formUsuarioAdmin = document.getElementById('form-usuario-admin');
@@ -3134,7 +3202,8 @@ document.addEventListener('DOMContentLoaded', () => {
     window.sesionActual = {
       usuario: sesionRestaurada.usuario,
       nombre: sesionRestaurada.nombre,
-      rol: sesionRestaurada.rol
+      rol: sesionRestaurada.rol,
+      dni: sesionRestaurada.dni || null
     };
     if (sessionUserName) sessionUserName.textContent = sesionRestaurada.nombre || '';
     if (sessionUserRole) sessionUserRole.textContent = formatearRolLegible(sesionRestaurada.rol || '');

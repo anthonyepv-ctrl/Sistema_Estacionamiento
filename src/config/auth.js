@@ -126,7 +126,7 @@ async function autenticar(req, res, next) {
   try {
     const usuarioActual = await prisma.usuario.findUnique({
       where: { id: idUsuario },
-      select: { id: true, usuario: true, nombre: true, rol: true, activo: true }
+      select: { id: true, usuario: true, nombre: true, rol: true, activo: true, dni: true }
     });
 
     if (!usuarioActual || usuarioActual.activo === false) {
@@ -137,7 +137,8 @@ async function autenticar(req, res, next) {
       ...sesion,
       usuario: usuarioActual.usuario,
       nombre: usuarioActual.nombre,
-      rol: usuarioActual.rol
+      rol: usuarioActual.rol,
+      dni: usuarioActual.dni || null
     };
     return next();
   } catch (error) {

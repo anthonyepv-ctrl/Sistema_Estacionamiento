@@ -372,6 +372,103 @@
       ].forEach(([inId, fbId]) => setFeedbackReclamo(inId, fbId, ''));
     }
 
+    const ayudaRecNumDoc = document.getElementById('ayuda-rec-num-doc');
+    const REGEX_NOMBRE_RECLAMO = /^[\p{L}\s.'’&-]+$/u;
+    const REGEX_DOMICILIO_RECLAMO = /^[\p{L}\p{N}\s.,#°/-]+$/u;
+    const REGEX_SERVICIO_RECLAMO = /^[\p{L}\p{N}\s.,#°()/-]+$/u;
+
+    function esNombreReclamoValido(valor) {
+      const limpio = String(valor || '').trim();
+      if (limpio.length < 3 || limpio.length > 120) return false;
+      if (/[<>]/.test(limpio) || /\d/.test(limpio)) return false;
+      if (!REGEX_NOMBRE_RECLAMO.test(limpio)) return false;
+      if (/(.)\1{4,}/i.test(limpio)) return false;
+      return (limpio.match(/\p{L}/gu) || []).length >= 2;
+    }
+
+    function esDomicilioReclamoValido(valor) {
+      const limpio = String(valor || '').trim();
+      if (limpio.length < 5 || limpio.length > 200) return false;
+      if (/[<>]/.test(limpio) || !REGEX_DOMICILIO_RECLAMO.test(limpio)) return false;
+      if (/(.)\1{4,}/i.test(limpio)) return false;
+      return (limpio.match(/\p{L}/gu) || []).length >= 3;
+    }
+
+    function esServicioReclamoValido(valor) {
+      const limpio = String(valor || '').trim();
+      if (limpio.length < 3 || limpio.length > 100) return false;
+      if (/[<>]/.test(limpio) || !REGEX_SERVICIO_RECLAMO.test(limpio)) return false;
+      if (/(.)\1{4,}/i.test(limpio)) return false;
+      return (limpio.match(/\p{L}/gu) || []).length >= 2;
+    }
+
+    function esDocumentoReclamoValido(tipo, doc) {
+      const tipoNorm = String(tipo || '').trim().toUpperCase();
+      const valor = String(doc || '').trim().toUpperCase();
+      if (!valor) return false;
+      if (tipoNorm === 'DNI') return typeof window.esDniValido === 'function' ? window.esDniValido(valor) : /^\d{8}$/.test(valor);
+      if (tipoNorm === 'RUC') return typeof window.esRucValido === 'function' ? window.esRucValido(valor) : /^(10|15|17|20)\d{9}$/.test(valor);
+      if (tipoNorm === 'CE') return /^[A-Z0-9]{8,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor);
+      if (tipoNorm === 'PASAPORTE') return /^[A-Z0-9]{6,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor);
+      return false;
+    }
+
+    function esDocumentoApoderadoReclamoValido(doc) {
+      const valor = String(doc || '').trim().toUpperCase();
+      if (!valor) return false;
+      if (typeof window.esRucValido === 'function' && window.esRucValido(valor)) return false;
+      const esDni = typeof window.esDniValido === 'function' ? window.esDniValido(valor) : /^\d{8}$/.test(valor);
+      return esDni
+        || (/^[A-Z0-9]{8,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor))
+        || (/^[A-Z0-9]{6,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor));
+    }
+
+    function sincronizarFormatoDocumento() {
+      const tipo = document.getElementById('rec-tipo-doc')?.value || 'DNI';
+      const input = document.getElementById('rec-num-doc');
+      if (!input) return;
+      if (tipo === 'DNI') {
+        input.maxLength = 8;
+        input.placeholder = '8 dígitos (ej. 72481593)';
+        input.inputMode = 'numeric';
+        input.value = input.value.replace(/\D/g, '').slice(0, 8);
+        if (ayudaRecNumDoc) ayudaRecNumDoc.textContent = 'DNI: exactamente 8 dígitos, no secuenciales ni repetidos.';
+      } else if (tipo === 'RUC') {
+        input.maxLength = 11;
+        input.placeholder = '11 dígitos (ej. 10607991664)';
+        input.inputMode = 'numeric';
+        input.value = input.value.replace(/\D/g, '').slice(0, 11);
+        if (ayudaRecNumDoc) ayudaRecNumDoc.textContent = 'RUC: exactamente 11 dígitos, empieza con 10, 15, 17 o 20.';
+      } else if (tipo === 'CE') {
+        input.maxLength = 12;
+        input.placeholder = '8 a 12 letras y números';
+        input.inputMode = 'text';
+        input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+        if (ayudaRecNumDoc) ayudaRecNumDoc.textContent = 'CE: de 8 a 12 caracteres alfanuméricos, sin espacios.';
+      } else {
+        input.maxLength = 12;
+        input.placeholder = '6 a 12 letras y números';
+        input.inputMode = 'text';
+        input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+        if (ayudaRecNumDoc) ayudaRecNumDoc.textContent = 'Pasaporte: de 6 a 12 caracteres alfanuméricos, sin espacios.';
+      }
+    }
+
+    function prefillDatosSesionEnReclamo() {
+      if (!window.sesionActual) return;
+      const nombreEl = document.getElementById('rec-nombre');
+      const docEl = document.getElementById('rec-num-doc');
+      const tipoEl = document.getElementById('rec-tipo-doc');
+      if (nombreEl && !nombreEl.value.trim() && window.sesionActual.nombre) {
+        nombreEl.value = window.sesionActual.nombre;
+      }
+      if (docEl && !docEl.value.trim() && window.sesionActual.dni) {
+        if (tipoEl) tipoEl.value = 'DNI';
+        docEl.value = window.sesionActual.dni;
+      }
+      sincronizarFormatoDocumento();
+    }
+
     const chkRecMenor = document.getElementById('rec-es-menor');
     const boxRecApoderado = document.getElementById('box-rec-apoderado');
     function sincronizarBoxApoderado() {
@@ -387,6 +484,8 @@
       if (!modalReclamo) return;
       limpiarFeedbacksReclamo();
       sincronizarBoxApoderado();
+      sincronizarFormatoDocumento();
+      prefillDatosSesionEnReclamo();
       if (formReclamo) formReclamo.classList.remove('hidden');
       if (boxConstancia) boxConstancia.classList.add('hidden');
       modalReclamo.classList.remove('hidden');
@@ -410,6 +509,8 @@
           formReclamo.classList.remove('hidden');
         }
         sincronizarBoxApoderado();
+        sincronizarFormatoDocumento();
+        prefillDatosSesionEnReclamo();
         if (boxConstancia) boxConstancia.classList.add('hidden');
       });
     }
@@ -429,7 +530,24 @@
     ].forEach(([inId, fbId]) => {
       document.getElementById(inId)?.addEventListener('input', () => setFeedbackReclamo(inId, fbId, ''));
     });
-    document.getElementById('rec-tipo-doc')?.addEventListener('change', () => setFeedbackReclamo('rec-num-doc', 'feedback-rec-num-doc', ''));
+    document.getElementById('rec-tipo-doc')?.addEventListener('change', () => {
+      setFeedbackReclamo('rec-num-doc', 'feedback-rec-num-doc', '');
+      sincronizarFormatoDocumento();
+    });
+    document.getElementById('rec-num-doc')?.addEventListener('input', () => {
+      const tipo = document.getElementById('rec-tipo-doc')?.value || 'DNI';
+      const input = document.getElementById('rec-num-doc');
+      if (!input) return;
+      if (tipo === 'DNI' || tipo === 'RUC') {
+        input.value = input.value.replace(/\D/g, '').slice(0, tipo === 'DNI' ? 8 : 11);
+      } else {
+        input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      }
+    });
+    document.getElementById('rec-telefono')?.addEventListener('input', () => {
+      const input = document.getElementById('rec-telefono');
+      if (input) input.value = input.value.replace(/\D/g, '').slice(0, 9);
+    });
     document.getElementById('rec-acepto-privacidad')?.addEventListener('change', () => setFeedbackReclamo('rec-acepto-privacidad', 'feedback-rec-privacidad', ''));
 
     if (formReclamo) {
@@ -461,31 +579,26 @@
           if (!primerError) primerError = msg;
         };
 
-        if (servicio.length < 3 || servicio.length > 100 || /[<>]/.test(servicio)) {
-          marcarError('rec-servicio', 'feedback-rec-servicio', 'Indique el servicio relacionado (3 a 100 caracteres, sin símbolos < ni >).');
+        if (!esServicioReclamoValido(servicio)) {
+          marcarError('rec-servicio', 'feedback-rec-servicio', 'Indique el servicio relacionado (3 a 100 caracteres, con texto real; ej. Reserva web o Estacionamiento).');
         }
-        if (nombreConsumidor.length < 3 || nombreConsumidor.length > 120 || /[<>]/.test(nombreConsumidor)) {
-          marcarError('rec-nombre', 'feedback-rec-nombre', 'Ingrese el nombre completo del consumidor (3 a 120 caracteres).');
+        if (!esNombreReclamoValido(nombreConsumidor)) {
+          marcarError('rec-nombre', 'feedback-rec-nombre', 'Ingrese el nombre completo del consumidor (3 a 120 caracteres, solo letras y espacios, sin números).');
         }
-        const validarRucMod11 = (ruc) => {
-          if (!/^(10|15|17|20)\d{9}$/.test(ruc)) return false;
-          const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-          let suma = 0;
-          for (let i = 0; i < 10; i++) suma += Number(ruc[i]) * pesos[i];
-          const resto = 11 - (suma % 11);
-          const digito = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
-          return Number(ruc[10]) === digito;
-        };
-        const docValido = (tipoDocumento === 'DNI' && (typeof window.esDniValido === 'function' ? window.esDniValido(numeroDocumento) : (/^\d{8}$/.test(numeroDocumento) && !/^(\d)\1{7}$/.test(numeroDocumento))))
-          || (tipoDocumento === 'RUC' && validarRucMod11(numeroDocumento))
-          || (tipoDocumento === 'CE' && /^[A-Z0-9]{8,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento))
-          || (tipoDocumento === 'PASAPORTE' && /^[A-Z0-9]{6,12}$/.test(numeroDocumento) && !/^([A-Z0-9])\1+$/.test(numeroDocumento));
-        if (!docValido) {
-          marcarError('rec-num-doc', 'feedback-rec-num-doc', 'El número de documento no corresponde al formato seleccionado.');
+        if (!esDocumentoReclamoValido(tipoDocumento, numeroDocumento)) {
+          const mensajesDocumento = {
+            DNI: 'DNI inválido: debe tener exactamente 8 dígitos, no secuenciales ni repetidos.',
+            RUC: 'RUC inválido: debe tener exactamente 11 dígitos, empezar con 10, 15, 17 o 20 y tener dígito verificador válido.',
+            CE: 'CE inválido: debe tener de 8 a 12 caracteres alfanuméricos, sin espacios.',
+            PASAPORTE: 'Pasaporte inválido: debe tener de 6 a 12 caracteres alfanuméricos, sin espacios.'
+          };
+          marcarError('rec-num-doc', 'feedback-rec-num-doc', mensajesDocumento[tipoDocumento] || 'El número de documento no corresponde al formato seleccionado.');
         }
-        const digitosTel = telefono.replace(/\D/g, '');
-        if (!/^\+?\d{7,15}$/.test(telefono) || /(\d)\1{5,}/.test(digitosTel) || new Set(digitosTel).size < 3) {
-          marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un teléfono de contacto real y válido (7 a 15 dígitos).');
+        const telefonoValido = typeof window.esCelularValido === 'function'
+          ? window.esCelularValido(telefono)
+          : (/^9\d{8}$/.test(telefono) && !/(\d)\1{5,}/.test(telefono) && new Set(telefono).size >= 3);
+        if (!telefonoValido) {
+          marcarError('rec-telefono', 'feedback-rec-telefono', 'Ingrese un celular peruano válido: exactamente 9 dígitos y debe empezar con 9.');
         }
         if (!correo || (typeof window.esCorreoValido === 'function' ? !window.esCorreoValido(correo) : (correo.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)))) {
           marcarError('rec-correo', 'feedback-rec-correo', 'Ingrese un correo electrónico real y válido (ej. nombre@gmail.com).');
@@ -501,8 +614,8 @@
           if (/(.)\1{4,}/i.test(v)) return false;
           return (v.match(/\p{L}/gu) || []).length >= minLetras;
         };
-        if (domicilio.length < 5 || domicilio.length > 200 || /[<>]/.test(domicilio) || !tieneTextoReal(domicilio, 3)) {
-          marcarError('rec-domicilio', 'feedback-rec-domicilio', 'Ingrese una dirección real (mínimo 5 caracteres con letras válidas).');
+        if (!esDomicilioReclamoValido(domicilio)) {
+          marcarError('rec-domicilio', 'feedback-rec-domicilio', 'Ingrese un domicilio válido (5 a 200 caracteres, con letras; puede incluir números, comas, puntos, # y guiones).');
         }
         if (detalle.length < 10 || detalle.length > 1000 || /[<>]/.test(detalle) || !tieneTextoReal(detalle, 5)) {
           marcarError('rec-detalle', 'feedback-rec-detalle', 'Describa el detalle real del reclamo o queja (10 a 1000 caracteres sin repeticiones basura).');
@@ -514,13 +627,11 @@
           marcarError('rec-acepto-privacidad', 'feedback-rec-privacidad', 'Debe declarar la veracidad de los datos y aceptar la Política de Privacidad.');
         }
         if (esMenorEdad) {
-          if (nombreApoderado.length < 3 || nombreApoderado.length > 120 || /[<>]/.test(nombreApoderado) || !tieneTextoReal(nombreApoderado, 2)) {
-            marcarError('rec-nombre-apoderado', 'feedback-rec-nombre-apoderado', 'Ingrese el nombre completo real del padre, madre o apoderado.');
+          if (!esNombreReclamoValido(nombreApoderado)) {
+            marcarError('rec-nombre-apoderado', 'feedback-rec-nombre-apoderado', 'Ingrese el nombre completo del padre, madre o apoderado (solo letras, sin números).');
           }
-          const docApodOk = (typeof window.esDniValido === 'function' ? window.esDniValido(documentoApoderado) : (/^\d{8}$/.test(documentoApoderado) && !/^(\d)\1{7}$/.test(documentoApoderado)))
-            || (/^[A-Z0-9]{6,12}$/.test(documentoApoderado) && !/^\d{8}$/.test(documentoApoderado) && !/^([A-Z0-9])\1+$/.test(documentoApoderado));
-          if (!docApodOk) {
-            marcarError('rec-doc-apoderado', 'feedback-rec-doc-apoderado', 'Ingrese un documento válido (DNI real, CE o Pasaporte) del apoderado.');
+          if (!esDocumentoApoderadoReclamoValido(documentoApoderado)) {
+            marcarError('rec-doc-apoderado', 'feedback-rec-doc-apoderado', 'Ingrese un documento válido del apoderado: DNI de 8 dígitos, CE de 8 a 12 caracteres o pasaporte de 6 a 12 caracteres.');
           }
         }
 
@@ -619,9 +730,19 @@
     const boxResConsultaRec = document.getElementById('box-resultado-consulta-reclamo');
     const boxMisReclamos = document.getElementById('box-mis-reclamos');
     const listaMisReclamosEl = document.getElementById('lista-mis-reclamos');
+    const listaMisReclamosPanel = document.getElementById('lista-mis-reclamos-panel');
+    const boxSinReclamosPanel = document.getElementById('box-sin-reclamos-panel');
     const bannerRespuesta = document.getElementById('banner-respuesta-reclamo');
     const bannerRespuestaTexto = document.getElementById('banner-respuesta-texto');
+    const bannerRespuestaDashboard = document.getElementById('banner-respuesta-reclamo-dashboard');
+    const bannerRespuestaDashboardTexto = document.getElementById('banner-respuesta-reclamo-dashboard-texto');
+    const bannerRespuestaPanel = document.getElementById('banner-respuesta-reclamo-panel');
+    const bannerRespuestaPanelTexto = document.getElementById('banner-respuesta-reclamo-panel-texto');
     const btnVerRespuestaReclamo = document.getElementById('btn-ver-respuesta-reclamo');
+    const btnVerRespuestaDashboard = document.getElementById('btn-ver-respuesta-reclamo-dashboard');
+    const btnVerRespuestaPanel = document.getElementById('btn-ver-respuesta-reclamo-panel');
+    const badgeCardReclamos = document.getElementById('badge-card-reclamos');
+    const badgeSidebarReclamos = document.getElementById('badge-sidebar-reclamos');
     const btnVerReclamoRegistrado = document.getElementById('btn-ver-reclamo-registrado');
     const boxEditarReclamo = document.getElementById('box-editar-reclamo');
     const btnEditarReclamo = document.getElementById('btn-editar-reclamo');
@@ -632,8 +753,9 @@
     const errEdicionReclamo = document.getElementById('edit-rec-error');
 
     const REGEX_CODIGO_RECLAMO = /^LR-\d{4}-\d{4,}$/;
-    const REGEX_DOCUMENTO_RECLAMO = /^(?:\d{8}|\d{11}|[A-Z0-9]{8,12})$/;
+    const REGEX_DOCUMENTO_RECLAMO = /^(?:\d{8}|\d{11}|[A-Z0-9]{6,12})$/;
     let reclamoConsultado = null;
+    let sincronizandoReclamos = false;
 
     function escaparTexto(valor) {
       return String(valor ?? '')
@@ -678,20 +800,32 @@
       actualizarBannerRespuestas();
     }
 
-    function renderizarListaMisReclamos() {
-      if (!listaMisReclamosEl || !boxMisReclamos) return;
-      const lista = leerListaReclamos();
-      if (lista.length === 0) {
-        boxMisReclamos.classList.add('hidden');
-        listaMisReclamosEl.innerHTML = '';
-        return;
-      }
-      boxMisReclamos.classList.remove('hidden');
-      listaMisReclamosEl.innerHTML = lista.map((it) => {
+    function contarReclamosNoVistos(lista = leerListaReclamos()) {
+      return lista.filter((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido).length;
+    }
+
+    function actualizarBadgesReclamos(cantidad = contarReclamosNoVistos()) {
+      [badgeNotifRec, badgeCardReclamos, badgeSidebarReclamos].forEach((el) => {
+        if (!el) return;
+        if (cantidad > 0) {
+          el.textContent = `+${cantidad}`;
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+    }
+
+    function renderizarListaEn(contenedor, lista) {
+      if (!contenedor) return;
+      contenedor.innerHTML = lista.map((it) => {
         const atendido = it.estado === 'ATENDIDO';
         const badge = atendido
           ? '<span class="badge badge-success" style="font-size:10px;">ATENDIDO</span>'
           : '<span class="badge badge-warning" style="font-size:10px;">PENDIENTE</span>';
+        const origen = it.origen === 'servidor'
+          ? '<span class="badge badge-secondary" style="font-size:10px;">MI CUENTA</span>'
+          : '';
         const resumen = atendido && it.respuesta
           ? `<div style="margin-top:4px; font-size:12px; color:#047857;"><strong>Respuesta:</strong> ${escaparTexto(String(it.respuesta).slice(0, 120))}${String(it.respuesta).length > 120 ? '…' : ''}</div>`
           : '';
@@ -701,6 +835,7 @@
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong class="mono" style="font-size:13px;">${escaparTexto(it.codigo)}</strong>
                 ${badge}
+                ${origen}
                 ${!it.vistoAtendido && atendido ? '<span class="badge badge-danger" style="font-size:10px;">NUEVO</span>' : ''}
               </div>
               ${resumen}
@@ -710,7 +845,7 @@
         `;
       }).join('');
 
-      listaMisReclamosEl.querySelectorAll('.btn-ver-reclamo-guardado').forEach((btn) => {
+      contenedor.querySelectorAll('.btn-ver-reclamo-guardado').forEach((btn) => {
         btn.addEventListener('click', () => {
           const codigo = btn.getAttribute('data-codigo') || '';
           const doc = btn.getAttribute('data-doc') || '';
@@ -718,41 +853,159 @@
           const dEl = document.getElementById('cons-rec-doc');
           if (cEl) cEl.value = codigo;
           if (dEl) dEl.value = doc;
+          abrirModalConsultaReclamo();
           cargarReclamoPublico(codigo, doc);
         });
       });
     }
 
-    function actualizarBannerRespuestas() {
-      if (!bannerRespuesta) return;
+    function renderizarListaMisReclamos() {
       const lista = leerListaReclamos();
-      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
-      if (!pendiente) {
-        bannerRespuesta.classList.add('hidden');
-        if (badgeNotifRec) badgeNotifRec.classList.add('hidden');
+      if (lista.length === 0) {
+        if (boxMisReclamos) boxMisReclamos.classList.add('hidden');
+        if (listaMisReclamosEl) listaMisReclamosEl.innerHTML = '';
+        if (listaMisReclamosPanel) listaMisReclamosPanel.innerHTML = '';
+        if (boxSinReclamosPanel) boxSinReclamosPanel.classList.remove('hidden');
         return;
       }
-      bannerRespuesta.classList.remove('hidden');
-      if (bannerRespuestaTexto) {
-        const respuesta = String(pendiente.respuesta || '');
-        bannerRespuestaTexto.textContent = respuesta
-          ? `Reclamo ${pendiente.codigo}: “${respuesta.slice(0, 140)}${respuesta.length > 140 ? '…' : ''}”`
-          : `El reclamo ${pendiente.codigo} ya tiene respuesta de Cochera SP.`;
+      if (boxMisReclamos) boxMisReclamos.classList.remove('hidden');
+      if (boxSinReclamosPanel) boxSinReclamosPanel.classList.add('hidden');
+      renderizarListaEn(listaMisReclamosEl, lista);
+      renderizarListaEn(listaMisReclamosPanel, lista);
+    }
+
+    function actualizarBannerRespuestas() {
+      const lista = leerListaReclamos();
+      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      const banners = [
+        [bannerRespuesta, bannerRespuestaTexto],
+        [bannerRespuestaDashboard, bannerRespuestaDashboardTexto],
+        [bannerRespuestaPanel, bannerRespuestaPanelTexto]
+      ];
+
+      if (!pendiente) {
+        banners.forEach(([box]) => { if (box) box.classList.add('hidden'); });
+        actualizarBadgesReclamos(0);
+        return;
       }
+
+      const respuesta = String(pendiente.respuesta || '');
+      const texto = respuesta
+        ? `Reclamo ${pendiente.codigo}: “${respuesta.slice(0, 140)}${respuesta.length > 140 ? '…' : ''}”`
+        : `El reclamo ${pendiente.codigo} ya tiene respuesta de Cochera SP.`;
+      banners.forEach(([box, textoEl]) => {
+        if (!box) return;
+        box.classList.remove('hidden');
+        if (textoEl) textoEl.textContent = texto;
+      });
+      actualizarBadgesReclamos(contarReclamosNoVistos(lista));
+    }
+
+    function abrirRespuestaPendiente() {
+      const pendiente = leerListaReclamos().find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      if (!pendiente) {
+        abrirModalConsultaReclamo();
+        return;
+      }
+      const cEl = document.getElementById('cons-rec-codigo');
+      const dEl = document.getElementById('cons-rec-doc');
+      if (cEl) cEl.value = pendiente.codigo;
+      if (dEl) dEl.value = pendiente.doc;
+      abrirModalConsultaReclamo();
+      cargarReclamoPublico(pendiente.codigo, pendiente.doc);
+    }
+
+    async function asegurarDniSesion() {
+      if (!window.sesionActual || !window.sesionActual.rol) return null;
+      let dni = String(window.sesionActual.dni || '').trim().toUpperCase();
+      if (dni) return dni;
+      try {
+        const ses = await window.pedirApi('/api/auth/sesion');
+        dni = String(ses?.dni || '').trim().toUpperCase();
+        if (dni) {
+          window.sesionActual.dni = dni;
+          try {
+            const guardada = JSON.parse(localStorage.getItem('cochera_sesion') || 'null');
+            if (guardada && guardada.token) {
+              guardada.dni = dni;
+              localStorage.setItem('cochera_sesion', JSON.stringify(guardada));
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+      return dni || null;
+    }
+
+    async function sincronizarReclamosServidor() {
+      if (sincronizandoReclamos || !window.sesionActual || !window.sesionActual.rol) {
+        actualizarBannerRespuestas();
+        return;
+      }
+      const dni = await asegurarDniSesion();
+      if (!dni) {
+        actualizarBannerRespuestas();
+        return;
+      }
+
+      sincronizandoReclamos = true;
+      try {
+        const data = await window.pedirApi('/api/mis-reclamos');
+        const remotos = Array.isArray(data?.reclamos) ? data.reclamos : [];
+        const lista = leerListaReclamos();
+        const porCodigo = new Map(lista.map((it) => [it.codigo, it]));
+
+        for (const rec of remotos) {
+          const existente = porCodigo.get(rec.codigo);
+          porCodigo.set(rec.codigo, {
+            codigo: rec.codigo,
+            doc: dni,
+            estado: rec.estado,
+            respuesta: rec.respuestaProveedor || null,
+            vistoAtendido: existente ? Boolean(existente.vistoAtendido) : false,
+            origen: 'servidor'
+          });
+        }
+
+        const fusionada = Array.from(porCodigo.values())
+          .sort((a, b) => String(b.codigo).localeCompare(String(a.codigo)));
+        guardarListaReclamos(fusionada);
+      } catch (_) {
+      } finally {
+        sincronizandoReclamos = false;
+      }
+
+      actualizarBannerRespuestas();
+      renderizarListaMisReclamos();
+      avisarRespuestaNueva();
+    }
+
+    function avisarRespuestaNueva(lista = leerListaReclamos()) {
+      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      if (!pendiente || typeof window.mostrarToast !== 'function') return;
+      try {
+        const clave = `cochera_toast_reclamo_${pendiente.codigo}`;
+        if (sessionStorage.getItem(clave)) return;
+        sessionStorage.setItem(clave, '1');
+        const respuesta = String(pendiente.respuesta || '').trim();
+        window.mostrarToast(respuesta
+          ? `Respuesta de Cochera SP: ${respuesta.slice(0, 180)}${respuesta.length > 180 ? '…' : ''}`
+          : `Tienes una respuesta nueva en tu reclamo ${pendiente.codigo}.`);
+      } catch (_) {}
     }
 
     async function verificarRespuestasReclamosGuardados() {
+      await sincronizarReclamosServidor();
+
       const lista = leerListaReclamos();
       if (lista.length === 0) {
         actualizarBannerRespuestas();
         return;
       }
 
-      let nuevos = 0;
       const actualizada = [...lista];
       for (let i = 0; i < lista.length && i < 5; i += 1) {
         const item = lista[i];
-        if (!item || !item.codigo || !item.doc) continue;
+        if (!item || !item.codigo || !item.doc || item.origen === 'servidor') continue;
         try {
           const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(item.codigo)}&doc=${encodeURIComponent(item.doc)}`);
           if (!resp.ok) continue;
@@ -768,33 +1021,12 @@
               vistoAtendido: rec.estado === 'ATENDIDO' ? Boolean(actualizada[idx].vistoAtendido) : false
             };
           }
-          if (rec.estado === 'ATENDIDO' && !item.vistoAtendido) nuevos += 1;
         } catch (_) {}
       }
       guardarListaReclamos(actualizada);
-      if (badgeNotifRec) {
-        if (nuevos > 0) {
-          badgeNotifRec.textContent = `+${nuevos}`;
-          badgeNotifRec.classList.remove('hidden');
-        } else {
-          badgeNotifRec.classList.add('hidden');
-        }
-      }
-      const pendiente = actualizada.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
-      if (pendiente && typeof window.mostrarToast === 'function') {
-        try {
-          const clave = `cochera_toast_reclamo_${pendiente.codigo}`;
-          if (!sessionStorage.getItem(clave)) {
-            sessionStorage.setItem(clave, '1');
-            const respuesta = String(pendiente.respuesta || '').trim();
-            window.mostrarToast(respuesta
-              ? `Respuesta de Cochera SP: ${respuesta.slice(0, 180)}${respuesta.length > 180 ? '…' : ''}`
-              : `Tienes una respuesta nueva en tu reclamo ${pendiente.codigo}.`);
-          }
-        } catch (_) {}
-      }
       actualizarBannerRespuestas();
       renderizarListaMisReclamos();
+      avisarRespuestaNueva(actualizada);
     }
 
     function validarCamposConsulta(codigo, doc) {
@@ -819,7 +1051,7 @@
       if (!REGEX_DOCUMENTO_RECLAMO.test(doc)) {
         valido = false;
         if (fbDoc) {
-          fbDoc.textContent = 'Use DNI de 8 dígitos, RUC de 11 o CE/pasaporte de 8 a 12 caracteres. No se aceptan montos ni símbolos.';
+          fbDoc.textContent = 'Use DNI de 8 dígitos, RUC de 11, CE de 8 a 12 o pasaporte de 6 a 12 caracteres. No se aceptan montos, espacios ni símbolos.';
           fbDoc.classList.add('visible');
         }
       }
@@ -952,7 +1184,21 @@
       btnAbrirConsultaRec.addEventListener('click', abrirModalConsultaReclamo);
     }
     if (btnVerRespuestaReclamo) {
-      btnVerRespuestaReclamo.addEventListener('click', abrirModalConsultaReclamo);
+      btnVerRespuestaReclamo.addEventListener('click', abrirRespuestaPendiente);
+    }
+    if (btnVerRespuestaDashboard) {
+      btnVerRespuestaDashboard.addEventListener('click', abrirRespuestaPendiente);
+    }
+    if (btnVerRespuestaPanel) {
+      btnVerRespuestaPanel.addEventListener('click', abrirRespuestaPendiente);
+    }
+    const cardReclamoNuevo = document.getElementById('card-reclamo-nuevo');
+    if (cardReclamoNuevo) {
+      cardReclamoNuevo.addEventListener('click', abrirModalReclamo);
+    }
+    const cardReclamoConsultar = document.getElementById('card-reclamo-consultar');
+    if (cardReclamoConsultar) {
+      cardReclamoConsultar.addEventListener('click', abrirModalConsultaReclamo);
     }
     if (btnCerrarConsultaRec && modalConsultaRec) {
       btnCerrarConsultaRec.addEventListener('click', () => modalConsultaRec.classList.add('hidden'));
@@ -1093,11 +1339,27 @@
       if (pollingReclamosTimer) return;
       pollingReclamosTimer = setInterval(() => {
         if (document.visibilityState !== 'visible') return;
-        if (leerListaReclamos().length > 0) {
-          verificarRespuestasReclamosGuardados();
-        }
+        verificarRespuestasReclamosGuardados();
       }, 30000);
     }
+
+    window.reclamosModulo = {
+      abrirRegistro: abrirModalReclamo,
+      abrirConsulta: abrirModalConsultaReclamo,
+      abrirRespuestaPendiente,
+      iniciarPanel: () => {
+        renderizarListaMisReclamos();
+        actualizarBannerRespuestas();
+        sincronizarReclamosServidor();
+      },
+      sincronizar: sincronizarReclamosServidor,
+      limpiarSesion: () => {
+        const locales = leerListaReclamos().filter((it) => it && it.origen !== 'servidor');
+        guardarListaReclamos(locales);
+        actualizarBannerRespuestas();
+        renderizarListaMisReclamos();
+      }
+    };
 
     verificarRespuestasReclamosGuardados();
     iniciarPollingReclamos();

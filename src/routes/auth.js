@@ -95,6 +95,7 @@ router.post('/registro-conductor', async (req, res) => {
       usuario: creado.usuario,
       nombre: creado.nombre,
       rol: creado.rol,
+      dni: creado.dni,
       correo: creado.correo,
       token: firmarToken(creado),
       expiraEnHoras: Number(process.env.AUTH_TTL_HORAS) || 8
@@ -142,6 +143,7 @@ router.post('/login', async (req, res) => {
       usuario: encontrado.usuario,
       nombre: encontrado.nombre,
       rol: encontrado.rol,
+      dni: encontrado.dni,
       token: firmarToken(encontrado),
       expiraEnHoras: Number(process.env.AUTH_TTL_HORAS) || 8
     });
@@ -201,6 +203,7 @@ router.get('/sesion', autenticar, (req, res) => {
     usuario: req.sesion.usuario,
     nombre: req.sesion.nombre,
     rol: req.sesion.rol,
+    dni: req.sesion.dni || null,
     expiraEn: new Date(req.sesion.exp).toISOString()
   });
 });

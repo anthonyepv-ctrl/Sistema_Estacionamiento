@@ -816,7 +816,8 @@ async function ejecutarAuditoriaBatalla() {
         servicio: 'Reserva web',
         montoReclamado: 4.7,
         detalle: 'Demora en validación de comprobante de prueba.',
-        pedido: 'Emitir respuesta formal dentro del plazo.'
+        pedido: 'Emitir respuesta formal dentro del plazo.',
+        aceptoPrivacidad: true
       })
     });
     assert.strictEqual(rRecOk.status, 201, `CP-AUD-12: POST reclamo falló (${JSON.stringify(rRecOk.data)})`);
