@@ -366,7 +366,10 @@
         elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
       }
       if (elDisc && data.discapacidad) {
-        elDisc.textContent = `${discLib} libre(s)`;
+        const discCap = Number(data.discapacidad.capacidad) || 0;
+        elDisc.textContent = discLib === 0 && discCap > 0
+          ? `0 / ${discCap}`
+          : `${discLib} libre(s)`;
         elDisc.style.color = discLib === 0 ? '#DC2626' : '#1E3A8A';
       }
       if (elMotos && data.motos) {

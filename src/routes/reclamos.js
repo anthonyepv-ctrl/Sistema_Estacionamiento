@@ -25,6 +25,38 @@ function textoLimpio(valor, min, max) {
   return limpio;
 }
 
+function normalizarCodigo(valor) {
+  return typeof valor === 'string' ? valor.trim().toUpperCase() : '';
+}
+
+function documentoCoincide(reclamo, doc) {
+  const docConsumidor = String(reclamo.numeroDocumento || '').trim().toUpperCase();
+  const docApoderado = String(reclamo.documentoApoderado || '').trim().toUpperCase();
+  return doc === docConsumidor || (Boolean(reclamo.esMenorEdad) && doc === docApoderado);
+}
+
+function reclamoPublico(reclamo) {
+  const fechaLimiteRespuesta = calcularFechaLimiteHabilPeru(reclamo.creadoEn, 15);
+  return {
+    codigo: reclamo.codigo,
+    tipo: reclamo.tipo,
+    tipoBien: reclamo.tipoBien,
+    nombreConsumidor: reclamo.nombreConsumidor,
+    servicio: reclamo.servicio,
+    montoReclamado: reclamo.montoReclamado !== null ? Number(reclamo.montoReclamado) : null,
+    detalle: reclamo.detalle,
+    pedido: reclamo.pedido,
+    estado: reclamo.estado,
+    creadoEn: reclamo.creadoEn,
+    fechaLimiteRespuesta,
+    diasHabilesRestantes: reclamo.estado === 'ATENDIDO' ? 0 : contarDiasHabilesRestantesPeru(fechaLimiteRespuesta),
+    respuestaProveedor: reclamo.respuestaProveedor || null,
+    fechaRespuesta: reclamo.fechaRespuesta || null,
+    puedeEditar: reclamo.estado === 'PENDIENTE',
+    puedeEliminar: reclamo.estado === 'PENDIENTE'
+  };
+}
+
 publicoReclamosRouter.post('/', async (req, res) => {
   const body = req.body || {};
   const tipo = typeof body.tipo === 'string' ? body.tipo.trim().toUpperCase() : '';
@@ -174,46 +206,108 @@ publicoReclamosRouter.post('/', async (req, res) => {
   }
 });
 
-publicoReclamosRouter.get('/consultar', async (req, res) => {
-  const codigo = typeof req.query.codigo === 'string' ? req.query.codigo.trim().toUpperCase() : '';
-  const doc = typeof req.query.doc === 'string' ? req.query.doc.trim().toUpperCase() : '';
+const REGEX_CODIGO_RECLAMO = /^LR-\d{4}-\d{4,}$/;
+const REGEX_DOCUMENTO_CONSULTA = /^(?:\d{8}|\d{11}|[A-Z0-9]{8,12})$/;
 
-  if (!/^LR-\d{4}-\d{4,}$/.test(codigo)) {
-    return res.status(400).json({ error: 'Ingrese un código de reclamo válido (ej. LR-2026-0001).' });
+publicoReclamosRouter.get('/consultar', async (req, res) => {
+  const codigo = normalizarCodigo(req.query.codigo);
+  const doc = normalizarCodigo(req.query.doc);
+
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Ingrese un código de reclamo válido (ej. LR-2026-0001). Solo se admiten letras, números y guiones.' });
   }
-  if (!doc || doc.length < 6 || doc.length > 15) {
-    return res.status(400).json({ error: 'Ingrese el número de documento registrado en la hoja de reclamación.' });
+  if (!REGEX_DOCUMENTO_CONSULTA.test(doc)) {
+    return res.status(400).json({ error: 'Ingrese un documento válido: DNI de 8 dígitos, RUC de 11 dígitos o carné/pasaporte de 8 a 12 caracteres. No se aceptan montos ni símbolos.' });
   }
 
   try {
     const reclamo = await prisma.reclamo.findUnique({ where: { codigo } });
-    if (!reclamo) {
-      return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
-    }
-    const docCons = String(reclamo.numeroDocumento || '').trim().toUpperCase();
-    const docApod = String(reclamo.documentoApoderado || '').trim().toUpperCase();
-    if (doc !== docCons && (!reclamo.esMenorEdad || doc !== docApod)) {
+    if (!reclamo || !documentoCoincide(reclamo, doc)) {
       return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
     }
 
-    const fechaLimiteRespuesta = calcularFechaLimiteHabilPeru(reclamo.creadoEn, 15);
-    return res.json({
-      reclamo: {
-        codigo: reclamo.codigo,
-        tipo: reclamo.tipo,
-        tipoBien: reclamo.tipoBien,
-        servicio: reclamo.servicio,
-        estado: reclamo.estado,
-        creadoEn: reclamo.creadoEn,
-        fechaLimiteRespuesta,
-        diasHabilesRestantes: reclamo.estado === 'ATENDIDO' ? 0 : contarDiasHabilesRestantesPeru(fechaLimiteRespuesta),
-        respuestaProveedor: reclamo.respuestaProveedor || null,
-        fechaRespuesta: reclamo.fechaRespuesta || null
-      }
-    });
+    return res.json({ reclamo: reclamoPublico(reclamo) });
   } catch (error) {
     console.error('Error al consultar reclamo público:', error);
     return res.status(500).json({ error: 'No se pudo consultar el estado de la hoja de reclamación.' });
+  }
+});
+
+publicoReclamosRouter.patch('/:codigo', async (req, res) => {
+  const codigo = normalizarCodigo(req.params.codigo);
+  const body = req.body || {};
+  const doc = normalizarCodigo(body.doc);
+
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Código de reclamo inválido.' });
+  }
+  if (!REGEX_DOCUMENTO_CONSULTA.test(doc)) {
+    return res.status(400).json({ error: 'Ingrese un documento válido para modificar la hoja de reclamación.' });
+  }
+
+  const detalle = body.detalle !== undefined ? textoLimpio(body.detalle, 10, 1000) : undefined;
+  const pedido = body.pedido !== undefined ? textoLimpio(body.pedido, 5, 500) : undefined;
+  if (detalle === undefined && pedido === undefined) {
+    return res.status(400).json({ error: 'Indique el detalle o el pedido que desea modificar.' });
+  }
+  if (detalle === null || (detalle !== undefined && !tieneLetrasReales(detalle, 3))) {
+    return res.status(400).json({ error: 'El detalle debe tener entre 10 y 1000 caracteres y texto válido.' });
+  }
+  if (pedido === null || (pedido !== undefined && !tieneLetrasReales(pedido, 2))) {
+    return res.status(400).json({ error: 'El pedido debe tener entre 5 y 500 caracteres y texto válido.' });
+  }
+
+  try {
+    const reclamo = await prisma.reclamo.findUnique({ where: { codigo } });
+    if (!reclamo || !documentoCoincide(reclamo, doc)) {
+      return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
+    }
+    if (reclamo.estado !== 'PENDIENTE') {
+      return res.status(409).json({ error: 'Solo se puede modificar una hoja de reclamación mientras está pendiente de respuesta.' });
+    }
+
+    const actualizado = await prisma.reclamo.update({
+      where: { id: reclamo.id },
+      data: {
+        ...(detalle !== undefined ? { detalle } : {}),
+        ...(pedido !== undefined ? { pedido } : {})
+      }
+    });
+    return res.json({
+      reclamo: reclamoPublico(actualizado),
+      mensaje: `Hoja de reclamación ${actualizado.codigo} actualizada correctamente.`
+    });
+  } catch (error) {
+    console.error('Error al modificar reclamo público:', error);
+    return res.status(500).json({ error: 'No se pudo modificar la hoja de reclamación.' });
+  }
+});
+
+publicoReclamosRouter.delete('/:codigo', async (req, res) => {
+  const codigo = normalizarCodigo(req.params.codigo);
+  const doc = normalizarCodigo(req.query.doc || req.body?.doc);
+
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Código de reclamo inválido.' });
+  }
+  if (!REGEX_DOCUMENTO_CONSULTA.test(doc)) {
+    return res.status(400).json({ error: 'Ingrese un documento válido para eliminar la hoja de reclamación.' });
+  }
+
+  try {
+    const reclamo = await prisma.reclamo.findUnique({ where: { codigo } });
+    if (!reclamo || !documentoCoincide(reclamo, doc)) {
+      return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
+    }
+    if (reclamo.estado !== 'PENDIENTE') {
+      return res.status(409).json({ error: 'Solo se puede eliminar una hoja de reclamación mientras está pendiente de respuesta.' });
+    }
+
+    await prisma.reclamo.delete({ where: { id: reclamo.id } });
+    return res.json({ mensaje: `Hoja de reclamación ${codigo} eliminada correctamente.`, codigo });
+  } catch (error) {
+    console.error('Error al eliminar reclamo público:', error);
+    return res.status(500).json({ error: 'No se pudo eliminar la hoja de reclamación.' });
   }
 });
 

@@ -2270,6 +2270,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const formUsuarioAdmin = document.getElementById('form-usuario-admin');
   const formCambiarContrasena = document.getElementById('form-cambiar-contrasena');
   const tbodyReclamosAdmin = document.getElementById('tbody-reclamos-admin');
+  let reclamosAdminCache = [];
 
   if (cardModuloUsuarios) {
     cardModuloUsuarios.addEventListener('click', () => {
@@ -2384,6 +2385,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const listaReclamos = Array.isArray(resReclamos?.reclamos) ? resReclamos.reclamos : [];
+      reclamosAdminCache = listaReclamos;
       if (tbodyReclamosAdmin) {
         if (listaReclamos.length === 0) {
           tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6">Sin reclamos ni quejas registrados.</td></tr>';
@@ -2407,10 +2409,15 @@ document.addEventListener('DOMContentLoaded', () => {
               <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
               <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
               <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
-              <td>${window.escaparHtml(r.detalle)}${r.respuestaProveedor ? `<br><small style="color:#065F46;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</small>` : ''}</td>
+              <td style="white-space: normal; min-width: 260px;">
+                <div style="font-size: 12px; color: #475569;"><strong>Mensaje:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.detalle)}</span></div>
+                <div style="font-size: 12px; color: #475569; margin-top: 4px;"><strong>Pedido:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.pedido || '—')}</span></div>
+                ${r.respuestaProveedor ? `<div style="font-size: 12px; color: #065F46; margin-top: 6px; background: #ECFDF5; border-radius: 6px; padding: 5px 7px;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</div>` : ''}
+              </td>
               <td>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
                   <span class="badge ${r.estado === 'ATENDIDO' ? 'badge-success' : 'badge-danger'}">${window.escaparHtml(r.estado)}</span>
+                  <button type="button" class="btn btn-secondary btn-sm btn-ver-hoja-reclamo" data-id="${Number(r.id)}">Ver hoja completa</button>
                   <button type="button" class="btn btn-secondary btn-sm btn-estado-reclamo"
                     data-id="${Number(r.id)}" data-codigo="${window.escaparHtml(r.codigo)}" data-estado="${window.escaparHtml(r.estado)}" data-respuesta="${window.escaparHtml(r.respuestaProveedor || '')}">
                     ${r.estado === 'ATENDIDO' ? 'Reabrir' : 'Marcar atendido'}
@@ -2447,6 +2454,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 mostrarToast(err.message, true);
                 boton.disabled = false;
               }
+            });
+          });
+
+          tbodyReclamosAdmin.querySelectorAll('.btn-ver-hoja-reclamo').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              const id = Number(e.currentTarget.getAttribute('data-id'));
+              const rec = reclamosAdminCache.find((x) => Number(x.id) === id);
+              if (rec) abrirModalDetalleReclamo(rec);
             });
           });
         }
@@ -2573,7 +2588,61 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalResponderReclamo = document.getElementById('modal-responder-reclamo');
   const formResponderReclamo = document.getElementById('form-responder-reclamo');
   const respRecErrorEl = document.getElementById('resp-rec-error');
+  const respRecResumenEl = document.getElementById('resp-rec-resumen');
   const btnCancelarRespRec = document.getElementById('btn-cancelar-resp-rec');
+  const modalDetalleReclamo = document.getElementById('modal-detalle-reclamo');
+  const detRecContenido = document.getElementById('det-rec-contenido');
+  const detRecCodigoLabel = document.getElementById('det-rec-codigo-label');
+  const btnCerrarDetalleReclamo = document.getElementById('btn-cerrar-detalle-reclamo');
+  const btnCerrarDetalleReclamoX = document.getElementById('btn-cerrar-detalle-reclamo-x');
+
+  function abrirModalDetalleReclamo(rec) {
+    if (!modalDetalleReclamo || !detRecContenido || !rec) return;
+    const esc = window.escaparHtml;
+    const monto = rec.montoReclamado !== null && rec.montoReclamado !== undefined
+      ? `S/ ${Number(rec.montoReclamado).toFixed(2)}`
+      : '—';
+    if (detRecCodigoLabel) {
+      detRecCodigoLabel.textContent = `Hoja ${rec.codigo || '—'} · ${rec.tipo || ''}`;
+    }
+    detRecContenido.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-bottom: 10px;">
+        <div><strong>Estado:</strong> ${esc(rec.estado || '—')}</div>
+        <div><strong>Fecha:</strong> ${esc(formatearFechaHoraLima(rec.creadoEn))}</div>
+        <div><strong>Consumidor:</strong> ${esc(rec.nombreConsumidor || '—')}</div>
+        <div><strong>Documento:</strong> ${esc(`${rec.tipoDocumento || ''} ${rec.numeroDocumento || ''}`)}</div>
+        <div><strong>Correo:</strong> ${esc(rec.correo || '—')}</div>
+        <div><strong>Teléfono:</strong> ${esc(rec.telefono || '—')}</div>
+        <div><strong>Servicio:</strong> ${esc(rec.servicio || '—')}</div>
+        <div><strong>Monto reclamado:</strong> ${esc(monto)}</div>
+        <div style="grid-column: 1 / -1;"><strong>Domicilio:</strong> ${esc(rec.domicilio || '—')}</div>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Mensaje del usuario</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.detalle || '—')}</p>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Pedido concreto</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.pedido || '—')}</p>
+      </div>
+      <div style="background: ${rec.respuestaProveedor ? '#ECFDF5' : '#FFFBEB'}; border: 1px solid ${rec.respuestaProveedor ? '#A7F3D0' : '#FDE68A'}; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Respuesta del proveedor</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.respuestaProveedor || 'Aún pendiente de respuesta.')}</p>
+      </div>
+    `;
+    modalDetalleReclamo.classList.remove('hidden');
+  }
+
+  function cerrarModalDetalleReclamo() {
+    if (modalDetalleReclamo) modalDetalleReclamo.classList.add('hidden');
+  }
+
+  if (btnCerrarDetalleReclamo) {
+    btnCerrarDetalleReclamo.addEventListener('click', cerrarModalDetalleReclamo);
+  }
+  if (btnCerrarDetalleReclamoX) {
+    btnCerrarDetalleReclamoX.addEventListener('click', cerrarModalDetalleReclamo);
+  }
 
   function limpiarErrorRespRec() {
     if (respRecErrorEl) {
@@ -2594,8 +2663,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const idEl = document.getElementById('resp-rec-id');
     const lblEl = document.getElementById('resp-rec-codigo-label');
     const txtEl = document.getElementById('resp-rec-texto');
+    const rec = reclamosAdminCache.find((x) => Number(x.id) === Number(id));
     if (idEl) idEl.value = String(id || '');
-    if (lblEl) lblEl.textContent = `Hoja de reclamación: ${codigo || '—'}`;
+    if (lblEl) {
+      lblEl.textContent = rec
+        ? `Hoja ${rec.codigo} · ${rec.nombreConsumidor} · ${rec.tipo || ''}`
+        : `Hoja de reclamación: ${codigo || '—'}`;
+    }
+    if (respRecResumenEl) {
+      if (rec) {
+        const esc = window.escaparHtml;
+        respRecResumenEl.innerHTML = `
+          <div style="font-weight: 700; color: #1E3A8A; margin-bottom: 6px;">Mensaje que escribió el usuario</div>
+          <p style="margin: 0; white-space: pre-wrap;">${esc(rec.detalle || '—')}</p>
+          <div style="font-weight: 700; color: #1E3A8A; margin: 8px 0 4px 0;">Pedido concreto</div>
+          <p style="margin: 0; white-space: pre-wrap;">${esc(rec.pedido || '—')}</p>
+          <div class="caption" style="margin-top: 8px;">${esc(`${rec.servicio || ''} · ${rec.correo || ''} · ${rec.telefono || ''}`)}</div>
+        `;
+      } else {
+        respRecResumenEl.textContent = 'No se pudo cargar el mensaje del usuario. Cierre el modal y vuelva a abrirlo desde la tabla.';
+      }
+    }
     if (txtEl) txtEl.value = respuestaProveedor || '';
     modalResponderReclamo.classList.remove('hidden');
     if (txtEl) txtEl.focus();

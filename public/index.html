@@ -216,6 +216,7 @@
         </div>
         <button type="button" id="btn-cerrar-modal-resp-rec-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
+      <div id="resp-rec-resumen" style="margin-top: 14px; padding: 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; line-height: 1.5;"></div>
       <form id="form-responder-reclamo" novalidate style="margin-top: 14px;">
         <input type="hidden" id="resp-rec-id">
         <div class="form-group">
@@ -228,6 +229,22 @@
           <button type="submit" id="btn-guardar-resp-rec" class="btn btn-primary">Confirmar y Marcar Atendido</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="modal-detalle-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-detalle-reclamo">
+    <div class="modal-card" style="max-width: 680px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+        <div>
+          <h3 id="titulo-detalle-reclamo" style="margin: 0;">Hoja de Reclamación</h3>
+          <p class="caption" id="det-rec-codigo-label" style="margin-top: 2px;">—</p>
+        </div>
+        <button type="button" id="btn-cerrar-detalle-reclamo-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
+      </div>
+      <div id="det-rec-contenido" style="margin-top: 12px; font-size: 13px; line-height: 1.6;"></div>
+      <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+        <button type="button" id="btn-cerrar-detalle-reclamo" class="btn btn-secondary">Cerrar</button>
+      </div>
     </div>
   </div>
 
@@ -1913,41 +1930,96 @@
                 <span id="badge-notificacion-reclamo" class="badge badge-danger mono hidden" style="margin-left: 6px; font-size: 11px;">+1</span>
               </button>
             </div>
+            <div id="banner-respuesta-reclamo" class="hidden" role="status" aria-live="polite" style="margin-top: 10px; padding: 12px 14px; background: #ECFDF5; border: 2px solid #10B981; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div>
+                <strong style="color: #065F46; font-size: 14px;">✅ Tienes una respuesta nueva en tu reclamo</strong>
+                <p id="banner-respuesta-texto" class="caption" style="margin: 3px 0 0 0; color: #047857;">—</p>
+              </div>
+              <button type="button" id="btn-ver-respuesta-reclamo" class="btn btn-primary btn-sm">Ver respuesta completa</button>
+            </div>
           </div>
         </div>
       </footer>
 
       <!-- Modal simple de Consulta de Respuesta de Reclamo (UPAO-4) -->
       <div id="modal-consultar-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-consulta-reclamo">
-        <div class="modal-card" style="max-width: 480px;">
+        <div class="modal-card" style="max-width: 640px; max-height: 90vh; overflow-y: auto;">
           <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
             <h3 id="titulo-modal-consulta-reclamo" style="margin: 0;">Consultar Respuesta de Reclamo</h3>
             <button type="button" id="btn-cerrar-consulta-reclamo" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">✕</button>
           </div>
-          <p class="caption" style="margin-top: 6px;">Ingrese el código correlativo de su constancia (ej. LR-2026-0001) y su número de documento.</p>
-          <form id="form-consultar-reclamo" novalidate style="margin-top: 12px;">
+          <p class="caption" style="margin-top: 6px;">Revise aquí sus reclamos guardados o ingrese el código de su constancia (ej. LR-2026-0001) y su documento de identidad.</p>
+
+          <div id="box-mis-reclamos" class="hidden" style="margin-top: 12px; padding: 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+              <strong style="font-size: 13px;">Mis reclamos guardados en este dispositivo</strong>
+              <span class="caption">Pulse “Ver respuesta” para abrir la hoja completa.</span>
+            </div>
+            <div id="lista-mis-reclamos" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+          </div>
+
+          <form id="form-consultar-reclamo" novalidate style="margin-top: 14px;">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <div class="form-group">
                 <label for="cons-rec-codigo" class="form-label"><span>Código</span><span class="required">*</span></label>
-                <input type="text" id="cons-rec-codigo" class="input-control mono" placeholder="LR-2026-0001" maxlength="20" required>
+                <input type="text" id="cons-rec-codigo" class="input-control mono" placeholder="LR-2026-0001" maxlength="20" autocomplete="off" spellcheck="false" required>
+                <div id="cons-rec-error-codigo" class="feedback-text"></div>
               </div>
               <div class="form-group">
                 <label for="cons-rec-doc" class="form-label"><span>N° Documento</span><span class="required">*</span></label>
-                <input type="text" id="cons-rec-doc" class="input-control mono" placeholder="12345678" maxlength="15" required>
+                <input type="text" id="cons-rec-doc" class="input-control mono" placeholder="DNI 8 dígitos / RUC 11" maxlength="12" autocomplete="off" spellcheck="false" required>
+                <div id="cons-rec-error-doc" class="feedback-text"></div>
               </div>
             </div>
             <div id="cons-rec-error" class="login-alert hidden" role="alert"></div>
-            <button type="submit" id="btn-buscar-consulta-reclamo" class="btn btn-primary btn-block">Consultar Estado y Respuesta</button>
+            <button type="submit" id="btn-buscar-consulta-reclamo" class="btn btn-primary btn-block">Ver Estado y Respuesta</button>
           </form>
+
           <div id="box-resultado-consulta-reclamo" class="hidden" style="margin-top: 14px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <strong class="mono" id="res-cons-codigo">—</strong>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
+              <strong class="mono" id="res-cons-codigo" style="font-size: 15px;">—</strong>
               <span class="badge" id="res-cons-estado">—</span>
             </div>
-            <div class="caption" id="res-cons-fechas" style="margin-bottom: 8px;">—</div>
-            <div id="res-cons-respuesta-box" style="background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 6px; padding: 10px; color: #065F46;">
-              <strong>Respuesta de Cochera SP:</strong>
-              <p id="res-cons-respuesta" style="margin: 4px 0 0 0;">Aún pendiente de respuesta.</p>
+            <div class="caption" id="res-cons-fechas" style="margin-bottom: 10px;">—</div>
+
+            <div id="res-cons-respuesta-box" style="background: #ECFDF5; border: 2px solid #10B981; border-radius: 8px; padding: 12px; color: #065F46;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span aria-hidden="true">✅</span>
+                <strong style="font-size: 14px;">Respuesta de Cochera SP</strong>
+              </div>
+              <p id="res-cons-respuesta" style="margin: 8px 0 0 0; font-size: 15px; font-weight: 600; white-space: pre-wrap;">Aún pendiente de respuesta.</p>
+              <small id="res-cons-fecha-respuesta" class="mono" style="display: block; margin-top: 6px; color: #047857;"></small>
+            </div>
+
+            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; margin-top: 10px;">
+              <strong style="font-size: 13px;">Tu mensaje registrado</strong>
+              <p id="res-cons-detalle" style="margin: 8px 0 0 0; white-space: pre-wrap;">—</p>
+              <p style="margin: 8px 0 0 0;"><strong>Pedido:</strong> <span id="res-cons-pedido">—</span></p>
+              <p class="caption" id="res-cons-servicio" style="margin: 6px 0 0 0;">—</p>
+            </div>
+
+            <div id="res-cons-acciones" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+              <button type="button" id="btn-editar-reclamo" class="btn btn-secondary btn-sm">Modificar mensaje</button>
+              <button type="button" id="btn-eliminar-reclamo" class="btn btn-danger btn-sm">Eliminar reclamo</button>
+              <button type="button" id="btn-quitar-reclamo-lista" class="btn btn-secondary btn-sm">Quitar de mi lista</button>
+            </div>
+            <p id="res-cons-nota-legal" class="caption" style="margin-top: 8px;"></p>
+          </div>
+
+          <div id="box-editar-reclamo" class="hidden" style="margin-top: 14px; padding: 12px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;">
+            <strong style="font-size: 13px; color: #92400E;">Modificar mi reclamo</strong>
+            <div class="form-group" style="margin-top: 10px;">
+              <label for="edit-rec-detalle" class="form-label"><span>Detalle del reclamo o queja</span><span class="required">*</span></label>
+              <textarea id="edit-rec-detalle" class="input-control textarea-nota" rows="4" maxlength="1000"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="edit-rec-pedido" class="form-label"><span>Pedido o solicitud concreta</span><span class="required">*</span></label>
+              <textarea id="edit-rec-pedido" class="input-control textarea-nota" rows="3" maxlength="500"></textarea>
+            </div>
+            <div id="edit-rec-error" class="login-alert hidden" role="alert"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+              <button type="button" id="btn-cancelar-edicion-reclamo" class="btn btn-secondary btn-sm">Cancelar</button>
+              <button type="button" id="btn-guardar-edicion-reclamo" class="btn btn-primary btn-sm">Guardar cambios</button>
             </div>
           </div>
         </div>
@@ -2093,9 +2165,10 @@
             <p style="margin: 4px 0;"><strong>Fecha:</strong> <span id="rec-constancia-fecha" class="mono">—</span></p>
             <p style="margin: 4px 0;"><strong>Fecha límite de respuesta:</strong> <span id="rec-constancia-limite" class="mono">—</span></p>
             <p class="caption" style="color: #065F46; margin-top: 8px;">La formulación del reclamo no impide acudir a otras vías ni es requisito previo para denunciar ante el INDECOPI. Imprima o guarde esta constancia como cargo de recepción (copia referencial para el correo registrado).</p>
-            <div style="display: flex; gap: 10px; margin-top: 12px;">
+            <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
+              <button type="button" id="btn-ver-reclamo-registrado" class="btn btn-primary btn-sm">Ver mi reclamo</button>
               <button type="button" id="btn-imprimir-constancia-reclamo" class="btn btn-secondary btn-sm">Imprimir Constancia</button>
-              <button type="button" id="btn-nuevo-reclamo" class="btn btn-primary btn-sm">Registrar otro</button>
+              <button type="button" id="btn-nuevo-reclamo" class="btn btn-secondary btn-sm">Registrar otro</button>
             </div>
           </div>
         </div>

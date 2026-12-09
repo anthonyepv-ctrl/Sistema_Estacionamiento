@@ -175,7 +175,11 @@
       }
       const dispDiscEl = document.getElementById('disp-discapacidad-info');
       if (dispDiscEl && data.discapacidad) {
-        dispDiscEl.textContent = `${data.discapacidad.disponibles} libre(s)`;
+        const discLibres = Number(data.discapacidad.disponibles) || 0;
+        const discCapacidad = Number(data.discapacidad.capacidad) || 0;
+        dispDiscEl.textContent = discLibres === 0 && discCapacidad > 0
+          ? `0 / ${discCapacidad}`
+          : `${discLibres} libre(s)`;
       }
 
       const heroCuposTotales = document.getElementById('hero-cupos-totales');
@@ -579,8 +583,14 @@
           if (boxConstancia) boxConstancia.classList.remove('hidden');
           try {
             const listaRecs = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
-            const arr = Array.isArray(listaRecs) ? listaRecs : [];
-            arr.unshift({ codigo: data.reclamo.codigo, doc: numeroDocumento, vistoAtendido: false });
+            const arr = (Array.isArray(listaRecs) ? listaRecs : []).filter((it) => it && it.codigo !== data.reclamo.codigo);
+            arr.unshift({
+              codigo: data.reclamo.codigo,
+              doc: numeroDocumento,
+              estado: 'PENDIENTE',
+              respuesta: null,
+              vistoAtendido: false
+            });
             localStorage.setItem('cochera_mis_reclamos', JSON.stringify(arr.slice(0, 10)));
           } catch (_) {}
           if (typeof window.mostrarToast === 'function') {
@@ -607,141 +617,490 @@
     const formConsultaRec = document.getElementById('form-consultar-reclamo');
     const errConsultaRec = document.getElementById('cons-rec-error');
     const boxResConsultaRec = document.getElementById('box-resultado-consulta-reclamo');
+    const boxMisReclamos = document.getElementById('box-mis-reclamos');
+    const listaMisReclamosEl = document.getElementById('lista-mis-reclamos');
+    const bannerRespuesta = document.getElementById('banner-respuesta-reclamo');
+    const bannerRespuestaTexto = document.getElementById('banner-respuesta-texto');
+    const btnVerRespuestaReclamo = document.getElementById('btn-ver-respuesta-reclamo');
+    const btnVerReclamoRegistrado = document.getElementById('btn-ver-reclamo-registrado');
+    const boxEditarReclamo = document.getElementById('box-editar-reclamo');
+    const btnEditarReclamo = document.getElementById('btn-editar-reclamo');
+    const btnEliminarReclamo = document.getElementById('btn-eliminar-reclamo');
+    const btnQuitarReclamoLista = document.getElementById('btn-quitar-reclamo-lista');
+    const btnGuardarEdicionReclamo = document.getElementById('btn-guardar-edicion-reclamo');
+    const btnCancelarEdicionReclamo = document.getElementById('btn-cancelar-edicion-reclamo');
+    const errEdicionReclamo = document.getElementById('edit-rec-error');
+
+    const REGEX_CODIGO_RECLAMO = /^LR-\d{4}-\d{4,}$/;
+    const REGEX_DOCUMENTO_RECLAMO = /^(?:\d{8}|\d{11}|[A-Z0-9]{8,12})$/;
+    let reclamoConsultado = null;
+
+    function escaparTexto(valor) {
+      return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function leerListaReclamos() {
+      try {
+        const lista = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
+        return Array.isArray(lista) ? lista.filter((it) => it && it.codigo && it.doc) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function guardarListaReclamos(lista) {
+      try {
+        localStorage.setItem('cochera_mis_reclamos', JSON.stringify((Array.isArray(lista) ? lista : []).slice(0, 10)));
+      } catch (_) {}
+    }
+
+    function actualizarItemReclamo(codigo, cambios) {
+      const lista = leerListaReclamos();
+      const actualizada = lista.map((it) => (it.codigo === codigo ? { ...it, ...cambios } : it));
+      guardarListaReclamos(actualizada);
+      return actualizada;
+    }
+
+    function quitarReclamoDeLista(codigo) {
+      const lista = leerListaReclamos().filter((it) => it.codigo !== codigo);
+      guardarListaReclamos(lista);
+      renderizarListaMisReclamos();
+      actualizarBannerRespuestas();
+    }
+
+    function marcarReclamoVisto(codigo) {
+      actualizarItemReclamo(codigo, { vistoAtendido: true });
+      actualizarBannerRespuestas();
+    }
+
+    function renderizarListaMisReclamos() {
+      if (!listaMisReclamosEl || !boxMisReclamos) return;
+      const lista = leerListaReclamos();
+      if (lista.length === 0) {
+        boxMisReclamos.classList.add('hidden');
+        listaMisReclamosEl.innerHTML = '';
+        return;
+      }
+      boxMisReclamos.classList.remove('hidden');
+      listaMisReclamosEl.innerHTML = lista.map((it) => {
+        const atendido = it.estado === 'ATENDIDO';
+        const badge = atendido
+          ? '<span class="badge badge-success" style="font-size:10px;">ATENDIDO</span>'
+          : '<span class="badge badge-warning" style="font-size:10px;">PENDIENTE</span>';
+        const resumen = atendido && it.respuesta
+          ? `<div style="margin-top:4px; font-size:12px; color:#047857;"><strong>Respuesta:</strong> ${escaparTexto(String(it.respuesta).slice(0, 120))}${String(it.respuesta).length > 120 ? '…' : ''}</div>`
+          : '';
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:8px; padding:8px 10px;">
+            <div style="min-width: 0;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <strong class="mono" style="font-size:13px;">${escaparTexto(it.codigo)}</strong>
+                ${badge}
+                ${!it.vistoAtendido && atendido ? '<span class="badge badge-danger" style="font-size:10px;">NUEVO</span>' : ''}
+              </div>
+              ${resumen}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm btn-ver-reclamo-guardado" data-codigo="${escaparTexto(it.codigo)}" data-doc="${escaparTexto(it.doc)}">${atendido ? 'Ver respuesta' : 'Ver estado'}</button>
+          </div>
+        `;
+      }).join('');
+
+      listaMisReclamosEl.querySelectorAll('.btn-ver-reclamo-guardado').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const codigo = btn.getAttribute('data-codigo') || '';
+          const doc = btn.getAttribute('data-doc') || '';
+          const cEl = document.getElementById('cons-rec-codigo');
+          const dEl = document.getElementById('cons-rec-doc');
+          if (cEl) cEl.value = codigo;
+          if (dEl) dEl.value = doc;
+          cargarReclamoPublico(codigo, doc);
+        });
+      });
+    }
+
+    function actualizarBannerRespuestas() {
+      if (!bannerRespuesta) return;
+      const lista = leerListaReclamos();
+      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      if (!pendiente) {
+        bannerRespuesta.classList.add('hidden');
+        if (badgeNotifRec) badgeNotifRec.classList.add('hidden');
+        return;
+      }
+      bannerRespuesta.classList.remove('hidden');
+      if (bannerRespuestaTexto) {
+        const respuesta = String(pendiente.respuesta || '');
+        bannerRespuestaTexto.textContent = respuesta
+          ? `Reclamo ${pendiente.codigo}: “${respuesta.slice(0, 140)}${respuesta.length > 140 ? '…' : ''}”`
+          : `El reclamo ${pendiente.codigo} ya tiene respuesta de Cochera SP.`;
+      }
+    }
 
     async function verificarRespuestasReclamosGuardados() {
-      let lista = [];
-      try {
-        lista = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
-      } catch (_) { lista = []; }
-      if (!Array.isArray(lista) || lista.length === 0) return;
+      const lista = leerListaReclamos();
+      if (lista.length === 0) {
+        actualizarBannerRespuestas();
+        return;
+      }
 
-      let nuevosAtendidos = 0;
-      let ultimoAtendido = null;
-      for (const item of lista.slice(0, 5)) {
-        if (!item || !item.codigo || !item.doc || item.vistoAtendido) continue;
+      let nuevos = 0;
+      const actualizada = [...lista];
+      for (let i = 0; i < lista.length && i < 5; i += 1) {
+        const item = lista[i];
+        if (!item || !item.codigo || !item.doc) continue;
         try {
           const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(item.codigo)}&doc=${encodeURIComponent(item.doc)}`);
           if (!resp.ok) continue;
           const d = await resp.json();
-          if (d?.reclamo?.estado === 'ATENDIDO') {
-            nuevosAtendidos += 1;
-            ultimoAtendido = d.reclamo.codigo;
+          const rec = d?.reclamo;
+          if (!rec) continue;
+          const idx = actualizada.findIndex((x) => x.codigo === item.codigo);
+          if (idx >= 0) {
+            actualizada[idx] = {
+              ...actualizada[idx],
+              estado: rec.estado,
+              respuesta: rec.respuestaProveedor || null,
+              vistoAtendido: rec.estado === 'ATENDIDO' ? Boolean(actualizada[idx].vistoAtendido) : false
+            };
           }
+          if (rec.estado === 'ATENDIDO' && !item.vistoAtendido) nuevos += 1;
         } catch (_) {}
       }
-
+      guardarListaReclamos(actualizada);
       if (badgeNotifRec) {
-        if (nuevosAtendidos > 0) {
-          badgeNotifRec.textContent = `+${nuevosAtendidos}`;
+        if (nuevos > 0) {
+          badgeNotifRec.textContent = `+${nuevos}`;
           badgeNotifRec.classList.remove('hidden');
         } else {
           badgeNotifRec.classList.add('hidden');
         }
       }
-      if (nuevosAtendidos > 0 && ultimoAtendido && typeof window.mostrarToast === 'function') {
-        window.mostrarToast(`Tienes una respuesta nueva en tu reclamo ${ultimoAtendido}.`);
+      const pendiente = actualizada.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      if (pendiente && typeof window.mostrarToast === 'function') {
+        try {
+          const clave = `cochera_toast_reclamo_${pendiente.codigo}`;
+          if (!sessionStorage.getItem(clave)) {
+            sessionStorage.setItem(clave, '1');
+            const respuesta = String(pendiente.respuesta || '').trim();
+            window.mostrarToast(respuesta
+              ? `Respuesta de Cochera SP: ${respuesta.slice(0, 180)}${respuesta.length > 180 ? '…' : ''}`
+              : `Tienes una respuesta nueva en tu reclamo ${pendiente.codigo}.`);
+          }
+        } catch (_) {}
+      }
+      actualizarBannerRespuestas();
+      renderizarListaMisReclamos();
+    }
+
+    function validarCamposConsulta(codigo, doc) {
+      let valido = true;
+      const fbCodigo = document.getElementById('cons-rec-error-codigo');
+      const fbDoc = document.getElementById('cons-rec-error-doc');
+      if (fbCodigo) {
+        fbCodigo.textContent = '';
+        fbCodigo.classList.remove('visible');
+      }
+      if (fbDoc) {
+        fbDoc.textContent = '';
+        fbDoc.classList.remove('visible');
+      }
+      if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+        valido = false;
+        if (fbCodigo) {
+          fbCodigo.textContent = 'Formato: LR-2026-0001 (solo letras, números y guiones).';
+          fbCodigo.classList.add('visible');
+        }
+      }
+      if (!REGEX_DOCUMENTO_RECLAMO.test(doc)) {
+        valido = false;
+        if (fbDoc) {
+          fbDoc.textContent = 'Use DNI de 8 dígitos, RUC de 11 o CE/pasaporte de 8 a 12 caracteres. No se aceptan montos ni símbolos.';
+          fbDoc.classList.add('visible');
+        }
+      }
+      return valido;
+    }
+
+    function mostrarErrorConsulta(mensaje) {
+      if (!errConsultaRec) return;
+      errConsultaRec.textContent = mensaje || '';
+      errConsultaRec.classList.toggle('hidden', !mensaje);
+    }
+
+    function pintarReclamoPublico(rec) {
+      reclamoConsultado = rec;
+      const elCod = document.getElementById('res-cons-codigo');
+      const elEst = document.getElementById('res-cons-estado');
+      const elFec = document.getElementById('res-cons-fechas');
+      const elResp = document.getElementById('res-cons-respuesta');
+      const elRespBox = document.getElementById('res-cons-respuesta-box');
+      const elRespFecha = document.getElementById('res-cons-fecha-respuesta');
+      const elDet = document.getElementById('res-cons-detalle');
+      const elPed = document.getElementById('res-cons-pedido');
+      const elServ = document.getElementById('res-cons-servicio');
+      const nota = document.getElementById('res-cons-nota-legal');
+      const atendido = rec.estado === 'ATENDIDO';
+
+      if (elCod) elCod.textContent = rec.codigo;
+      if (elEst) {
+        elEst.textContent = rec.estado;
+        elEst.className = `badge ${atendido ? 'badge-success' : 'badge-warning'}`;
+      }
+      if (elFec) {
+        const lim = /^\d{4}-\d{2}-\d{2}$/.test(rec.fechaLimiteRespuesta || '')
+          ? rec.fechaLimiteRespuesta.split('-').reverse().join('/')
+          : (rec.fechaLimiteRespuesta || '15 días hábiles');
+        elFec.textContent = atendido
+          ? `Atendido · Fecha límite legal: ${lim}`
+          : `Fecha límite legal: ${lim} (${typeof rec.diasHabilesRestantes === 'number' ? `${rec.diasHabilesRestantes} días hábiles restantes` : '15 días hábiles'})`;
+      }
+      if (elRespBox) {
+        elRespBox.style.background = atendido ? '#ECFDF5' : '#FFFBEB';
+        elRespBox.style.borderColor = atendido ? '#10B981' : '#FDE68A';
+        elRespBox.style.color = atendido ? '#065F46' : '#92400E';
+      }
+      if (elResp) {
+        elResp.textContent = atendido
+          ? (rec.respuestaProveedor || 'El proveedor marcó el reclamo como atendido. Si no visualiza el detalle, comuníquese al correo registrado.')
+          : 'Su solicitud sigue en evaluación dentro del plazo legal de 15 días hábiles.';
+      }
+      if (elRespFecha) {
+        elRespFecha.textContent = atendido && rec.fechaRespuesta
+          ? `Respondido: ${typeof window.formatearFechaHoraPeru === 'function' ? window.formatearFechaHoraPeru(rec.fechaRespuesta) : new Date(rec.fechaRespuesta).toLocaleString('es-PE', { timeZone: 'America/Lima' })}`
+          : '';
+      }
+      if (elDet) elDet.textContent = rec.detalle || '—';
+      if (elPed) elPed.textContent = rec.pedido || '—';
+      if (elServ) {
+        const monto = rec.montoReclamado !== null && rec.montoReclamado !== undefined
+          ? ` · Monto: S/ ${Number(rec.montoReclamado).toFixed(2)}`
+          : '';
+        elServ.textContent = `${rec.tipo || ''} · ${rec.servicio || ''}${monto}`;
+      }
+
+      if (btnEditarReclamo) btnEditarReclamo.classList.toggle('hidden', !rec.puedeEditar);
+      if (btnEliminarReclamo) btnEliminarReclamo.classList.toggle('hidden', !rec.puedeEliminar);
+      if (nota) {
+        nota.textContent = rec.puedeEditar
+          ? 'Mientras el reclamo esté pendiente puede modificar el detalle, el pedido o eliminarlo. También puede quitarlo de esta lista sin borrar la hoja.'
+          : 'La hoja ya fue atendida y forma parte del registro legal; no se puede modificar ni eliminar. Puede quitarla de esta lista local.';
+      }
+
+      if (boxResConsultaRec) boxResConsultaRec.classList.remove('hidden');
+      if (boxEditarReclamo) boxEditarReclamo.classList.add('hidden');
+
+      actualizarItemReclamo(rec.codigo, {
+        estado: rec.estado,
+        respuesta: rec.respuestaProveedor || null
+      });
+      if (atendido) marcarReclamoVisto(rec.codigo);
+      renderizarListaMisReclamos();
+    }
+
+    async function cargarReclamoPublico(codigo, doc) {
+      const codigoNorm = String(codigo || '').trim().toUpperCase();
+      const docNorm = String(doc || '').trim().toUpperCase();
+      if (!validarCamposConsulta(codigoNorm, docNorm)) {
+        mostrarErrorConsulta('Revise los campos marcados antes de consultar.');
+        return;
+      }
+      mostrarErrorConsulta('');
+      const btn = document.getElementById('btn-buscar-consulta-reclamo');
+      if (btn) { btn.disabled = true; btn.classList.add('loading'); }
+      try {
+        const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(codigoNorm)}&doc=${encodeURIComponent(docNorm)}`);
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || 'No se encontró la hoja de reclamación.');
+        pintarReclamoPublico(data.reclamo);
+      } catch (err) {
+        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+        mostrarErrorConsulta(err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
       }
     }
 
-    if (btnAbrirConsultaRec && modalConsultaRec) {
-      btnAbrirConsultaRec.addEventListener('click', () => {
-        if (errConsultaRec) { errConsultaRec.textContent = ''; errConsultaRec.classList.add('hidden'); }
-        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
-        try {
-          const lista = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
-          if (Array.isArray(lista) && lista.length > 0) {
-            const cEl = document.getElementById('cons-rec-codigo');
-            const dEl = document.getElementById('cons-rec-doc');
-            if (cEl && !cEl.value) cEl.value = lista[0].codigo || '';
-            if (dEl && !dEl.value) dEl.value = lista[0].doc || '';
-          }
-        } catch (_) {}
-        modalConsultaRec.classList.remove('hidden');
-      });
+    function abrirModalConsultaReclamo() {
+      if (!modalConsultaRec) return;
+      mostrarErrorConsulta('');
+      if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+      if (boxEditarReclamo) boxEditarReclamo.classList.add('hidden');
+      const lista = leerListaReclamos();
+      const cEl = document.getElementById('cons-rec-codigo');
+      const dEl = document.getElementById('cons-rec-doc');
+      if (lista.length > 0) {
+        if (cEl && !cEl.value) cEl.value = lista[0].codigo || '';
+        if (dEl && !dEl.value) dEl.value = lista[0].doc || '';
+      }
+      renderizarListaMisReclamos();
+      modalConsultaRec.classList.remove('hidden');
+
+      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
+      if (pendiente) {
+        if (cEl) cEl.value = pendiente.codigo || '';
+        if (dEl) dEl.value = pendiente.doc || '';
+        cargarReclamoPublico(pendiente.codigo, pendiente.doc);
+      }
+    }
+
+    if (btnAbrirConsultaRec) {
+      btnAbrirConsultaRec.addEventListener('click', abrirModalConsultaReclamo);
+    }
+    if (btnVerRespuestaReclamo) {
+      btnVerRespuestaReclamo.addEventListener('click', abrirModalConsultaReclamo);
     }
     if (btnCerrarConsultaRec && modalConsultaRec) {
       btnCerrarConsultaRec.addEventListener('click', () => modalConsultaRec.classList.add('hidden'));
     }
 
+    if (btnVerReclamoRegistrado) {
+      btnVerReclamoRegistrado.addEventListener('click', () => {
+        const item = leerListaReclamos()[0];
+        if (!item) return;
+        abrirModalConsultaReclamo();
+        const cEl = document.getElementById('cons-rec-codigo');
+        const dEl = document.getElementById('cons-rec-doc');
+        if (cEl) cEl.value = item.codigo;
+        if (dEl) dEl.value = item.doc;
+        cargarReclamoPublico(item.codigo, item.doc);
+      });
+    }
+
+    const inputCodigoRec = document.getElementById('cons-rec-codigo');
+    const inputDocRec = document.getElementById('cons-rec-doc');
+    if (inputCodigoRec) {
+      inputCodigoRec.addEventListener('input', () => {
+        inputCodigoRec.value = inputCodigoRec.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+      });
+    }
+    if (inputDocRec) {
+      inputDocRec.addEventListener('input', () => {
+        inputDocRec.value = inputDocRec.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      });
+    }
+
     if (formConsultaRec) {
-      formConsultaRec.addEventListener('submit', async (e) => {
+      formConsultaRec.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (errConsultaRec) { errConsultaRec.textContent = ''; errConsultaRec.classList.add('hidden'); }
-        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
         const codigo = (document.getElementById('cons-rec-codigo')?.value || '').trim().toUpperCase();
         const doc = (document.getElementById('cons-rec-doc')?.value || '').trim().toUpperCase();
-        const btn = document.getElementById('btn-buscar-consulta-reclamo');
+        cargarReclamoPublico(codigo, doc);
+      });
+    }
 
-        if (!/^LR-\d{4}-\d{4,}$/.test(codigo) || !doc) {
-          if (errConsultaRec) {
-            errConsultaRec.textContent = 'Ingrese el código (ej. LR-2026-0001) y su número de documento.';
-            errConsultaRec.classList.remove('hidden');
-          }
+    if (btnEditarReclamo) {
+      btnEditarReclamo.addEventListener('click', () => {
+        if (!reclamoConsultado || !boxEditarReclamo) return;
+        const detEl = document.getElementById('edit-rec-detalle');
+        const pedEl = document.getElementById('edit-rec-pedido');
+        if (detEl) detEl.value = reclamoConsultado.detalle || '';
+        if (pedEl) pedEl.value = reclamoConsultado.pedido || '';
+        if (errEdicionReclamo) { errEdicionReclamo.textContent = ''; errEdicionReclamo.classList.add('hidden'); }
+        boxEditarReclamo.classList.remove('hidden');
+        if (detEl) detEl.focus();
+      });
+    }
+    if (btnCancelarEdicionReclamo && boxEditarReclamo) {
+      btnCancelarEdicionReclamo.addEventListener('click', () => boxEditarReclamo.classList.add('hidden'));
+    }
+    if (btnGuardarEdicionReclamo) {
+      btnGuardarEdicionReclamo.addEventListener('click', async () => {
+        if (!reclamoConsultado) return;
+        const detalle = (document.getElementById('edit-rec-detalle')?.value || '').trim();
+        const pedido = (document.getElementById('edit-rec-pedido')?.value || '').trim();
+        const mostrarErrorEdicion = (mensaje) => {
+          if (!errEdicionReclamo) return;
+          errEdicionReclamo.textContent = mensaje;
+          errEdicionReclamo.classList.remove('hidden');
+        };
+        if (detalle.length < 10 || detalle.length > 1000 || /[<>]/.test(detalle)) {
+          mostrarErrorEdicion('El detalle debe tener entre 10 y 1000 caracteres y no puede incluir < ni >.');
           return;
         }
-        if (btn) { btn.disabled = true; btn.classList.add('loading'); }
+        if (pedido.length < 5 || pedido.length > 500 || /[<>]/.test(pedido)) {
+          mostrarErrorEdicion('El pedido debe tener entre 5 y 500 caracteres y no puede incluir < ni >.');
+          return;
+        }
+        btnGuardarEdicionReclamo.disabled = true;
+        btnGuardarEdicionReclamo.classList.add('loading');
         try {
-          const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(codigo)}&doc=${encodeURIComponent(doc)}`);
+          const doc = document.getElementById('cons-rec-doc')?.value || '';
+          const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ doc, detalle, pedido })
+          });
           const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(data.error || 'No se encontró la hoja de reclamación.');
-
-          const rec = data.reclamo;
-          const elCod = document.getElementById('res-cons-codigo');
-          const elEst = document.getElementById('res-cons-estado');
-          const elFec = document.getElementById('res-cons-fechas');
-          const elResp = document.getElementById('res-cons-respuesta');
-          const elRespBox = document.getElementById('res-cons-respuesta-box');
-
-          if (elCod) elCod.textContent = rec.codigo;
-          if (elEst) {
-            elEst.textContent = rec.estado;
-            elEst.className = `badge ${rec.estado === 'ATENDIDO' ? 'badge-success' : 'badge-warning'}`;
-          }
-          if (elFec) {
-            const lim = /^\d{4}-\d{2}-\d{2}$/.test(rec.fechaLimiteRespuesta || '')
-              ? rec.fechaLimiteRespuesta.split('-').reverse().join('/')
-              : (rec.fechaLimiteRespuesta || '15 días hábiles');
-            elFec.textContent = rec.estado === 'ATENDIDO'
-              ? `Atendido · Fecha límite legal: ${lim}`
-              : `Fecha límite legal: ${lim} (${typeof rec.diasHabilesRestantes === 'number' ? `${rec.diasHabilesRestantes} días hábiles restantes` : '15 días hábiles'})`;
-          }
-          if (elResp && elRespBox) {
-            if (rec.estado === 'ATENDIDO') {
-              elRespBox.style.background = '#ECFDF5';
-              elRespBox.style.borderColor = '#A7F3D0';
-              elRespBox.style.color = '#065F46';
-              elResp.textContent = rec.respuestaProveedor || 'Reclamo atendido por el proveedor.';
-            } else {
-              elRespBox.style.background = '#FFFBEB';
-              elRespBox.style.borderColor = '#FDE68A';
-              elRespBox.style.color = '#92400E';
-              elResp.textContent = 'Su solicitud sigue en evaluación dentro del plazo legal de 15 días hábiles.';
-            }
-          }
-          if (boxResConsultaRec) boxResConsultaRec.classList.remove('hidden');
-
-          if (rec.estado === 'ATENDIDO') {
-            try {
-              const lista = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
-              if (Array.isArray(lista)) {
-                const actualizada = lista.map((it) => (it && it.codigo === rec.codigo ? { ...it, vistoAtendido: true } : it));
-                localStorage.setItem('cochera_mis_reclamos', JSON.stringify(actualizada));
-                verificarRespuestasReclamosGuardados();
-              }
-            } catch (_) {}
+          if (!resp.ok) throw new Error(data.error || 'No se pudo modificar el reclamo.');
+          pintarReclamoPublico(data.reclamo);
+          if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(data.mensaje || 'Reclamo actualizado correctamente.');
           }
         } catch (err) {
-          if (errConsultaRec) {
-            errConsultaRec.textContent = err.message;
-            errConsultaRec.classList.remove('hidden');
-          }
+          mostrarErrorEdicion(err.message);
         } finally {
-          if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
+          btnGuardarEdicionReclamo.disabled = false;
+          btnGuardarEdicionReclamo.classList.remove('loading');
         }
       });
     }
 
+    if (btnEliminarReclamo) {
+      btnEliminarReclamo.addEventListener('click', async () => {
+        if (!reclamoConsultado) return;
+        const doc = document.getElementById('cons-rec-doc')?.value || '';
+        if (!window.confirm(`¿Eliminar definitivamente la hoja ${reclamoConsultado.codigo}? Esta acción no se puede deshacer.`)) return;
+        btnEliminarReclamo.disabled = true;
+        btnEliminarReclamo.classList.add('loading');
+        try {
+          const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}?doc=${encodeURIComponent(doc)}`, { method: 'DELETE' });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.error || 'No se pudo eliminar el reclamo.');
+          quitarReclamoDeLista(reclamoConsultado.codigo);
+          reclamoConsultado = null;
+          if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+          if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(data.mensaje || 'Hoja de reclamación eliminada.');
+          }
+        } catch (err) {
+          mostrarErrorConsulta(err.message);
+        } finally {
+          btnEliminarReclamo.disabled = false;
+          btnEliminarReclamo.classList.remove('loading');
+        }
+      });
+    }
+
+    if (btnQuitarReclamoLista) {
+      btnQuitarReclamoLista.addEventListener('click', () => {
+        if (!reclamoConsultado) return;
+        quitarReclamoDeLista(reclamoConsultado.codigo);
+        reclamoConsultado = null;
+        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+        if (typeof window.mostrarToast === 'function') {
+          window.mostrarToast('Reclamo quitado de la lista de este dispositivo.');
+        }
+      });
+    }
+
+    let pollingReclamosTimer = null;
+    function iniciarPollingReclamos() {
+      if (pollingReclamosTimer) return;
+      pollingReclamosTimer = setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (leerListaReclamos().length > 0) {
+          verificarRespuestasReclamosGuardados();
+        }
+      }, 30000);
+    }
+
     verificarRespuestasReclamosGuardados();
+    iniciarPollingReclamos();
   }
 
   // Exponer API del módulo para integración con el ciclo de vida de la aplicación
