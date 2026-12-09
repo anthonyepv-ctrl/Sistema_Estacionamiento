@@ -1,4 +1,5 @@
 {
   "capacidadAutos": 10,
-  "capacidadMotos": 10
+  "capacidadMotos": 10,
+  "capacidadDiscapacidad": 1
 }

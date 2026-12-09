@@ -15,10 +15,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function calcularMinimoA120Client(capacidadAutos) {
         const total = Number(capacidadAutos);
         if (!Number.isFinite(total) || total <= 0) return 0;
-        if (total <= 20) return 1;
-        if (total <= 50) return 2;
-        if (total <= 400) return Math.ceil(total / 50) * 2;
-        return 16 + Math.ceil((total - 400) / 100);
+        const porcentaje = Math.ceil(total * 0.04);
+        return Math.min(total, Math.max(1, porcentaje));
     }
 
     function actualizarHintDiscapacidad() {

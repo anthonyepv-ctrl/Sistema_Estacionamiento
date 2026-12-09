@@ -1356,9 +1356,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const adelanto = Number(salida.adelantoReserva || 0);
     const notaSunat = salida.esCortesia
       ? `Salida de cortesía sin cobro (≤ 5 min)${salida.motivoCortesia ? ` · Motivo: ${salida.motivoCortesia}` : ''}.`
-      : (Number(salida.monto || 0) > 5
+      : (Number(salida.monto || 0) >= 5
         ? 'Emitir boleta de venta obligatoria (R.S. N.° 007-99/SUNAT · Nuevo RUS).'
-        : 'Boleta de venta a solicitud del consumidor (operación hasta S/ 5.00 · Nuevo RUS).');
+        : 'Boleta de venta a solicitud del consumidor (operación menor a S/ 5.00 · Nuevo RUS).');
     const permanenciaTxt = salida.tiempo
       || `${Number(salida.tiempoHoras ?? 0)} h ${Number(salida.tiempoMinutos ?? 0)} min`;
     const ingresoTxt = salida.horaIngreso ? formatearFechaHoraLima(salida.horaIngreso) : null;
@@ -1367,9 +1367,13 @@ document.addEventListener('DOMContentLoaded', () => {
       ? `Retiro sin ticket · DNI ${salida.dniRetiro || '—'} + TIV verificados (Ley N.° 29461)`
       : `Ticket ${salida.codigoTicket || 'verificado'}`;
     const redondeoBcrp = Number(salida.redondeoBcrp || 0);
+    const docComprobanteTxt = salida.documentoComprobante
+      ? `<div><strong>Doc. Cliente (SUNAT):</strong> <span class="mono">${esc(salida.documentoComprobante)}</span></div>`
+      : '';
     det.innerHTML = `
       <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
       <div><strong>Placa:</strong> <span class="mono">${esc(salida.placa)}</span> · <strong>Método:</strong> ${esc(salida.metodoPago)}</div>
+      ${docComprobanteTxt}
       <div><strong>Verificación:</strong> <span class="mono">${esc(verificacionTxt)}</span></div>
       ${ingresoTxt && salidaTxt ? `<div><strong>Ingreso:</strong> <span class="mono">${esc(ingresoTxt)}</span> · <strong>Salida:</strong> <span class="mono">${esc(salidaTxt)}</span></div>` : ''}
       <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}${redondeoBcrp > 0 ? ` · Redondeo BCRP: -S/ ${esc(redondeoBcrp.toFixed(2))}` : ''}</div>
@@ -1414,6 +1418,10 @@ document.addEventListener('DOMContentLoaded', () => {
         esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto'),
         esExtranjera: Boolean(checkExtranjeraIngreso?.checked)
       };
+
+      if (window.reservasModulo && typeof window.reservasModulo.verificarReservaInmediata === 'function') {
+        await window.reservasModulo.verificarReservaInmediata(placa);
+      }
 
       const reservaActiva = window.reservasModulo
         && typeof window.reservasModulo.obtenerReservaDetectadaIngreso === 'function'
@@ -1826,11 +1834,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (wrapTogglePagoMixto) {
         wrapTogglePagoMixto.classList.toggle('hidden', cubiertoPorAdelanto || netoExacto <= 0.10);
       }
+      const grupoDocSunat = document.getElementById('grupo-doc-sunat');
+      if (grupoDocSunat) {
+        grupoDocSunat.classList.toggle('hidden', neto < 700);
+      }
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
       if (pagoMixtoActivo) actualizarResumenPagoMixto();
     } else {
       saldoNetoExactoActual = 0;
+      const grupoDocSunat = document.getElementById('grupo-doc-sunat');
+      if (grupoDocSunat) grupoDocSunat.classList.add('hidden');
       if (salidaRedondeoRow) salidaRedondeoRow.style.display = 'none';
       if (salidaAdelantoNota) salidaAdelantoNota.classList.add('hidden');
       if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
@@ -2045,6 +2059,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         payloadCobro.metodoPago2 = m2;
         payloadCobro.montoPago1 = Number(m1.toFixed(2));
+      }
+
+      const inputDocSunat = document.getElementById('input-doc-sunat');
+      const docSunatVal = (inputDocSunat?.value || '').trim();
+      if (saldoNetoExactoActual >= 700) {
+        const docFinal = docSunatVal || datosVerif.dniRetiro || '';
+        const esDniOk = window.esDniValido ? window.esDniValido(docFinal) : /^\d{8}$/.test(docFinal);
+        const esRucOk = /^(10|15|17|20)\d{9}$/.test(docFinal);
+        if (!esDniOk && !esRucOk) {
+          mostrarToast('Por norma SUNAT, desde S/ 700.00 debe ingresar un DNI (8 dígitos) o RUC (11 dígitos) válido.', true);
+          inputDocSunat?.focus();
+          return;
+        }
+        payloadCobro.documentoComprobante = docFinal;
+      } else if (docSunatVal) {
+        payloadCobro.documentoComprobante = docSunatVal;
       }
 
       btnRegistrarSalida.classList.add('loading');

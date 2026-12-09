@@ -1,0 +1,196 @@
+================================================================================
+AUDITORIA DE VALIDACIONES VISIBLES EN EL FRONTEND (POR TIPO DE USUARIO)
+Sistema de Gestion de Cochera (Cochera SP)
+Fecha: 01/12/2026
+================================================================================
+
+Este documento resume, en lenguaje sencillo, que validaciones SI muestra el
+sistema en pantalla y que errores o huecos se encontraron en cada formulario
+del frontend (sin modificar codigo).
+
+--------------------------------------------------------------------------------
+1. VISITANTE / PUBLICO GENERAL
+   Pantallas: Login, Registro de Conductor y Libro de Reclamaciones
+--------------------------------------------------------------------------------
+
+[A] LOGIN (Iniciar Sesion)
+  - Lo que SI hace:
+    * Si dejas usuario o contrasena vacios, muestra un cuadro rojo arriba del
+      boton ("Ingrese su usuario", "Ingrese su contrasena" o ambos).
+  - Errores / Fallos visibles:
+    * Los campos de Usuario y Contrasena NO se pintan con borde rojo ni
+      muestran texto de error debajo del recuadro cuando estan vacios.
+
+[B] REGISTRO DE CONDUCTOR (Crear cuenta para reservar)
+  - Lo que SI hace:
+    * Pinta el borde rojo y muestra mensaje debajo de cada campo si falla:
+      - Nombre: minimo 3 caracteres, maximo 100, sin "<" ni ">".
+      - DNI: exactamente 8 digitos.
+      - Celular: exactamente 9 digitos empezando con 9.
+      - Correo: formato valido (ej. juan@correo.com).
+      - Usuario: de 4 a 50 caracteres (letras, numeros, ".", "_" o "-").
+      - Contrasena: de 6 a 72 caracteres (no solo espacios).
+  - Errores / Fallos visibles:
+    1. Checkbox "Acepto Terminos y Politica de Privacidad": si no lo marcas,
+       solo sale una notificacion flotante arriba a la derecha (toast), pero no
+       muestra mensaje rojo debajo del checkbox (a diferencia del Libro de
+       Reclamaciones que si lo hace).
+    2. Nombre completo acepta solo numeros o simbolos: si escribes "12345" o
+       "@@@", el sistema lo deja pasar porque solo revisa largo y "<" ">".
+    3. DNI y Celular permiten teclear letras en computadora: aunque piden solo
+       numeros, al escribir no bloquean letras en tiempo real; recien avisan
+       al presionar "Registrar".
+
+[C] LIBRO DE RECLAMACIONES VIRTUAL
+  - Lo que SI hace:
+    * Es uno de los formularios mas completos: pinta en rojo y muestra mensaje
+      debajo de cada campo (servicio, nombre, tipo/numero de documento segun
+      DNI/RUC/CE, telefono, correo, monto, domicilio, detalle, pedido y
+      checkbox de privacidad).
+
+--------------------------------------------------------------------------------
+2. CONDUCTOR (Usuario autenticado)
+   Pantallas: Realizar Reserva, Mis Vehiculos, Mis Reservas y Anulacion
+--------------------------------------------------------------------------------
+
+[A] REALIZAR RESERVA WEB
+  - Lo que SI hace:
+    * Si no tienes vehiculos registrados, muestra un recuadro amarillo de aviso
+      y te lleva al formulario de "Mis Vehiculos".
+    * Si tienes vehiculos pero no elegiste ninguno, muestra aviso flotante.
+  - Errores / Fallos visibles:
+    * El selector "Vehiculo a Reservar" no se pinta en rojo ni muestra mensaje
+      debajo cuando intentas pagar sin elegir un vehiculo (solo muestra toast).
+
+[B] MIS VEHICULOS (Registrar placa)
+  - Lo que SI hace:
+    * Corrige y pone guion automatico al escribir (ej. ABC-123, 1234-AB).
+    * Detecta si es Auto o Moto segun norma peruana MTC.
+    * Rechaza placas "000"/"0000", solo letras o solo numeros, mostrando error
+      debajo del campo.
+  - Errores / Fallos visibles:
+    * Si borras la placa o la dejas incompleta (menos de 6 caracteres) y haces
+      clic afuera del campo, NO muestra error en ese momento (a diferencia de
+      la pantalla del Vigilante que si avisa al salir del campo). Recien avisa
+      cuando presionas "+ Registrar Vehiculo".
+
+[C] MIS RESERVAS Y ANULACION
+  - Lo que SI hace:
+    * El boton rojo "Anular reserva" solo aparece cuando la reserva esta
+      VIGENTE. En UTILIZADA, ANULADA o VENCIDA no aparece.
+    * Abre ventana de confirmacion y bloquea los botones mientras procesa para
+      evitar doble clic.
+
+--------------------------------------------------------------------------------
+3. VIGILANTE / RECEPCIONISTA
+   Pantallas: Registrar Ingreso, Registrar Salida y Reservas en Garita
+--------------------------------------------------------------------------------
+
+[A] REGISTRAR INGRESO DE VEHICULO
+  - Lo que SI hace:
+    * Es el formulario mejor validado del sistema: bloquea espacios al escribir,
+      ordena la placa automaticamente, avisa si la placa no coincide con el
+      tipo (Auto vs Moto), rechaza 000/0000, solo letras o solo numeros,
+      valida al escribir y al salir del campo, y muestra contador 0/250 en nota.
+
+[B] GARITA DE RESERVAS (Confirmar llegada)
+  - Lo que SI hace:
+    * Valida maximo 250 caracteres en la nota opcional y bloquea el boton
+      "Confirmar" mientras envia.
+
+[C] REGISTRAR SALIDA
+  - Lo que SI hace:
+    * Filtra en vivo la lista de vehiculos dentro de la cochera.
+  - Errores / Fallos visibles:
+    * El buscador de placa permite escribir cualquier simbolo y no da aviso si
+      buscas un formato invalido; simplemente dice "Sin resultados para esa
+      placa".
+
+--------------------------------------------------------------------------------
+4. DUENO (Administrador)
+   Pantallas: Tarifas, Aforo, Reportes, Estadisticas, Ocupacion, Pasarela y
+   Usuarios
+--------------------------------------------------------------------------------
+
+[A] TARIFAS
+  - Lo que SI hace:
+    * Valida en tiempo real que el monto por hora y fraccion sea un numero
+      entre 0.01 y 999.99 (hasta 2 decimales), pintando borde rojo y mensaje
+      debajo del campo.
+
+[B] CONFIGURAR CAPACIDAD / AFORO
+  - Lo que SI hace:
+    * Verifica que la capacidad sea un numero entero mayor o igual a 1.
+  - Errores / Fallos visibles:
+    1. NO valida el limite maximo (5000): aunque la etiqueta HTML dice max 5000,
+       el formulario tiene desactivada la validacion nativa, asi que deja
+       enviar "999999" al servidor.
+    2. No pinta los campos en rojo ni muestra texto debajo; solo lanza un
+       toast generico ("Ingrese capacidades enteras mayores a 0").
+
+[C] REPORTE DE INGRESOS DIARIOS
+  - Lo que SI hace:
+    * No deja consultar fechas futuras (muestra error rojo en pantalla).
+  - Errores / Fallos visibles:
+    * Si el Dueno borra la fecha dejando el campo vacio y presiona "Consultar",
+      el boton NO hace nada y NO muestra ningun mensaje de error.
+
+[D] ESTADISTICAS Y NIVEL DE OCUPACION
+  - Lo que SI hace:
+    * Valida fechas vacias, fechas futuras y que fecha inicio no sea mayor que
+      fecha fin, mostrando mensaje rojo visible y deshabilitando "Exportar" si
+      no hay datos.
+
+[E] PASARELA DE PAGOS (Culqi API Keys)  <-- HALLAZGO CRITICO
+  - Errores / Fallos visibles:
+    * NO TIENE NINGUNA VALIDACION EN FRONTEND.
+    * Si el Dueno deja vacias las llaves (Public Key / Secret Key) o escribe
+      cualquier texto (por ejemplo "hola"), la pantalla no avisa ni marca
+      campos en rojo: envia directo la peticion al servidor esperando que el
+      backend la rechace.
+
+[F] GESTION DE USUARIOS (Crear y Editar Personal)
+  - Lo que SI hace:
+    * Al editar usuario en el modal, valida nombre y contrasena opcional y
+      muestra alerta roja dentro del modal.
+  - Errores / Fallos visibles al CREAR usuario:
+    1. No pinta en rojo el campo que fallo ni muestra mensaje debajo; solo
+       muestra una notificacion flotante (toast) arriba a la derecha.
+    2. El campo Nombre completo acepta solo numeros (ej. "12345").
+
+--------------------------------------------------------------------------------
+5. PARA TODOS LOS USUARIOS CON SESION INICIADA
+   Pantalla: Modal "Cambiar mi contrasena"
+--------------------------------------------------------------------------------
+
+  - Lo que SI hace:
+    * Verifica que la contrasena actual no este vacia, que la nueva tenga
+      minimo 6 caracteres y que coincida con la confirmacion.
+  - Errores / Fallos visibles:
+    1. Acepta pura barra espaciadora: si alguien escribe 6 espacios ("      ")
+       como nueva contrasena, el frontend lo deja pasar sin error.
+    2. No avisa en pantalla si la nueva contrasena es igual a la actual.
+
+--------------------------------------------------------------------------------
+RESUMEN RAPIDO DE PRIORIDADES PARA CORREGIR
+--------------------------------------------------------------------------------
+[ALTA]
+  1. Pasarela de Pagos (Dueno): validar campos vacios y formato pk_/sk_.
+  2. Capacidad / Aforo (Dueno): validar maximo 5000 en JS.
+  3. Reporte Diario (Dueno): mostrar mensaje si la fecha esta vacia.
+  4. Cambiar Contrasena (Todos): rechazar contrasenas de solo espacios.
+
+[MEDIA]
+  5. Crear Usuario (Dueno) y Capacidad: pintar campos en rojo con mensaje
+     debajo (como en Registro y Tarifas).
+  6. Registro de Conductor: mostrar mensaje rojo debajo del checkbox de
+     Terminos cuando no se marca.
+  7. Mis Vehiculos (Conductor): validar placa al salir del campo (blur).
+  8. Realizar Reserva (Conductor): marcar el selector en rojo si no elige
+     vehiculo.
+
+[BAJA]
+  9. Login: pintar bordes rojos en los campos vacios ademas de la alerta.
+ 10. Registro y Crear Usuario: bloquear nombres que sean solo numeros y
+     filtrar letras en vivo en DNI y Celular.
+================================================================================

@@ -1151,6 +1151,22 @@
               </div>
             </div>
 
+            <div id="grupo-doc-sunat" class="form-group hidden" style="margin-top: 10px; padding: 10px 12px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;">
+              <label for="input-doc-sunat" class="form-label" style="font-size: 12px; color: #92400E;">
+                <span>DNI (8 dígitos) o RUC (11 dígitos) — Obligatorio SUNAT desde S/ 700.00</span>
+                <span class="required">*</span>
+              </label>
+              <input
+                type="text"
+                id="input-doc-sunat"
+                class="input-control mono"
+                placeholder="ej. 12345678 o 20123456789"
+                maxlength="11"
+                inputmode="numeric"
+                autocomplete="off"
+              >
+            </div>
+
             <div class="form-actions">
               <button type="button" id="btn-registrar-salida" class="btn btn-danger" style="flex: 2;">
                 Registrar Salida
@@ -1887,13 +1903,55 @@
               <li><button type="button" class="link-legal-btn" data-legal="privacidad">Política de Privacidad (Ley 29733)</button></li>
               <li><button type="button" class="link-legal-btn" data-legal="reembolsos">Política de Anulaciones y Reembolsos</button></li>
             </ul>
-            <button type="button" id="btn-abrir-libro-reclamaciones" class="btn btn-secondary btn-sm btn-reclamaciones-icon" style="margin-top: 10px; border-color: #1E3A8A; color: #1E3A8A;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-              <span>Libro de Reclamaciones Virtual</span>
-            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+              <button type="button" id="btn-abrir-libro-reclamaciones" class="btn btn-secondary btn-sm btn-reclamaciones-icon" style="border-color: #1E3A8A; color: #1E3A8A;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span>Libro de Reclamaciones Virtual</span>
+              </button>
+              <button type="button" id="btn-abrir-consulta-reclamo" class="btn btn-secondary btn-sm" style="border-color: #0F766E; color: #0F766E;">
+                Consultar mi reclamo
+                <span id="badge-notificacion-reclamo" class="badge badge-danger mono hidden" style="margin-left: 6px; font-size: 11px;">+1</span>
+              </button>
+            </div>
           </div>
         </div>
       </footer>
+
+      <!-- Modal simple de Consulta de Respuesta de Reclamo (UPAO-4) -->
+      <div id="modal-consultar-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-consulta-reclamo">
+        <div class="modal-card" style="max-width: 480px;">
+          <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 id="titulo-modal-consulta-reclamo" style="margin: 0;">Consultar Respuesta de Reclamo</h3>
+            <button type="button" id="btn-cerrar-consulta-reclamo" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">✕</button>
+          </div>
+          <p class="caption" style="margin-top: 6px;">Ingrese el código correlativo de su constancia (ej. LR-2026-0001) y su número de documento.</p>
+          <form id="form-consultar-reclamo" novalidate style="margin-top: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label for="cons-rec-codigo" class="form-label"><span>Código</span><span class="required">*</span></label>
+                <input type="text" id="cons-rec-codigo" class="input-control mono" placeholder="LR-2026-0001" maxlength="20" required>
+              </div>
+              <div class="form-group">
+                <label for="cons-rec-doc" class="form-label"><span>N° Documento</span><span class="required">*</span></label>
+                <input type="text" id="cons-rec-doc" class="input-control mono" placeholder="12345678" maxlength="15" required>
+              </div>
+            </div>
+            <div id="cons-rec-error" class="login-alert hidden" role="alert"></div>
+            <button type="submit" id="btn-buscar-consulta-reclamo" class="btn btn-primary btn-block">Consultar Estado y Respuesta</button>
+          </form>
+          <div id="box-resultado-consulta-reclamo" class="hidden" style="margin-top: 14px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <strong class="mono" id="res-cons-codigo">—</strong>
+              <span class="badge" id="res-cons-estado">—</span>
+            </div>
+            <div class="caption" id="res-cons-fechas" style="margin-bottom: 8px;">—</div>
+            <div id="res-cons-respuesta-box" style="background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 6px; padding: 10px; color: #065F46;">
+              <strong>Respuesta de Cochera SP:</strong>
+              <p id="res-cons-respuesta" style="margin: 4px 0 0 0;">Aún pendiente de respuesta.</p>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div id="modal-legal-publico" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-legal-titulo">
         <div class="modal-card" style="max-width: 640px;">

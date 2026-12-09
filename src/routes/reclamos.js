@@ -174,6 +174,49 @@ publicoReclamosRouter.post('/', async (req, res) => {
   }
 });
 
+publicoReclamosRouter.get('/consultar', async (req, res) => {
+  const codigo = typeof req.query.codigo === 'string' ? req.query.codigo.trim().toUpperCase() : '';
+  const doc = typeof req.query.doc === 'string' ? req.query.doc.trim().toUpperCase() : '';
+
+  if (!/^LR-\d{4}-\d{4,}$/.test(codigo)) {
+    return res.status(400).json({ error: 'Ingrese un código de reclamo válido (ej. LR-2026-0001).' });
+  }
+  if (!doc || doc.length < 6 || doc.length > 15) {
+    return res.status(400).json({ error: 'Ingrese el número de documento registrado en la hoja de reclamación.' });
+  }
+
+  try {
+    const reclamo = await prisma.reclamo.findUnique({ where: { codigo } });
+    if (!reclamo) {
+      return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
+    }
+    const docCons = String(reclamo.numeroDocumento || '').trim().toUpperCase();
+    const docApod = String(reclamo.documentoApoderado || '').trim().toUpperCase();
+    if (doc !== docCons && (!reclamo.esMenorEdad || doc !== docApod)) {
+      return res.status(404).json({ error: 'No se encontró ninguna hoja de reclamación con ese código y documento.' });
+    }
+
+    const fechaLimiteRespuesta = calcularFechaLimiteHabilPeru(reclamo.creadoEn, 15);
+    return res.json({
+      reclamo: {
+        codigo: reclamo.codigo,
+        tipo: reclamo.tipo,
+        tipoBien: reclamo.tipoBien,
+        servicio: reclamo.servicio,
+        estado: reclamo.estado,
+        creadoEn: reclamo.creadoEn,
+        fechaLimiteRespuesta,
+        diasHabilesRestantes: reclamo.estado === 'ATENDIDO' ? 0 : contarDiasHabilesRestantesPeru(fechaLimiteRespuesta),
+        respuestaProveedor: reclamo.respuestaProveedor || null,
+        fechaRespuesta: reclamo.fechaRespuesta || null
+      }
+    });
+  } catch (error) {
+    console.error('Error al consultar reclamo público:', error);
+    return res.status(500).json({ error: 'No se pudo consultar el estado de la hoja de reclamación.' });
+  }
+});
+
 adminReclamosRouter.get('/', async (req, res) => {
   try {
     const reclamos = await prisma.reclamo.findMany({

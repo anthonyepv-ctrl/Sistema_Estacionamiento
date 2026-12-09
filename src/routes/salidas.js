@@ -2,7 +2,7 @@ const express = require('express');
 
 const prisma = require('../config/prisma');
 const { posiblesPlacas } = require('../utils/placas');
-const { parsearIdEntero, esDniValido } = require('../utils/validaciones');
+const { parsearIdEntero, esDniValido, esRucValido } = require('../utils/validaciones');
 
 const router = express.Router();
 
@@ -102,7 +102,8 @@ router.post('/', async (req, res) => {
     motivoCortesia,
     verificacionSalida = 'TICKET',
     dniRetiro,
-    tivVerificada
+    tivVerificada,
+    documentoComprobante
   } = req.body || {};
 
   if (typeof esCortesia !== 'boolean') {
@@ -360,6 +361,18 @@ router.post('/', async (req, res) => {
       });
     }
 
+    const docSunatRaw = typeof documentoComprobante === 'string' || typeof documentoComprobante === 'number'
+      ? String(documentoComprobante).trim()
+      : '';
+    const docSunatFinal = docSunatRaw || dniRetiroLimpio || null;
+    if (cobro.monto >= 700) {
+      if (!docSunatFinal || (!esDniValido(docSunatFinal) && !esRucValido(docSunatFinal))) {
+        return res.status(400).json({
+          error: 'Por norma SUNAT (R.S. N.° 007-99), en comprobantes desde S/ 700.00 es obligatorio ingresar un DNI (8 dígitos) o RUC (11 dígitos) válido del cliente.'
+        });
+      }
+    }
+
     const resultado = await prisma.$transaction(async (tx) => {
       // Cierre condicional: únicamente la petición que encuentre la estadía todavía abierta
       // puede cerrarla. Un segundo envío simultáneo (doble clic) obtiene count = 0 y no
@@ -411,6 +424,7 @@ router.post('/', async (req, res) => {
         codigoTicket: estadia.codigoTicket ?? null,
         verificacionSalida: verificacionNorm,
         dniRetiro: dniRetiroLimpio,
+        documentoComprobante: docSunatFinal,
         placa: resultado.estadiaActualizada.placa,
         tipo: resultado.estadiaActualizada.tipoVehiculo.nombre,
         horaIngreso: estadia.horaIngreso,

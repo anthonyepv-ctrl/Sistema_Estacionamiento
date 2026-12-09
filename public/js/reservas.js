@@ -3,6 +3,9 @@
   let preparacionActual = null;
   let vehiculosConductor = [];
   let reservaParaAnular = null;
+  let disponibilidadReservaActual = null;
+  let disponibilidadReservaCargada = false;
+  let reservasConductorActuales = [];
 
   function formatearFechaHora(iso) {
     if (typeof window.formatearFechaHoraPeru === 'function') {
@@ -268,6 +271,74 @@
     boxResumen.classList.remove('hidden');
   }
 
+  function actualizarEstadoBotonReserva() {
+    const btn = document.getElementById('btn-preparar-pago');
+    const select = document.getElementById('reserva-vehiculo-select');
+    const feedback = document.getElementById('feedback-reserva-vehiculo');
+    if (!btn || !select || btn.classList.contains('loading')) return;
+
+    const limpiar = () => {
+      btn.disabled = false;
+      btn.classList.remove('btn-disabled');
+      if (select) select.classList.remove('error');
+      if (feedback) {
+        feedback.textContent = '';
+        feedback.classList.remove('visible');
+      }
+    };
+
+    const idSel = Number(select.value);
+    if (!idSel) {
+      limpiar();
+      return;
+    }
+
+    const veh = vehiculosConductor.find((v) => v.id === idSel);
+    if (!veh) {
+      limpiar();
+      return;
+    }
+
+    const esAuto = veh.tipoCodigo === 'auto';
+    const chkPref = document.getElementById('check-reserva-preferencial');
+    const esPreferencial = esAuto && Boolean(chkPref && chkPref.checked);
+    const reservaVigente = reservasConductorActuales.find((r) => {
+      if (!r || String(r.estado).toUpperCase() !== 'VIGENTE') return false;
+      return String(r.placa || '').toUpperCase() === String(veh.placa || '').toUpperCase();
+    });
+
+    let bloqueo = '';
+    if (reservaVigente) {
+      bloqueo = `El vehículo ${veh.placa} ya tiene una reserva VIGENTE (${reservaVigente.codigo}). Ingrese al estacionamiento o anule esa reserva antes de crear otra.`;
+    } else if (disponibilidadReservaCargada && disponibilidadReservaActual) {
+      const regLib = Number(disponibilidadReservaActual.autos?.regularesDisponibles ?? disponibilidadReservaActual.autos?.disponibles ?? 0);
+      const discLib = Number(disponibilidadReservaActual.discapacidad?.disponibles ?? 0);
+      const motosLib = Number(disponibilidadReservaActual.motos?.disponibles ?? 0);
+
+      if (esAuto && esPreferencial && discLib <= 0) {
+        bloqueo = 'No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.';
+      } else if (esAuto && !esPreferencial && regLib <= 0) {
+        bloqueo = discLib > 0
+          ? 'Los espacios regulares para autos están completos. Solo quedan cupos accesibles (CONADIS): marque la opción de espacio accesible para reservar.'
+          : 'No hay cupos regulares para autos disponibles en este momento.';
+      } else if (!esAuto && motosLib <= 0) {
+        bloqueo = 'No hay cupos disponibles para motocicletas en este momento.';
+      }
+    }
+
+    if (bloqueo) {
+      btn.disabled = true;
+      btn.classList.add('btn-disabled');
+      select.classList.add('error');
+      if (feedback) {
+        feedback.textContent = bloqueo;
+        feedback.classList.add('visible');
+      }
+    } else {
+      limpiar();
+    }
+  }
+
   let pollingReservaTimer = null;
   let ultimoSnapshotCupos = null;
 
@@ -276,6 +347,8 @@
       const resp = await fetch('/api/publico/disponibilidad');
       if (!resp.ok) return;
       const data = await resp.json();
+      disponibilidadReservaActual = data;
+      disponibilidadReservaCargada = true;
       const elReg = document.getElementById('res-disp-autos-reg');
       const elDisc = document.getElementById('res-disp-autos-disc');
       const elMotos = document.getElementById('res-disp-motos');
@@ -293,7 +366,7 @@
         elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
       }
       if (elDisc && data.discapacidad) {
-        elDisc.textContent = `${discLib} / ${data.discapacidad.capacidad} libre(s)`;
+        elDisc.textContent = `${discLib} libre(s)`;
         elDisc.style.color = discLib === 0 ? '#DC2626' : '#1E3A8A';
       }
       if (elMotos && data.motos) {
@@ -318,6 +391,7 @@
       }
 
       ultimoSnapshotCupos = { regLib, discLib, motosLib };
+      actualizarEstadoBotonReserva();
     } catch (_) {}
   }
 
@@ -342,6 +416,7 @@
     try {
       const data = await window.pedirApi('/api/reservas/mias');
       const reservas = data.reservas || [];
+      reservasConductorActuales = reservas;
 
       if (reservas.length === 0) {
         if (tbody) {
@@ -350,6 +425,7 @@
         if (contenedorCards) {
           contenedorCards.innerHTML = '<p class="caption" style="text-align:center;grid-column:1/-1;">No registra reservas hasta el momento.</p>';
         }
+        actualizarEstadoBotonReserva();
         return;
       }
 
@@ -435,6 +511,8 @@
           });
         });
       });
+
+      actualizarEstadoBotonReserva();
     } catch (err) {
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="8" class="caption" style="text-align:center;color:#EF4444;">${escaparHtml(err.message)}</td></tr>`;
@@ -1049,7 +1127,13 @@
       selectVehiculoReserva.addEventListener('change', () => {
         ocultarCheckoutPasarela();
         actualizarVistaPreviaAdelanto();
+        actualizarEstadoBotonReserva();
       });
+    }
+
+    const chkReservaPreferencial = document.getElementById('check-reserva-preferencial');
+    if (chkReservaPreferencial) {
+      chkReservaPreferencial.addEventListener('change', actualizarEstadoBotonReserva);
     }
 
     const btnIrARegistrarVehiculo = document.getElementById('btn-ir-a-registrar-vehiculo');
@@ -1125,6 +1209,7 @@
         } finally {
           btnPrepararPago.classList.remove('loading');
           btnPrepararPago.disabled = false;
+          actualizarEstadoBotonReserva();
         }
       });
     }
@@ -1391,6 +1476,21 @@
       }
     }
 
+    async function verificarReservaInmediata(placa) {
+      if (!inputPlacaIngreso || !avisoReserva) return reservaDetectada;
+      const valor = String(placa || inputPlacaIngreso.value || '').trim();
+      if (!valor) return reservaDetectada;
+      clearTimeout(temporizadorAviso);
+      if (inputPlacaIngreso.value.trim() !== valor) inputPlacaIngreso.value = valor;
+      ultimaPlacaConsultada = '';
+      await consultarReservaPorPlaca();
+      if (reservaDetectada && reservaDetectada.esPreferencial) {
+        const chkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
+        if (chkPreferencialIngreso) chkPreferencialIngreso.checked = true;
+      }
+      return reservaDetectada;
+    }
+
     if (inputPlacaIngreso) {
       inputPlacaIngreso.addEventListener('input', () => {
         if (reservaDetectada && inputPlacaIngreso.value.trim() !== ultimaPlacaConsultada) {
@@ -1411,6 +1511,7 @@
 
     window.reservasModulo.obtenerReservaDetectadaIngreso = () => reservaDetectada;
     window.reservasModulo.limpiarReservaDetectadaIngreso = ocultarAvisoReserva;
+    window.reservasModulo.verificarReservaInmediata = verificarReservaInmediata;
 
     // 8. Botones de refresco y búsqueda en garita (UPAO-8 y UPAO-23)
     const btnRefrescarMisReservas = document.getElementById('btn-refrescar-mis-reservas');
