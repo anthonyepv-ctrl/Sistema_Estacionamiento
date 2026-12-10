@@ -73,16 +73,16 @@ router.put('/:id', autorizar('DUENO'), async (req, res) => {
         throw err;
       }
 
-      const [estadiasActivas, reservasVigentes] = await Promise.all([
+      const [estadiasTotales, reservasTotales] = await Promise.all([
         tx.estadia.count({
-          where: { idTarifa: id, horaSalida: null }
+          where: { idTarifa: id }
         }),
         tx.reserva.count({
-          where: { idTarifa: id, estado: 'VIGENTE' }
+          where: { idTarifa: id }
         })
       ]);
 
-      if (estadiasActivas > 0 || reservasVigentes > 0) {
+      if (estadiasTotales > 0 || reservasTotales > 0) {
         await tx.tarifa.updateMany({
           where: { idTipoVehiculo: actual.idTipoVehiculo, estado: true },
           data: { estado: false }

@@ -7,6 +7,7 @@ const { parsearIdEntero, esDniValido, esRucValido } = require('../utils/validaci
 const router = express.Router();
 
 const METODOS_PERMITIDOS = ['Efectivo', 'Yape', 'POS'];
+const METODO_MIXTO = 'Mixto';
 const VERIFICACIONES_PERMITIDAS = ['TICKET', 'SIN_TICKET_DNI'];
 const CORTESIA_MAX_MS = 5 * 60 * 1000;
 const MOTIVOS_CORTESIA = [
@@ -82,7 +83,10 @@ router.get('/metodos-pago', async (req, res) => {
       await asegurarMetodoPago(nombre);
     }
 
-    const metodos = await prisma.metodoPago.findMany({ orderBy: { id: 'asc' } });
+    const metodos = await prisma.metodoPago.findMany({
+      where: { nombre: { in: METODOS_PERMITIDOS } },
+      orderBy: { id: 'asc' }
+    });
     return res.json(metodos.map((m) => ({ id: m.id, nombre: m.nombre })));
   } catch (error) {
     console.error(error);
@@ -100,7 +104,7 @@ router.post('/', async (req, res) => {
     montoPago1,
     esCortesia = false,
     motivoCortesia,
-    verificacionSalida = 'TICKET',
+    verificacionSalida,
     dniRetiro,
     tivVerificada,
     documentoComprobante
@@ -110,9 +114,10 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'El indicador de salida de cortesía debe ser verdadero o falso.' });
   }
 
-  const verificacionNorm = typeof verificacionSalida === 'string'
+  const verificacionEnviada = typeof verificacionSalida === 'string' && verificacionSalida.trim() !== '';
+  const verificacionNorm = verificacionEnviada
     ? verificacionSalida.trim().toUpperCase()
-    : '';
+    : 'TICKET';
   if (!VERIFICACIONES_PERMITIDAS.includes(verificacionNorm)) {
     return res.status(400).json({ error: 'Tipo de verificación de salida inválido (use TICKET o SIN_TICKET_DNI).' });
   }
@@ -211,15 +216,17 @@ router.post('/', async (req, res) => {
       return res.status(404).json({ error: 'No se encontró una estadía activa para el vehículo especificado.' });
     }
 
-    if (
-      verificacionNorm === 'TICKET'
-      && ticketIngresado
-      && estadia.codigoTicket
-      && ticketIngresado !== estadia.codigoTicket.toUpperCase()
-    ) {
-      return res.status(400).json({
-        error: `El código de ticket ingresado (${ticketIngresado}) no coincide con el ticket de la placa ${estadia.placa}. Verifique el ticket o use el protocolo Sin Ticket (DNI + TIV).`
-      });
+    if (verificacionEnviada && verificacionNorm === 'TICKET' && estadia.codigoTicket) {
+      if (!ticketIngresado) {
+        return res.status(400).json({
+          error: `La estadía de la placa ${estadia.placa} tiene un ticket emitido. Ingrese el código del ticket para verificar la salida o use el protocolo Sin Ticket (DNI + TIV).`
+        });
+      }
+      if (ticketIngresado !== estadia.codigoTicket.toUpperCase()) {
+        return res.status(400).json({
+          error: `El código de ticket ingresado (${ticketIngresado}) no coincide con el ticket de la placa ${estadia.placa}. Verifique el ticket o use el protocolo Sin Ticket (DNI + TIV).`
+        });
+      }
     }
 
     const horaIngresoDate = new Date(estadia.horaIngreso);
@@ -311,6 +318,7 @@ router.post('/', async (req, res) => {
     let redondeoBcrp = 0;
     let montoEfectivoTotal = 0;
     let desglosePago = null;
+    let detalleMixto = null;
 
     if (esPagoMixto) {
       if (montoNetoExacto <= 0) {
@@ -335,12 +343,13 @@ router.post('/', async (req, res) => {
       montoFinal = Number((m1Final + m2Final).toFixed(2));
       montoEfectivoTotal = (metodoPago === 'Efectivo' ? m1Final : 0) + (metodoPago2 === 'Efectivo' ? m2Final : 0);
 
-      nombreMetodoRegistro = `${metodoPago} S/${m1Final.toFixed(2)} + ${metodoPago2} S/${m2Final.toFixed(2)}`;
+      nombreMetodoRegistro = METODO_MIXTO;
       nombreMetodoLegible = `${metodoPago} (S/ ${m1Final.toFixed(2)}) + ${metodoPago2} (S/ ${m2Final.toFixed(2)})`;
       desglosePago = [
         { metodo: metodoPago, monto: m1Final },
         { metodo: metodoPago2, monto: m2Final }
       ];
+      detalleMixto = JSON.stringify(desglosePago);
     } else {
       montoFinal = metodoPago === 'Efectivo'
         ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
@@ -396,7 +405,8 @@ router.post('/', async (req, res) => {
           monto: cobro.monto,
           tiempoHoras: cobro.tiempoHoras,
           tiempoFraccion: cobro.tiempoFraccion,
-          fechaHora: horaSalida
+          fechaHora: horaSalida,
+          detalleMixto
         }
       });
 
@@ -409,7 +419,7 @@ router.post('/', async (req, res) => {
       });
 
       return { nuevoPago, estadiaActualizada };
-    });
+    }, { maxWait: 10000, timeout: 15000 });
 
     if (!resultado) {
       return res.status(409).json({

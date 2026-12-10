@@ -34,7 +34,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const idEst1 = rIng1.data.id;
     env.limpiar.estadiaIds.push(idEst1);
 
-    const rSalPos = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placa.replace('-', ''), metodoPago: 'POS' }) });
+    const rSalPos = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placa.replace('-', ''), metodoPago: 'POS', codigoTicket: rIng1.data.codigoTicket }) });
     assert.strictEqual(rSalPos.status, 200);
     assert.strictEqual(rSalPos.data.salida.metodoPago, 'POS');
     console.log('✅ [UPAO-7 | Caso 1] Salida normal por placa sin guion con pago POS');
@@ -49,7 +49,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(conf.status, 201);
     env.limpiar.estadiaIds.push(conf.data.estadiaId);
 
-    const salRes = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: conf.data.estadiaId, metodoPago: 'Efectivo' }) });
+    const salRes = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: conf.data.estadiaId, metodoPago: 'Efectivo', codigoTicket: conf.data.codigoTicket }) });
     assert.strictEqual(salRes.status, 200);
     assert.ok(salRes.data.salida.adelantoReserva > 0, 'Debe registrar adelanto de reserva');
     assert.strictEqual(Number(salRes.data.salida.monto), 0, 'Saldo primera hora cubierta por reserva debe ser S/ 0.00');
@@ -64,8 +64,8 @@ const { assert, iniciarEntorno } = require('./_helper');
     env.limpiar.estadiaIds.push(idEst3);
 
     const [rSal1, rSal2] = await Promise.all([
-      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS' }) }),
-      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS' }) })
+      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS', codigoTicket: rIng3.data.codigoTicket }) }),
+      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS', codigoTicket: rIng3.data.codigoTicket }) })
     ]);
     assert.strictEqual([rSal1, rSal2].filter((r) => r.status === 200).length, 1, 'Doble clic simultáneo solo debe procesar un cobro');
     console.log('✅ [UPAO-7 | Caso 3] Doble clic simultáneo al confirmar salida');
@@ -97,7 +97,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rCortSinMotivo = await env.req('/api/salidas', {
       method: 'POST',
       headers: hdrRecep,
-      body: JSON.stringify({ estadiaId: idEst5, esCortesia: true })
+      body: JSON.stringify({ estadiaId: idEst5, esCortesia: true, codigoTicket: rIng5.data.codigoTicket })
     });
     assert.strictEqual(rCortSinMotivo.status, 400, 'Cortesía sin motivo debe rechazarse');
 
@@ -107,7 +107,8 @@ const { assert, iniciarEntorno } = require('./_helper');
       body: JSON.stringify({
         estadiaId: idEst5,
         esCortesia: true,
-        motivoCortesia: 'Desistimiento del cliente (<= 5 min)'
+        motivoCortesia: 'Desistimiento del cliente (<= 5 min)',
+        codigoTicket: rIng5.data.codigoTicket
       })
     });
     assert.strictEqual(rCortOk.status, 200);
@@ -129,7 +130,8 @@ const { assert, iniciarEntorno } = require('./_helper');
       body: JSON.stringify({
         estadiaId: rIng6.data.id,
         esCortesia: true,
-        motivoCortesia: 'Desistimiento del cliente (<= 5 min)'
+        motivoCortesia: 'Desistimiento del cliente (<= 5 min)',
+        codigoTicket: rIng6.data.codigoTicket
       })
     });
     assert.strictEqual(rCortExp.status, 409, 'Cortesía tras > 5 minutos debe bloquearse');
@@ -150,6 +152,17 @@ const { assert, iniciarEntorno } = require('./_helper');
       })
     });
     assert.strictEqual(rTicketFalso.status, 400, 'Ticket falso o no coincidente debe bloquearse');
+
+    const rTicketVacio = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIng6.data.id,
+        metodoPago: 'Efectivo',
+        verificacionSalida: 'TICKET'
+      })
+    });
+    assert.strictEqual(rTicketVacio.status, 400, 'Ticket vacío debe bloquearse cuando la estadía tiene ticket emitido');
 
     const rSinDni = await env.req('/api/salidas', {
       method: 'POST',

@@ -1957,6 +1957,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const codigoIngresado = (inputVerificarTicket?.value || '').trim().toUpperCase();
+    if (!codigoIngresado && activoSeleccionado?.codigoTicket) {
+      mostrarToast('Ingrese el código del ticket para verificar la salida o use el protocolo Sin Ticket (DNI + TIV).', true);
+      inputVerificarTicket?.focus();
+      return null;
+    }
     if (codigoIngresado && activoSeleccionado?.codigoTicket && codigoIngresado !== activoSeleccionado.codigoTicket.toUpperCase()) {
       mostrarToast(`El código ingresado (${codigoIngresado}) no coincide con el ticket ${activoSeleccionado.codigoTicket} de esta placa.`, true);
       inputVerificarTicket?.focus();

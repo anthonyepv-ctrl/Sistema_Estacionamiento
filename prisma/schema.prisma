@@ -42,6 +42,7 @@ model Usuario {
   correo           String?   @db.VarChar(120)
   activo           Boolean   @default(true)
   aceptoTerminosEn DateTime? @map("acepto_terminos_en")
+  tokenVersion     Int       @default(1) @map("token_version")
 
   estadias                Estadia[]
   vehiculos               VehiculoConductor[]
@@ -110,6 +111,7 @@ model Pago {
   tiempoHoras    Decimal  @default(0) @db.Decimal(6, 2) @map("tiempo_horas")
   tiempoFraccion Decimal  @default(0) @db.Decimal(6, 2) @map("tiempo_fraccion")
   fechaHora      DateTime @default(now()) @map("fecha_hora")
+  detalleMixto   String?  @db.VarChar(255) @map("detalle_mixto")
 
   metodoPago MetodoPago @relation(fields: [idMetodoPago], references: [id], onDelete: Restrict, onUpdate: Cascade)
   estadia    Estadia?

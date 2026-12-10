@@ -252,9 +252,15 @@ router.put('/:id', async (req, res) => {
       }
     }
 
+    const cambioRol = data.rol !== undefined && data.rol !== objetivo.rol;
+    const debeRevocar = data.activo === false || cambioRol || data.contrasena !== undefined;
+    const dataActualizar = debeRevocar
+      ? { ...data, tokenVersion: { increment: 1 } }
+      : data;
+
     const actualizado = await prisma.usuario.update({
       where: { id },
-      data,
+      data: dataActualizar,
       select: {
         id: true,
         usuario: true,
@@ -263,12 +269,11 @@ router.put('/:id', async (req, res) => {
         dni: true,
         celular: true,
         correo: true,
-        activo: true
+        activo: true,
+        tokenVersion: true
       }
     });
 
-    const cambioRol = data.rol !== undefined && data.rol !== objetivo.rol;
-    const debeRevocar = data.activo === false || cambioRol || data.contrasena !== undefined;
     if (debeRevocar) {
       revocarSesionesDeUsuario(actualizado.id);
     }

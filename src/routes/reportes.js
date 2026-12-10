@@ -1,6 +1,7 @@
 const express = require('express');
 const prisma = require('../config/prisma');
 const { esFechaValida } = require('../utils/validaciones');
+const { desglosarMetodoPago } = require('../utils/pagos');
 
 const router = express.Router();
 
@@ -11,38 +12,6 @@ function obtenerRangoFechaPeru(fechaStr) {
   const inicioDia = new Date(`${fechaStr}T00:00:00-05:00`);
   const finDia = new Date(`${fechaStr}T23:59:59.999-05:00`);
   return { inicioDia, finDia };
-}
-
-function desglosarMetodoPago(nombreMetodo, montoTotal) {
-  const texto = String(nombreMetodo || 'Efectivo').trim();
-  const total = Number(Number(montoTotal || 0).toFixed(2));
-  if (!texto.includes('+')) {
-    return {
-      esMixto: false,
-      etiqueta: texto,
-      partes: [{ metodo: texto, monto: total }]
-    };
-  }
-  const segmentos = texto.split('+').map((s) => s.trim()).filter(Boolean);
-  const partes = [];
-  for (const seg of segmentos) {
-    const m = seg.match(/^([A-Za-zÁÉÍÓÚáéíóúÑñ]+)\s*\(?\s*S\/\s*(\d+(?:\.\d{1,2})?)\s*\)?$/i);
-    if (m) {
-      partes.push({ metodo: m[1].trim(), monto: Number(Number(m[2]).toFixed(2)) });
-    }
-  }
-  if (partes.length >= 2) {
-    return {
-      esMixto: true,
-      etiqueta: partes.map((p) => `${p.metodo} (S/ ${p.monto.toFixed(2)})`).join(' + '),
-      partes
-    };
-  }
-  return {
-    esMixto: false,
-    etiqueta: texto,
-    partes: [{ metodo: texto, monto: total }]
-  };
 }
 
 /**
@@ -179,7 +148,7 @@ router.get('/diario', async (req, res) => {
     for (const p of pagos) {
       const monto = Number(p.monto) || 0;
       const metodo = (p.metodoPago?.nombre || 'Efectivo').trim();
-      const desglose = desglosarMetodoPago(metodo, monto);
+      const desglose = desglosarMetodoPago(metodo, monto, p.detalleMixto);
 
       for (const parte of desglose.partes) {
         const mNorm = parte.metodo.toLowerCase();
@@ -522,7 +491,7 @@ async function generarReporteGraficos(periodo, anio, mes) {
     const monto = redondear(pago.monto);
     const partes = obtenerPartesPeru(new Date(pago.fechaHora));
     const metodoRaw = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null);
-    const desglose = desglosarMetodoPago(metodoRaw, monto);
+    const desglose = desglosarMetodoPago(metodoRaw, monto, pago.detalleMixto);
     totalGeneral = redondear(totalGeneral + monto);
 
     for (const parte of desglose.partes) {
@@ -578,13 +547,24 @@ async function generarReporteGraficos(periodo, anio, mes) {
     });
 
     for (const pago of pagos) {
-      const partes = obtenerPartesPeru(new Date(pago.fechaHora));
-      const metodo = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null).toLowerCase();
-      const fila = serieDiaria[partes.dia - 1];
+      const partesFecha = obtenerPartesPeru(new Date(pago.fechaHora));
+      const fila = serieDiaria[partesFecha.dia - 1];
       if (!fila) continue;
-      if (metodo.includes('efectivo')) fila.efectivo = redondear(fila.efectivo + redondear(pago.monto));
-      if (metodo.includes('yape')) fila.yape = redondear(fila.yape + redondear(pago.monto));
-      if (metodo.includes('pos')) fila.pos = redondear(fila.pos + redondear(pago.monto));
+      const desglose = desglosarMetodoPago(
+        pago.metodoPago ? pago.metodoPago.nombre : null,
+        pago.monto,
+        pago.detalleMixto
+      );
+      for (const parte of desglose.partes) {
+        const metodoParte = normalizarMetodo(parte.metodo).toLowerCase();
+        if (metodoParte.includes('efectivo')) {
+          fila.efectivo = redondear(fila.efectivo + parte.monto);
+        } else if (metodoParte.includes('yape')) {
+          fila.yape = redondear(fila.yape + parte.monto);
+        } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
+          fila.pos = redondear(fila.pos + parte.monto);
+        }
+      }
     }
   }
 
@@ -696,17 +676,27 @@ router.get('/exportar', async (req, res) => {
     for (const pago of pagos) {
       const monto = redondear(pago.monto);
       const metodo = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null);
+      const desglose = desglosarMetodoPago(metodo, monto, pago.detalleMixto);
       totalGeneral = redondear(totalGeneral + monto);
-      if (metodo.toLowerCase().includes('efectivo')) totalEfectivo = redondear(totalEfectivo + monto);
-      if (metodo.toLowerCase().includes('yape')) totalYape = redondear(totalYape + monto);
-      if (metodo.toLowerCase().includes('pos')) totalPos = redondear(totalPos + monto);
-      if (metodo.toLowerCase().includes('culqi')) totalCulqi = redondear(totalCulqi + monto);
+
+      for (const parte of desglose.partes) {
+        const metodoParte = normalizarMetodo(parte.metodo).toLowerCase();
+        if (metodoParte.includes('efectivo')) {
+          totalEfectivo = redondear(totalEfectivo + parte.monto);
+        } else if (metodoParte.includes('yape')) {
+          totalYape = redondear(totalYape + parte.monto);
+        } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
+          totalPos = redondear(totalPos + parte.monto);
+        } else if (metodoParte.includes('culqi')) {
+          totalCulqi = redondear(totalCulqi + parte.monto);
+        }
+      }
 
       filas.push([
         formatearFechaHoraPeru(pago.fechaHora),
         pago.estadia ? pago.estadia.placa : 'SIN-PLACA',
         pago.estadia && pago.estadia.tipoVehiculo ? pago.estadia.tipoVehiculo.nombre : 'Sin tipo',
-        metodo,
+        desglose.etiqueta,
         formatearMoneda(monto)
       ]);
     }

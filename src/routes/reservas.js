@@ -375,20 +375,14 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
         return yaPagado;
       }
 
-      const [estadiaActiva, reservaVigente, tarifa] = await Promise.all([
+      const [estadiaActiva, reservaVigente] = await Promise.all([
         tx.estadia.findFirst({ where: { placa: vehiculo.placa, horaSalida: null } }),
-        tx.reserva.findFirst({ where: { idVehiculo: vehiculo.id, estado: 'VIGENTE' } }),
-        tx.tarifa.findFirst({ where: { idTipoVehiculo: vehiculo.idTipoVehiculo, estado: true } })
+        tx.reserva.findFirst({ where: { idVehiculo: vehiculo.id, estado: 'VIGENTE' } })
       ]);
 
       if (estadiaActiva || reservaVigente) {
         const err = new Error(`El vehículo ${vehiculo.placa} ya cuenta con una reserva vigente o un ingreso activo.`);
         err.statusCode = 409;
-        throw err;
-      }
-      if (!tarifa) {
-        const err = new Error('No hay tarifa vigente para este tipo de vehículo.');
-        err.statusCode = 500;
         throw err;
       }
 
@@ -437,7 +431,7 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
           idUsuario: req.sesion.sub,
           idVehiculo: vehiculo.id,
           idTipoVehiculo: vehiculo.idTipoVehiculo,
-          idTarifa: tarifa.id,
+          idTarifa: tarifaPrev.id,
           fechaReserva: ahora,
           fechaLimite,
           estado: 'VIGENTE',

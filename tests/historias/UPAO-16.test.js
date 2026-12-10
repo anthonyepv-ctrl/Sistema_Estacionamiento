@@ -45,6 +45,23 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('✅ [UPAO-16 | Caso 1] Actualizar tarifa válida de automóvil');
 
     // ============================================================================
+    // CASO DE PRUEBA 1B: La tarifa histórica no se sobrescribe al cambiar precios
+    // ============================================================================
+    const rOkA2 = await env.req(`/api/tarifas/${rOkA.data.id}`, {
+      method: 'PUT',
+      headers: hdrDueno,
+      body: JSON.stringify({ precioHora: 8.0, precioFraccion: 4.0 })
+    });
+    assert.strictEqual(rOkA2.status, 200);
+    const estHist = await env.prisma.estadia.findUnique({
+      where: { id: rIng.data.id },
+      select: { tarifa: { select: { precioHora: true, precioFraccion: true } } }
+    });
+    assert.strictEqual(Number(estHist.tarifa.precioHora), 7.0, 'La estadía histórica debe conservar la tarifa con la que se cobró');
+    assert.strictEqual(Number(estHist.tarifa.precioFraccion), 3.25, 'La fracción histórica no debe sobrescribirse');
+    console.log('✅ [UPAO-16 | Caso 1B] La tarifa histórica se conserva al versionar precios');
+
+    // ============================================================================
     // CASO DE PRUEBA 2: Actualizar tarifa válida de motocicleta
     // ============================================================================
     const rOkM = await env.req(`/api/tarifas/${tMoto.id}`, { method: 'PUT', headers: hdrDueno, body: JSON.stringify({ precioHora: 3.0, precioFraccion: 1.5 }) });

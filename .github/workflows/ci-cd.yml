@@ -98,15 +98,19 @@ jobs:
 
       - name: Healthcheck post-despliegue en Render Blue
         run: |
-          for i in 1 2 3 4 5; do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" https://sistema-estacionamiento-yk2d.onrender.com/api/publico/disponibilidad)
-            echo "Intento $i — Blue HTTP $CODE"
-            if [ "$CODE" -eq 200 ]; then
-              echo "Blue (Staging) operativo."
+          sleep 30
+          EXPECTED="${{ github.sha }}"
+          for i in $(seq 1 18); do
+            BODY=$(curl -fsS https://sistema-estacionamiento-yk2d.onrender.com/api/publico/health || true)
+            COMMIT=$(echo "$BODY" | jq -r '.commit // empty' 2>/dev/null || true)
+            echo "Intento $i — Blue commit desplegado: ${COMMIT:-sin respuesta} (esperado: $EXPECTED)"
+            if [ "$COMMIT" = "$EXPECTED" ]; then
+              echo "Blue (Staging) desplegó el commit esperado."
               exit 0
             fi
             sleep 10
           done
+          echo "ERROR: Render Blue no desplegó el commit $EXPECTED."
           exit 1
 
   deploy_green:
@@ -137,13 +141,16 @@ jobs:
       - name: Healthcheck post-despliegue en Render Green
         run: |
           sleep 30
-          for i in $(seq 1 12); do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" https://cochera-sp.onrender.com/api/publico/disponibilidad)
-            echo "Intento $i — Green HTTP $CODE"
-            if [ "$CODE" -eq 200 ]; then
-              echo "Green (Producción) operativo."
+          EXPECTED="${{ github.sha }}"
+          for i in $(seq 1 18); do
+            BODY=$(curl -fsS https://cochera-sp.onrender.com/api/publico/health || true)
+            COMMIT=$(echo "$BODY" | jq -r '.commit // empty' 2>/dev/null || true)
+            echo "Intento $i — Green commit desplegado: ${COMMIT:-sin respuesta} (esperado: $EXPECTED)"
+            if [ "$COMMIT" = "$EXPECTED" ]; then
+              echo "Green (Producción) desplegó el commit esperado."
               exit 0
             fi
             sleep 10
           done
+          echo "ERROR: Render Green no desplegó el commit $EXPECTED."
           exit 1
