@@ -171,7 +171,6 @@
   function limpiarEntradaRuiConadisUi(valor) {
     return String(valor || '')
       .toUpperCase()
-      .replace(/[^0-9RD\s.:-]/g, '')
       .replace(/\s+/g, ' ')
       .replace(/^\s+/, '')
       .slice(0, 13);
