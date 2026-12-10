@@ -56,6 +56,9 @@
     if (/culqi_card|tarjeta de prueba|tarjeta culqi/.test(norm)) {
       return conCodigo('Culqi rechazó una tarjeta de prueba en producción. Use una tarjeta real o cambie la pasarela a modo prueba.');
     }
+    if (/api_error/.test(norm)) {
+      return conCodigo('Culqi no pudo procesar el pago. Si la pasarela está en modo producción, use una tarjeta real; si está probando con 4111 1111 1111 1111, cambie las llaves a pk_test_/sk_test_ en Pasarela de Pagos.');
+    }
     if (/dnge0116|3ds|autenticaci[oó]n/.test(norm)) {
       return conCodigo('El banco solicita autenticación 3DS. Complete la validación en el checkout o use otra tarjeta.');
     }
@@ -359,7 +362,7 @@
     if (!bloqueo && esPreferencial) {
       const datosConadis = validarConadisReserva(false);
       if (!datosConadis) {
-        bloqueo = 'Complete el DNI, el número de carné/distintivo CONADIS y la declaración jurada para reservar el espacio accesible.';
+        bloqueo = 'Complete el DNI, el RUI del carné CONADIS y la declaración jurada para reservar el espacio accesible.';
       }
     }
 
@@ -423,15 +426,18 @@
     const codigoInput = document.getElementById('input-conadis-codigo-reserva');
     const declInput = document.getElementById('check-conadis-declaracion-reserva');
     const dni = (dniInput?.value || '').replace(/\D/g, '').slice(0, 8);
-    const codigo = (codigoInput?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    const codigoRaw = (codigoInput?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
     if (dniInput) dniInput.value = dni;
-    if (codigoInput) codigoInput.value = codigo;
+    if (codigoInput) codigoInput.value = codigo || codigoRaw.toUpperCase();
 
     if (!window.esDniValido(dni)) {
       marcar('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
     }
-    if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
-      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).');
+    if (!codigoRaw) {
+      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).');
+    } else if (!codigo) {
+      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.');
     }
     if (declInput?.checked !== true) {
       marcar('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', 'Debe aceptar la declaración jurada y presentar el distintivo al ingresar.');
@@ -880,9 +886,10 @@
     const codigoEl = document.getElementById('input-conadis-codigo-garita');
     const fisicaEl = document.getElementById('check-conadis-fisica-garita');
     const dni = (dniEl?.value || '').replace(/\D/g, '').slice(0, 8);
-    const codigo = (codigoEl?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    const codigoRaw = (codigoEl?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
     if (dniEl) dniEl.value = dni;
-    if (codigoEl) codigoEl.value = codigo;
+    if (codigoEl) codigoEl.value = codigo || codigoRaw.toUpperCase();
 
     const setFb = (inputId, feedbackId, mensaje) => {
       const input = document.getElementById(inputId);
@@ -898,8 +905,11 @@
     if (!window.esDniValido(dni)) {
       error = 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.';
       setFb('input-conadis-dni-garita', 'feedback-conadis-dni-garita', error);
-    } else if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
-      error = 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).';
+    } else if (!codigoRaw) {
+      error = 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).';
+      setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', error);
+    } else if (!codigo) {
+      error = 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.';
       setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', error);
     } else if (fisicaEl?.checked !== true) {
       error = 'Debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI.';
@@ -1353,7 +1363,7 @@
           el.value = el.value.replace(/\D/g, '').slice(0, 8);
           setFeedbackConadisReserva('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', '');
         } else if (id === 'input-conadis-codigo-reserva') {
-          el.value = el.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+          el.value = window.limpiarEntradaRuiConadis(el.value);
           setFeedbackConadisReserva('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', '');
         } else {
           setFeedbackConadisReserva('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', '');
@@ -1834,7 +1844,7 @@
         if (id === 'input-conadis-dni-garita') {
           el.value = el.value.replace(/\D/g, '').slice(0, 8);
         } else if (id === 'input-conadis-codigo-garita') {
-          el.value = el.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+          el.value = window.limpiarEntradaRuiConadis(el.value);
         }
         const fb = document.getElementById(`feedback-${id.replace('input-', '').replace('check-', '')}`);
         if (fb) { fb.textContent = ''; fb.classList.remove('visible'); }

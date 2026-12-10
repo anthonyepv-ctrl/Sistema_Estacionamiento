@@ -137,6 +137,21 @@ const { assert, iniciarEntorno } = require('./_helper');
     });
     assert.strictEqual(rPrepRegBlock.status, 409, 'Reserva regular debe bloquearse si solo queda cupo CONADIS');
 
+    const rResDiscRuiMalo = await env.req('/api/reservas', {
+      method: 'POST',
+      headers: hdrB,
+      body: JSON.stringify({
+        idVehiculo: vBAuto.id,
+        sourceToken: 'tkn_test_u21disc00',
+        email: `${userB}@test.pe`,
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD 0',
+        declaracionConadis: true
+      })
+    });
+    assert.strictEqual(rResDiscRuiMalo.status, 400, 'El RUI CONADIS cero debe rechazarse');
+
     const rResDiscOk = await env.req('/api/reservas', {
       method: 'POST',
       headers: hdrB,
@@ -146,12 +161,13 @@ const { assert, iniciarEntorno } = require('./_helper');
         email: `${userB}@test.pe`,
         esPreferencial: true,
         dniConadis: '73021936',
-        codigoConadis: 'RD-123456',
+        codigoConadis: '390',
         declaracionConadis: true
       })
     });
     assert.strictEqual(rResDiscOk.status, 201, 'Reserva con espacio accesible CONADIS debe aprobarse');
     assert.strictEqual(rResDiscOk.data.reserva.esPreferencial, true);
+    assert.strictEqual(rResDiscOk.data.reserva.codigoConadis, 'RD 390', 'El RUI debe guardarse normalizado');
     assert.strictEqual(rResDiscOk.data.reserva.verificacionConadis, 'PENDIENTE', 'La reserva accesible queda pendiente de verificación física');
     console.log('✅ [UPAO-21 | Caso 7] Protección de cupos CONADIS y reserva en espacio accesible');
 

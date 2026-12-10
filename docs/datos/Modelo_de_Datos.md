@@ -84,7 +84,7 @@ Registro de ingresos y salidas (tabla central).
 | `nota` | VARCHAR(250) | NULL (observaciones/daños físicos al ingresar; opcional e inmutable) |
 | `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (espacio accesible Ley N.° 29973) |
 | `dni_conadis` | VARCHAR(8) | NULL (DNI de la persona con discapacidad verificada) |
-| `codigo_conadis` | VARCHAR(30) | NULL (número de carné o distintivo vehicular CONADIS) |
+| `codigo_conadis` | VARCHAR(30) | NULL (RUI del carné CONADIS normalizado como `RD <número>`, por ejemplo `RD 390`) |
 | `verificacion_conadis` | VARCHAR(20) | NOT NULL, DEFAULT `NO_APLICA` (`NO_APLICA`, `PENDIENTE`, `VERIFICADO`, `RECHAZADO`) |
 | `verificado_por` | VARCHAR(50) | NULL (usuario de garita que verificó físicamente) |
 | `fecha_verificacion` | TIMESTAMP | NULL |
@@ -156,7 +156,7 @@ Reservas web realizadas por conductores con adelanto de 1 hora (mínimo `S/ 3.00
 | `estado_pago` | ENUM `estado_pago_reserva` | NOT NULL, DEFAULT `PAGADO` (`PAGADO`, `REEMBOLSADO`) |
 | `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (reserva de espacio accesible Ley N.° 29973 / CONADIS) |
 | `dni_conadis` | VARCHAR(8) | NULL (DNI declarado de la persona con discapacidad) |
-| `codigo_conadis` | VARCHAR(30) | NULL (carné o distintivo declarado; se contrasta físicamente en garita) |
+| `codigo_conadis` | VARCHAR(30) | NULL (RUI declarado, normalizado como `RD <número>`; se contrasta físicamente en garita) |
 | `verificacion_conadis` | VARCHAR(20) | NOT NULL, DEFAULT `NO_APLICA` (`PENDIENTE` en reservas accesibles hasta la verificación física) |
 | `verificado_por` | VARCHAR(50) | NULL (usuario de garita que verificó) |
 | `fecha_verificacion` | TIMESTAMP | NULL |

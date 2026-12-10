@@ -104,7 +104,20 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rRegBlock.status, 409, 'Auto regular no debe poder quitar el espacio reservado para discapacidad');
     const pDiscOk = `CAD-${suf}`;
     const rDiscSinVerif = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `CAE-${suf}`, tipo: 'auto', esPreferencial: true }) });
-    assert.strictEqual(rDiscSinVerif.status, 400, 'El espacio accesible debe exigir DNI, carné CONADIS y verificación física');
+    assert.strictEqual(rDiscSinVerif.status, 400, 'El espacio accesible debe exigir DNI, RUI CONADIS y verificación física');
+    const rDiscRuiMalo = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: `CAF-${suf}`,
+        tipo: 'auto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'ABC-123',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rDiscRuiMalo.status, 400, 'El RUI CONADIS con letras ajenas a RD debe rechazarse');
     const rDiscOk = await env.req('/api/ingresos', {
       method: 'POST',
       headers: hdrRecep,
@@ -113,12 +126,14 @@ const { assert, iniciarEntorno } = require('./_helper');
         tipo: 'auto',
         esPreferencial: true,
         dniConadis: '73021936',
-        codigoConadis: 'RD-123456',
+        codigoConadis: 'RD-390',
         verificacionConadisFisica: true
       })
     });
     assert.strictEqual(rDiscOk.status, 201, 'Auto con espacio accesible CONADIS sí debe ingresar en su cupo reservado');
     assert.strictEqual(rDiscOk.data.verificacionConadis, 'VERIFICADO', 'El espacio accesible debe quedar verificado');
+    const estadiaDisc = await env.prisma.estadia.findUnique({ where: { id: rDiscOk.data.id } });
+    assert.strictEqual(estadiaDisc.codigoConadis, 'RD 390', 'El RUI debe guardarse normalizado como RD 390');
     env.limpiar.estadiaIds.push(rDiscOk.data.id);
     console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) frente a autos regulares');
 

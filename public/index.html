@@ -929,7 +929,7 @@
 
             <div id="box-conadis-ingreso" class="hidden" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
               <p class="caption" style="margin: 0 0 10px; color: #1E3A8A;">
-                <strong>Verificación CONADIS obligatoria.</strong> El derecho al espacio accesible se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El distintivo es personal, portátil e intransferible.
+                <strong>Verificación CONADIS obligatoria.</strong> El derecho al espacio accesible se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). El distintivo es personal, portátil e intransferible.
               </p>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div class="form-group" style="margin-bottom: 0;">
@@ -938,8 +938,9 @@
                   <div class="input-feedback" id="feedback-conadis-dni-ingreso"></div>
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label for="input-conadis-codigo-ingreso" class="form-label"><span>N° de carné / distintivo CONADIS</span><span class="required">*</span></label>
-                  <input type="text" id="input-conadis-codigo-ingreso" class="input-control mono" placeholder="Ej. RD-123456" maxlength="30" autocomplete="off" spellcheck="false">
+                  <label for="input-conadis-codigo-ingreso" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+                  <input type="text" id="input-conadis-codigo-ingreso" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+                  <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
                   <div class="input-feedback" id="feedback-conadis-codigo-ingreso"></div>
                 </div>
               </div>
@@ -2308,11 +2309,11 @@
             <div class="form-group hidden" id="grupo-reserva-preferencial" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px;">
               <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #1E3A8A; cursor: pointer;">
                 <input type="checkbox" id="check-reserva-preferencial" style="margin-top: 3px;">
-                <span><strong>♿ Solicitar espacio accesible (Ley N.° 29973 / CONADIS)</strong><br><small style="color: #475569;">Exclusivo para vehículos conducidos por o que transportan a personas con discapacidad.</small></span>
+                <span><strong>♿ Solicitar espacio accesible (Ley N.° 29973 / CONADIS)</strong><br><small style="color: #475569;">Exclusivo para vehículos conducidos por personas con discapacidad o que las transporten.</small></span>
               </label>
               <div id="box-conadis-reserva" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #BFDBFE;">
                 <p class="caption" style="margin: 0 0 8px; color: #1E3A8A;">
-                  <strong>Declaración jurada y verificación en garita.</strong> El derecho se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El distintivo es personal, portátil e intransferible y se verificará físicamente al ingresar.
+                  <strong>Declaración jurada y verificación en garita.</strong> El derecho se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). El distintivo es personal, portátil e intransferible y se verificará físicamente al ingresar.
                 </p>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                   <div class="form-group" style="margin-bottom: 0;">
@@ -2321,8 +2322,9 @@
                     <div class="input-feedback" id="feedback-conadis-dni-reserva"></div>
                   </div>
                   <div class="form-group" style="margin-bottom: 0;">
-                    <label for="input-conadis-codigo-reserva" class="form-label"><span>N° de carné / distintivo CONADIS</span><span class="required">*</span></label>
-                    <input type="text" id="input-conadis-codigo-reserva" class="input-control mono" placeholder="Ej. RD-123456" maxlength="30" autocomplete="off" spellcheck="false">
+                    <label for="input-conadis-codigo-reserva" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+                    <input type="text" id="input-conadis-codigo-reserva" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+                    <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
                     <div class="input-feedback" id="feedback-conadis-codigo-reserva"></div>
                   </div>
                 </div>
@@ -2608,7 +2610,7 @@
           <button type="button" id="btn-cerrar-conadis-garita-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
         </div>
         <p class="caption" style="margin-top: 10px; color: #1E3A8A;">
-          Verifique físicamente el <strong>distintivo vehicular CONADIS</strong> y el DNI de la persona con discapacidad antes de habilitar el espacio accesible. El distintivo es personal, portátil e intransferible (Ley N.° 29973 y Ley N.° 28084).
+          Verifique físicamente el <strong>distintivo vehicular CONADIS</strong> y el DNI de la persona con discapacidad antes de habilitar el espacio accesible. El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). Si el carné tiene código QR, escanéelo para contrastar su autenticidad en el portal del CONADIS. El distintivo es personal, portátil e intransferible (Ley N.° 29973 y Ley N.° 28084).
         </p>
         <div class="form-group">
           <label for="input-conadis-dni-garita" class="form-label"><span>DNI de la persona con discapacidad</span><span class="required">*</span></label>
@@ -2616,8 +2618,9 @@
           <div class="input-feedback" id="feedback-conadis-dni-garita"></div>
         </div>
         <div class="form-group">
-          <label for="input-conadis-codigo-garita" class="form-label"><span>N° de carné / distintivo CONADIS</span><span class="required">*</span></label>
-          <input type="text" id="input-conadis-codigo-garita" class="input-control mono" placeholder="Ej. RD-123456" maxlength="30" autocomplete="off" spellcheck="false">
+          <label for="input-conadis-codigo-garita" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+          <input type="text" id="input-conadis-codigo-garita" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+          <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
           <div class="input-feedback" id="feedback-conadis-codigo-garita"></div>
         </div>
         <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #1E3A8A; cursor: pointer;">

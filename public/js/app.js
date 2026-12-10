@@ -147,6 +147,36 @@
     return true;
   }
 
+  const REGEX_RUI_CONADIS_UI = /^(?:RD[\s.:-]*)?(\d{1,15})$/;
+  const MAX_DIGITOS_RUI_UI = 10;
+
+  function parsearRuiConadisUi(valor) {
+    const texto = String(valor || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const match = texto.match(REGEX_RUI_CONADIS_UI);
+    if (!match) return null;
+    const numero = match[1].replace(/^0+/, '');
+    if (!numero || numero.length > MAX_DIGITOS_RUI_UI) return null;
+    return numero;
+  }
+
+  function normalizarRuiConadisUi(valor) {
+    const numero = parsearRuiConadisUi(valor);
+    return numero ? `RD ${numero}` : '';
+  }
+
+  function esRuiConadisValidoUi(valor) {
+    return Boolean(parsearRuiConadisUi(valor));
+  }
+
+  function limpiarEntradaRuiConadisUi(valor) {
+    return String(valor || '')
+      .toUpperCase()
+      .replace(/[^0-9RD\s.:-]/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^\s+/, '')
+      .slice(0, 13);
+  }
+
   function esCelularValidoUi(celular) {
     const valor = String(celular || '').trim();
     if (!/^9\d{8}$/.test(valor)) return false;
@@ -198,6 +228,9 @@
   window.normalizarPlacaMtc = normalizarPlacaMtc;
   window.inferirTipoPlacaMtc = inferirTipoPlacaMtc;
   window.esDniValido = esDniValidoUi;
+  window.esRuiConadisValido = esRuiConadisValidoUi;
+  window.normalizarRuiConadis = normalizarRuiConadisUi;
+  window.limpiarEntradaRuiConadis = limpiarEntradaRuiConadisUi;
   window.esCelularValido = esCelularValidoUi;
   window.esRucValido = esRucValidoUi;
   window.esCorreoValido = esCorreoValidoUi;
@@ -1030,10 +1063,15 @@ document.addEventListener('DOMContentLoaded', () => {
       marcar('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
     }
 
-    const codigo = (inputConadisCodigoIngreso?.value || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (inputConadisCodigoIngreso) inputConadisCodigoIngreso.value = codigo;
-    if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
-      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).');
+    const codigoRaw = (inputConadisCodigoIngreso?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
+    if (inputConadisCodigoIngreso) {
+      inputConadisCodigoIngreso.value = codigo || codigoRaw.toUpperCase();
+    }
+    if (!codigoRaw) {
+      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).');
+    } else if (!codigo) {
+      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.');
     }
 
     if (checkConadisFisicaIngreso?.checked !== true) {
@@ -1057,7 +1095,7 @@ document.addEventListener('DOMContentLoaded', () => {
         input.value = input.value.replace(/\D/g, '').slice(0, 8);
         setFeedbackConadisIngreso('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', '');
       } else {
-        input.value = input.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+        input.value = window.limpiarEntradaRuiConadis(input.value);
         setFeedbackConadisIngreso('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', '');
       }
     });

@@ -49,6 +49,44 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
     });
     assert.strictEqual(rSinDeclaracion.status, 400, 'La reserva accesible sin declaración jurada debe rechazarse');
 
+    const rPrepRuiMalo = await env.req('/api/reservas/preparar-pago', {
+      method: 'POST',
+      headers: hdrCond,
+      body: JSON.stringify({
+        idVehiculo: veh.data.id,
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'ABC-123',
+        declaracionConadis: true
+      })
+    });
+    assert.strictEqual(rPrepRuiMalo.status, 400, 'Preparar pago debe rechazar un RUI inválido antes de abrir el checkout');
+
+    const ruiInvalidos = [
+      { codigo: '', caso: 'vacío' },
+      { codigo: 'RD 0', caso: 'RUI cero' },
+      { codigo: 'ABC-123', caso: 'letras ajenas a RD' },
+      { codigo: 'RD 12345678901', caso: 'más de 10 dígitos' },
+      { codigo: 'RD 390.5', caso: 'decimal' }
+    ];
+    for (const { codigo, caso } of ruiInvalidos) {
+      const r = await env.req('/api/reservas', {
+        method: 'POST',
+        headers: hdrCond,
+        body: JSON.stringify({
+          idVehiculo: veh.data.id,
+          sourceToken: 'tkn_test_conadis_inv',
+          email: `conadis_${suf}@correo.pe`,
+          esPreferencial: true,
+          dniConadis: '73021936',
+          codigoConadis: codigo,
+          declaracionConadis: true
+        })
+      });
+      assert.strictEqual(r.status, 400, `El RUI ${caso} debe rechazarse`);
+    }
+    console.log('✅ [CONADIS] Se rechazan RUI vacío, cero, con letras, decimales o más de 10 dígitos');
+
     const rReserva = await env.req('/api/reservas', {
       method: 'POST',
       headers: hdrCond,
@@ -58,7 +96,7 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
         email: `conadis_${suf}@correo.pe`,
         esPreferencial: true,
         dniConadis: '73021936',
-        codigoConadis: 'RD-123456',
+        codigoConadis: '390',
         declaracionConadis: true
       })
     });
@@ -66,6 +104,7 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
     assert.strictEqual(rReserva.data.reserva.esPreferencial, true);
     assert.strictEqual(rReserva.data.reserva.verificacionConadis, 'PENDIENTE');
     assert.strictEqual(rReserva.data.reserva.dniConadis, '73021936');
+    assert.strictEqual(rReserva.data.reserva.codigoConadis, 'RD 390', 'El RUI debe guardarse normalizado');
 
     const hdrRecep = { Authorization: (await env.login('recepcion', '123456')).Authorization };
     const rSinFisica = await env.req(`/api/reservas/${rReserva.data.reserva.id}/confirmar`, {
@@ -80,18 +119,18 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
       headers: hdrRecep,
       body: JSON.stringify({
         dniConadis: '73021936',
-        codigoConadis: 'RD-999999',
+        codigoConadis: 'RD-999',
         verificacionConadisFisica: true
       })
     });
-    assert.strictEqual(rNoCoincide.status, 400, 'Un distintivo distinto al declarado debe rechazarse');
+    assert.strictEqual(rNoCoincide.status, 400, 'Un RUI distinto al declarado debe rechazarse');
 
     const rOk = await env.req(`/api/reservas/${rReserva.data.reserva.id}/confirmar`, {
       method: 'POST',
       headers: hdrRecep,
       body: JSON.stringify({
         dniConadis: '73021936',
-        codigoConadis: 'RD-123456',
+        codigoConadis: 'RD-390',
         verificacionConadisFisica: true
       })
     });
@@ -102,7 +141,7 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
     const estadia = await env.prisma.estadia.findUnique({ where: { id: rOk.data.estadiaId } });
     assert.strictEqual(estadia.verificacionConadis, 'VERIFICADO');
     assert.strictEqual(estadia.dniConadis, '73021936');
-    assert.strictEqual(estadia.codigoConadis, 'RD-123456');
+    assert.strictEqual(estadia.codigoConadis, 'RD 390');
     assert.strictEqual(estadia.verificadoPor, 'recepcion');
 
     console.log('✅ [CONADIS] Declaración, verificación física y trazabilidad correctas');

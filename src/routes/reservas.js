@@ -799,7 +799,7 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
           (dniReserva && validacionConadis.dni !== dniReserva)
           || (codigoReserva && validacionConadis.codigo !== codigoReserva)
         ) {
-          const err = new Error('El DNI o el número de carné/distintivo CONADIS no coincide con los datos declarados en la reserva.');
+          const err = new Error('El DNI o el RUI del carné CONADIS no coincide con los datos declarados en la reserva.');
           err.statusCode = 400;
           throw err;
         }
