@@ -242,6 +242,7 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
       montoAdelanto,
       montoCentimos,
       moneda: 'PEN',
+      modo: estadoPasarela.modo,
       yapeHabilitado: montoAdelanto >= yapeMinimoSoles,
       yapeMinimoSoles,
       montoMinimoAplicado: montoAdelanto > precioTarifa,

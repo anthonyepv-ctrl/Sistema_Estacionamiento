@@ -48,6 +48,35 @@
     return `S/ ${Number(monto || 0).toFixed(2)}`;
   }
 
+  function mensajePagoAmigable(err) {
+    const msg = String(err && err.message ? err.message : 'No se pudo completar el pago.');
+    const norm = msg.toLowerCase();
+    const codigo = (msg.match(/\(([^)]+)\)\s*$/) || [])[1] || '';
+    const conCodigo = (texto) => (codigo ? `${texto} (${codigo})` : texto);
+    if (/culqi_card|tarjeta de prueba|tarjeta culqi/.test(norm)) {
+      return conCodigo('Culqi rechazó una tarjeta de prueba en producción. Use una tarjeta real o cambie la pasarela a modo prueba.');
+    }
+    if (/dnge0116|3ds|autenticaci[oó]n/.test(norm)) {
+      return conCodigo('El banco solicita autenticación 3DS. Complete la validación en el checkout o use otra tarjeta.');
+    }
+    if (/authentication_error|dnge0100|no est[aá] habilitado|comercio/.test(norm)) {
+      return conCodigo('El comercio Culqi no está habilitado para cobros. Contacte al administrador.');
+    }
+    if (/insufficient_funds|fondos insuficientes/.test(norm)) {
+      return conCodigo('La tarjeta no tiene fondos suficientes. Use otra tarjeta.');
+    }
+    if (/invalid_cvv|cvv/.test(norm)) {
+      return conCodigo('El CVV de la tarjeta es incorrecto. Verifique los datos.');
+    }
+    if (/expired_card|vencida/.test(norm)) {
+      return conCodigo('La tarjeta está vencida. Use otra tarjeta.');
+    }
+    if (/no se pudo conectar|tiempo de espera/.test(norm)) {
+      return `${msg} Verifique su conexión e intente nuevamente.`;
+    }
+    return msg;
+  }
+
   function escaparHtml(valor) {
     return String(valor ?? '')
       .replace(/&/g, '&amp;')
@@ -1404,6 +1433,19 @@
           }
           if (errDiv) errDiv.textContent = '';
 
+          const avisoModo = document.getElementById('modal-pago-modo-aviso');
+          if (avisoModo) {
+            if (preparacionActual.modo === 'PRODUCCION') {
+              avisoModo.textContent = 'Modo producción de Culqi: use una tarjeta real. Las tarjetas de prueba son rechazadas.';
+              avisoModo.classList.remove('hidden');
+            } else if (preparacionActual.modo === 'PRUEBA') {
+              avisoModo.textContent = 'Modo prueba de Culqi: use una tarjeta de prueba; no se realizarán cargos reales.';
+              avisoModo.classList.remove('hidden');
+            } else {
+              avisoModo.classList.add('hidden');
+            }
+          }
+
           const modalPago = document.getElementById('modal-pago-reserva');
           if (modalPago) modalPago.classList.remove('hidden');
         } catch (err) {
@@ -1502,16 +1544,17 @@
           } catch (_) {}
         } catch (err) {
           if (err && err.cancelado) return;
-          if (errDiv) errDiv.textContent = err.message;
-          const esErrorCupo = /cupo|aforo|espacio|disponible/i.test(err.message || '');
+          const mensaje = mensajePagoAmigable(err);
+          if (errDiv) errDiv.textContent = mensaje;
+          const esErrorCupo = /cupo|aforo|espacio|disponible/i.test(mensaje);
           const avisoCupo = document.getElementById('modal-pago-cupo-agotado');
           const txtCupo = document.getElementById('texto-modal-cupo-agotado');
           if (esErrorCupo && avisoCupo) {
-            if (txtCupo) txtCupo.textContent = err.message;
+            if (txtCupo) txtCupo.textContent = mensaje;
             avisoCupo.classList.remove('hidden');
             cargarDisponibilidadEnReservas(false);
           }
-          window.mostrarToast(err.message, true);
+          window.mostrarToast(mensaje, true);
         } finally {
           btnConfirmar.classList.remove('loading');
           btnConfirmar.disabled = false;
