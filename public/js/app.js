@@ -550,6 +550,21 @@ document.addEventListener('DOMContentLoaded', () => {
     try { localStorage.removeItem(CLAVE_SESION); } catch (error) { /* modo privado */ }
   }
 
+  function manejarSesionExpirada() {
+    olvidarSesion();
+    window.sesionActual = null;
+    rolActual = '';
+    if (sessionUserName) sessionUserName.textContent = '';
+    if (sessionUserRole) sessionUserRole.textContent = '';
+    if (sessionUserBadge) sessionUserBadge.textContent = '';
+    mostrarPantalla('login');
+    const ahoraMs = Date.now();
+    if ((ahoraMs - ultimoToastSesionExpiradaMs) >= 4000) {
+      ultimoToastSesionExpiradaMs = ahoraMs;
+      mostrarToast('Su sesión venció o fue cerrada por una actualización de seguridad. Inicie sesión nuevamente.', true);
+    }
+  }
+
   async function pedirApi(url, opciones = {}) {
     let respuesta;
     const { timeoutMs = 25000, ...opcionesFetch } = opciones;
@@ -596,18 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // por datos incorrectos del usuario, no por sesión vencida: ahí solo se informa el motivo.
     const esRutaDeCredenciales = /^\/api\/auth\/(login|registro-conductor|cambiar-contrasena)$/.test(url);
     if (respuesta.status === 401 && !esRutaDeCredenciales) {
-      olvidarSesion();
-      window.sesionActual = null;
-      rolActual = '';
-      if (sessionUserName) sessionUserName.textContent = '';
-      if (sessionUserRole) sessionUserRole.textContent = '';
-      if (sessionUserBadge) sessionUserBadge.textContent = '';
-      mostrarPantalla('login');
-      const ahoraMs = Date.now();
-      if ((ahoraMs - ultimoToastSesionExpiradaMs) >= 4000) {
-        ultimoToastSesionExpiradaMs = ahoraMs;
-        mostrarToast('Su sesión expiró. Vuelva a iniciar sesión.', true);
-      }
+      manejarSesionExpirada();
       const errSesion = new Error('Sesión expirada.');
       errSesion.esSesionExpirada = true;
       throw errSesion;
@@ -621,6 +625,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return datos;
   }
+
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = async function fetchConReintento(url, opciones = {}) {
+    const urlTexto = typeof url === 'string' ? url : '';
+    const esApi = urlTexto.includes('/api/');
+    const esCredenciales = /\/api\/auth\//.test(urlTexto);
+    const metodo = String(opciones.method || 'GET').toUpperCase();
+    const puedeReintentar = metodo === 'GET' && esApi && !esCredenciales && !opciones.signal;
+    const intentos = puedeReintentar ? 2 : 1;
+    let respuesta = null;
+    let ultimoError = null;
+
+    for (let intento = 0; intento < intentos; intento += 1) {
+      try {
+        respuesta = await fetchOriginal(url, opciones);
+        break;
+      } catch (error) {
+        ultimoError = error;
+        if (intento === intentos - 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+
+    if (respuesta && respuesta.status === 401 && esApi && !esCredenciales) {
+      manejarSesionExpirada();
+    }
+    if (!respuesta && ultimoError) throw ultimoError;
+    return respuesta;
+  };
+  window.manejarSesionExpirada = manejarSesionExpirada;
 
   const formLogin = document.getElementById('form-login');
   const inputUsuario = document.getElementById('login-usuario');
@@ -948,6 +982,91 @@ document.addEventListener('DOMContentLoaded', () => {
   const checkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
   const checkExtranjeraIngreso = document.getElementById('check-placa-extranjera');
   const grupoPreferencialIngreso = document.getElementById('grupo-preferencial-ingreso');
+  const boxConadisIngreso = document.getElementById('box-conadis-ingreso');
+  const inputConadisDniIngreso = document.getElementById('input-conadis-dni-ingreso');
+  const inputConadisCodigoIngreso = document.getElementById('input-conadis-codigo-ingreso');
+  const checkConadisFisicaIngreso = document.getElementById('check-conadis-fisica-ingreso');
+
+  function setFeedbackConadisIngreso(inputId, feedbackId, mensaje) {
+    const input = document.getElementById(inputId);
+    const feedback = document.getElementById(feedbackId);
+    if (input) input.classList.toggle('error', Boolean(mensaje));
+    if (feedback) {
+      feedback.textContent = mensaje || '';
+      feedback.classList.toggle('visible', Boolean(mensaje));
+    }
+  }
+
+  function limpiarFeedbackConadisIngreso() {
+    [
+      ['input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso'],
+      ['input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso'],
+      ['check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso']
+    ].forEach(([inputId, feedbackId]) => setFeedbackConadisIngreso(inputId, feedbackId, ''));
+  }
+
+  function sincronizarConadisIngreso() {
+    const activo = Boolean(checkPreferencialIngreso?.checked);
+    if (boxConadisIngreso) boxConadisIngreso.classList.toggle('hidden', !activo);
+    if (!activo) {
+      limpiarFeedbackConadisIngreso();
+      if (inputConadisDniIngreso) inputConadisDniIngreso.value = '';
+      if (inputConadisCodigoIngreso) inputConadisCodigoIngreso.value = '';
+      if (checkConadisFisicaIngreso) checkConadisFisicaIngreso.checked = false;
+    }
+  }
+
+  function validarConadisIngreso() {
+    limpiarFeedbackConadisIngreso();
+    let primerError = '';
+    const marcar = (inputId, feedbackId, mensaje) => {
+      setFeedbackConadisIngreso(inputId, feedbackId, mensaje);
+      if (!primerError) primerError = mensaje;
+    };
+
+    const dni = (inputConadisDniIngreso?.value || '').replace(/\D/g, '').slice(0, 8);
+    if (inputConadisDniIngreso) inputConadisDniIngreso.value = dni;
+    if (!window.esDniValido(dni)) {
+      marcar('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
+    }
+
+    const codigo = (inputConadisCodigoIngreso?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (inputConadisCodigoIngreso) inputConadisCodigoIngreso.value = codigo;
+    if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
+      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).');
+    }
+
+    if (checkConadisFisicaIngreso?.checked !== true) {
+      marcar('check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso', 'Debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI.');
+    }
+
+    if (primerError) {
+      mostrarToast(primerError, true);
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, verificacionConadisFisica: true };
+  }
+
+  if (checkPreferencialIngreso) {
+    checkPreferencialIngreso.addEventListener('change', sincronizarConadisIngreso);
+  }
+  [inputConadisDniIngreso, inputConadisCodigoIngreso].forEach((input) => {
+    if (!input) return;
+    input.addEventListener('input', () => {
+      if (input === inputConadisDniIngreso) {
+        input.value = input.value.replace(/\D/g, '').slice(0, 8);
+        setFeedbackConadisIngreso('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', '');
+      } else {
+        input.value = input.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+        setFeedbackConadisIngreso('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', '');
+      }
+    });
+  });
+  if (checkConadisFisicaIngreso) {
+    checkConadisFisicaIngreso.addEventListener('change', () => {
+      setFeedbackConadisIngreso('check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso', '');
+    });
+  }
 
   function actualizarContadorNota() {
     if (!inputNotaIngreso || !contadorNota) return;
@@ -1035,7 +1154,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grupoPreferencialIngreso && checkPreferencialIngreso) {
       const esAuto = selectTipoIngreso.value === 'auto';
       grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
-      if (!esAuto) checkPreferencialIngreso.checked = false;
+      if (!esAuto) {
+        checkPreferencialIngreso.checked = false;
+        sincronizarConadisIngreso();
+      }
     }
   }
 
@@ -1142,8 +1264,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     selectTipoIngreso.value = 'auto';
     sincronizarPreferencialConTipo();
-    if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
     if (grupoPreferencialIngreso) grupoPreferencialIngreso.classList.remove('hidden');
+    if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
+    sincronizarConadisIngreso();
     if (inputNotaIngreso) inputNotaIngreso.value = '';
     actualizarContadorNota();
     limpiarErrores(inputPlaca);
@@ -1451,11 +1574,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const datosIngreso = {
+      const datosIngresoBase = {
         placa,
         tipo,
         nota: notaValor.length > 0 ? notaValor : null,
-        esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto'),
         esExtranjera: Boolean(checkExtranjeraIngreso?.checked)
       };
 
@@ -1468,6 +1590,34 @@ document.addEventListener('DOMContentLoaded', () => {
         ? window.reservasModulo.obtenerReservaDetectadaIngreso()
         : null;
 
+      if (reservaActiva && reservaActiva.esPreferencial && tipo === 'auto') {
+        if (checkPreferencialIngreso && !checkPreferencialIngreso.checked) {
+          checkPreferencialIngreso.checked = true;
+          sincronizarConadisIngreso();
+        }
+        if (inputConadisDniIngreso && !inputConadisDniIngreso.value.trim() && reservaActiva.dniConadis) {
+          inputConadisDniIngreso.value = reservaActiva.dniConadis;
+        }
+        if (inputConadisCodigoIngreso && !inputConadisCodigoIngreso.value.trim() && reservaActiva.codigoConadis) {
+          inputConadisCodigoIngreso.value = reservaActiva.codigoConadis;
+        }
+      }
+
+      const esPreferencial = Boolean(
+        (checkPreferencialIngreso?.checked && tipo === 'auto')
+        || (reservaActiva?.esPreferencial && tipo === 'auto')
+      );
+      const datosConadis = esPreferencial ? validarConadisIngreso() : null;
+      if (esPreferencial && !datosConadis) {
+        return;
+      }
+
+      const datosIngreso = {
+        ...datosIngresoBase,
+        esPreferencial,
+        ...(datosConadis || {})
+      };
+
       if (btnRegistrarIngreso) {
         btnRegistrarIngreso.classList.add('loading');
         btnRegistrarIngreso.disabled = true;
@@ -1478,7 +1628,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (reservaActiva) {
           ingreso = await pedirApi(`/api/reservas/${reservaActiva.id}/confirmar`, {
             method: 'POST',
-            body: JSON.stringify({ nota: notaValor.length > 0 ? notaValor : null })
+            body: JSON.stringify({
+              nota: notaValor.length > 0 ? notaValor : null,
+              ...(datosConadis || {})
+            })
           });
         } else {
           ingreso = await pedirApi('/api/ingresos', {

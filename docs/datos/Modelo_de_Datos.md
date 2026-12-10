@@ -83,6 +83,11 @@ Registro de ingresos y salidas (tabla central).
 | `hora_salida` | TIMESTAMP | NULL mientras la estadía está activa |
 | `nota` | VARCHAR(250) | NULL (observaciones/daños físicos al ingresar; opcional e inmutable) |
 | `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (espacio accesible Ley N.° 29973) |
+| `dni_conadis` | VARCHAR(8) | NULL (DNI de la persona con discapacidad verificada) |
+| `codigo_conadis` | VARCHAR(30) | NULL (número de carné o distintivo vehicular CONADIS) |
+| `verificacion_conadis` | VARCHAR(20) | NOT NULL, DEFAULT `NO_APLICA` (`NO_APLICA`, `PENDIENTE`, `VERIFICADO`, `RECHAZADO`) |
+| `verificado_por` | VARCHAR(50) | NULL (usuario de garita que verificó físicamente) |
+| `fecha_verificacion` | TIMESTAMP | NULL |
 | `codigo_ticket` | VARCHAR(16) | UNIQUE, NULL (código aleatorio alfanumérico único de ticket `TK-XXXXXX` generado al ingresar o confirmar reserva) |
 | `verificacion_salida` | VARCHAR(20) | NULL (`TICKET` o `SIN_TICKET_DNI` según protocolo de retiro Ley N.° 29461) |
 | `dni_retiro` | VARCHAR(8) | NULL (DNI de 8 dígitos de quien retira el vehículo cuando se activa protocolo sin ticket + TIV; permite múltiples retiros con el mismo DNI) |
@@ -150,6 +155,11 @@ Reservas web realizadas por conductores con adelanto de 1 hora (mínimo `S/ 3.00
 | `pasarela_reembolso_id` | VARCHAR(100) | NULL (ID de devolución en Culqi `ref_...`) |
 | `estado_pago` | ENUM `estado_pago_reserva` | NOT NULL, DEFAULT `PAGADO` (`PAGADO`, `REEMBOLSADO`) |
 | `es_preferencial` | BOOLEAN | NOT NULL, DEFAULT `false` (reserva de espacio accesible Ley N.° 29973 / CONADIS) |
+| `dni_conadis` | VARCHAR(8) | NULL (DNI declarado de la persona con discapacidad) |
+| `codigo_conadis` | VARCHAR(30) | NULL (carné o distintivo declarado; se contrasta físicamente en garita) |
+| `verificacion_conadis` | VARCHAR(20) | NOT NULL, DEFAULT `NO_APLICA` (`PENDIENTE` en reservas accesibles hasta la verificación física) |
+| `verificado_por` | VARCHAR(50) | NULL (usuario de garita que verificó) |
+| `fecha_verificacion` | TIMESTAMP | NULL |
 | `fecha_anulacion` | TIMESTAMP | NULL |
 | `creado_en` | TIMESTAMP | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` |
 

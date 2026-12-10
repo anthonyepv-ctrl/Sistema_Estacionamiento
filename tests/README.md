@@ -47,5 +47,6 @@ Este directorio contiene las suites integradoras de CI/CD y las **18 pruebas ind
 - `tests/test-no-regresion.js` (`npm run test:regresion`)
 - `tests/test-pagos-mixtos.js` (`npm run test:pagos-mixtos`)
 - `tests/test-sesion-persistente.js` (`npm run test:sesion-persistente`)
+- `tests/test-conadis.js` (`npm run test:conadis`)
 - `tests/test-auditoria-batalla.js` (`npm run test:auditoria`)
 - `tests/e2e-disponibilidad.js` (`npm run test:disponibilidad`)

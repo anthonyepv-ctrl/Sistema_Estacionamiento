@@ -5,6 +5,7 @@ const { obtenerCapacidad } = require('../config/espacios');
 const { autorizar } = require('../config/auth');
 const { normalizarPlaca, posiblesPlacas, limpiarClavePlaca } = require('../utils/placas');
 const { parsearIdEntero, generarCodigoTicketUnico } = require('../utils/validaciones');
+const { validarDatosConadis, normalizarDniConadis, normalizarCodigoConadis, ESTADOS_VERIFICACION_CONADIS } = require('../utils/conadis');
 const {
   MONTO_MINIMO_RESERVA_SOLES,
   obtenerMinimoYapeSoles,
@@ -50,6 +51,9 @@ function formatearReserva(r) {
     estado: r.estado,
     estadoPago: r.estadoPago,
     esPreferencial: Boolean(r.esPreferencial),
+    verificacionConadis: r.verificacionConadis || 'NO_APLICA',
+    dniConadis: r.dniConadis || null,
+    codigoConadis: r.codigoConadis || null,
     montoAdelanto: Number(r.montoAdelanto),
     pasarelaProveedor: r.pasarelaProveedor || null,
     pasarelaPagoId: r.pasarelaPagoId || null,
@@ -132,13 +136,27 @@ router.put('/config-pasarela', autorizar('DUENO'), async (req, res) => {
  * Pre-valida cupo, no duplicidad y calcula el monto exacto en PEN antes de abrir Checkout v4.
  */
 router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
-  const { idVehiculo: idVehiculoRaw, esPreferencial = false } = req.body || {};
+  const { idVehiculo: idVehiculoRaw, esPreferencial = false, dniConadis, codigoConadis, declaracionConadis } = req.body || {};
   const idVehiculo = parsearIdEntero(idVehiculoRaw);
   if (!idVehiculo) {
     return res.status(400).json({ error: 'Seleccione un vehículo válido de su cuenta.' });
   }
   if (typeof esPreferencial !== 'boolean') {
     return res.status(400).json({ error: 'El indicador de espacio accesible debe ser verdadero o falso.' });
+  }
+
+  let conadis = { dni: null, codigo: null };
+  if (esPreferencial) {
+    if (declaracionConadis !== true) {
+      return res.status(400).json({
+        error: 'Para reservar un espacio accesible debe aceptar la declaración jurada de discapacidad y presentar el distintivo vehicular CONADIS al ingresar.'
+      });
+    }
+    const validacionConadis = validarDatosConadis({ dniConadis, codigoConadis });
+    if (!validacionConadis.ok) {
+      return res.status(400).json({ error: validacionConadis.error });
+    }
+    conadis = { dni: validacionConadis.dni, codigo: validacionConadis.codigo };
   }
 
   try {
@@ -228,6 +246,7 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
       yapeMinimoSoles,
       montoMinimoAplicado: montoAdelanto > precioTarifa,
       esPreferencial: Boolean(esPreferencial),
+      requiereVerificacionConadis: Boolean(esPreferencial),
       disponiblesRegulares,
       disponiblesDiscapacidad,
       placa: vehiculo.placa,
@@ -248,7 +267,7 @@ router.post('/preparar-pago', autorizar('CONDUCTOR'), async (req, res) => {
  * con reembolso compensatorio automático ante colisión de último cupo.
  */
 router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
-  const { idVehiculo: idVehiculoRaw, sourceToken, email, idempotencyKey, esPreferencial = false } = req.body || {};
+  const { idVehiculo: idVehiculoRaw, sourceToken, email, idempotencyKey, esPreferencial = false, dniConadis, codigoConadis, declaracionConadis } = req.body || {};
   const idVehiculo = parsearIdEntero(idVehiculoRaw);
 
   if (!idVehiculo) {
@@ -256,6 +275,20 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
   }
   if (typeof esPreferencial !== 'boolean') {
     return res.status(400).json({ error: 'El indicador de espacio accesible debe ser verdadero o falso.' });
+  }
+
+  let conadis = { dni: null, codigo: null };
+  if (esPreferencial) {
+    if (declaracionConadis !== true) {
+      return res.status(400).json({
+        error: 'Para reservar un espacio accesible debe aceptar la declaración jurada de discapacidad y presentar el distintivo vehicular CONADIS al ingresar.'
+      });
+    }
+    const validacionConadis = validarDatosConadis({ dniConadis, codigoConadis });
+    if (!validacionConadis.ok) {
+      return res.status(400).json({ error: validacionConadis.error });
+    }
+    conadis = { dni: validacionConadis.dni, codigo: validacionConadis.codigo };
   }
   if (!sourceToken || typeof sourceToken !== 'string') {
     return res.status(400).json({ error: 'Falta el token de confirmación del pago.' });
@@ -439,7 +472,12 @@ router.post('/', autorizar('CONDUCTOR'), async (req, res) => {
           pasarelaPagoId: cargo.id,
           pasarelaProveedor: cargo.proveedor,
           estadoPago: 'PAGADO',
-          esPreferencial: Boolean(esPreferencial)
+          esPreferencial: Boolean(esPreferencial),
+          dniConadis: conadis.dni,
+          codigoConadis: conadis.codigo,
+          verificacionConadis: esPreferencial
+            ? ESTADOS_VERIFICACION_CONADIS.PENDIENTE
+            : ESTADOS_VERIFICACION_CONADIS.NO_APLICA
         },
         include: {
           vehiculo: true,
@@ -699,7 +737,7 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
     return res.status(409).json({ error: 'La reserva está siendo anulada por el conductor en este momento.' });
   }
 
-  const notaInput = req.body ? req.body.nota : undefined;
+  const { nota: notaInput, dniConadis, codigoConadis, verificacionConadisFisica } = req.body || {};
   if (notaInput !== undefined && notaInput !== null && typeof notaInput !== 'string') {
     return res.status(400).json({ error: 'La nota debe ser una cadena de texto válida.' });
   }
@@ -739,6 +777,36 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
         throw err;
       }
 
+      let conadisDni = null;
+      let conadisCodigo = null;
+      let verificacionConadis = ESTADOS_VERIFICACION_CONADIS.NO_APLICA;
+      if (reserva.esPreferencial) {
+        if (verificacionConadisFisica !== true) {
+          const err = new Error('La reserva es para un espacio accesible. Confirme la verificación física del distintivo vehicular CONADIS y del DNI de la persona con discapacidad.');
+          err.statusCode = 400;
+          throw err;
+        }
+        const validacionConadis = validarDatosConadis({ dniConadis, codigoConadis });
+        if (!validacionConadis.ok) {
+          const err = new Error(validacionConadis.error);
+          err.statusCode = 400;
+          throw err;
+        }
+        const dniReserva = normalizarDniConadis(reserva.dniConadis);
+        const codigoReserva = normalizarCodigoConadis(reserva.codigoConadis);
+        if (
+          (dniReserva && validacionConadis.dni !== dniReserva)
+          || (codigoReserva && validacionConadis.codigo !== codigoReserva)
+        ) {
+          const err = new Error('El DNI o el número de carné/distintivo CONADIS no coincide con los datos declarados en la reserva.');
+          err.statusCode = 400;
+          throw err;
+        }
+        conadisDni = validacionConadis.dni;
+        conadisCodigo = validacionConadis.codigo;
+        verificacionConadis = ESTADOS_VERIFICACION_CONADIS.VERIFICADO;
+      }
+
       const ahora = new Date();
       if (reserva.fechaLimite < ahora) {
         await tx.reserva.update({
@@ -772,7 +840,18 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
 
       const reservaActualizada = await tx.reserva.update({
         where: { id },
-        data: { estado: 'UTILIZADA' }
+        data: {
+          estado: 'UTILIZADA',
+          ...(reserva.esPreferencial
+            ? {
+                verificacionConadis,
+                dniConadis: conadisDni,
+                codigoConadis: conadisCodigo,
+                verificadoPor: req.sesion.usuario || req.sesion.nombre || null,
+                fechaVerificacion: new Date()
+              }
+            : {})
+        }
       });
 
       const codigoTicket = await generarCodigoTicketUnico(tx);
@@ -787,6 +866,13 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
           horaIngreso: ahora,
           nota: notaFinal,
           esPreferencial: Boolean(reserva.esPreferencial),
+          dniConadis: conadisDni,
+          codigoConadis: conadisCodigo,
+          verificacionConadis,
+          verificadoPor: reserva.esPreferencial
+            ? (req.sesion.usuario || req.sesion.nombre || null)
+            : null,
+          fechaVerificacion: reserva.esPreferencial ? new Date() : null,
           codigoTicket
         }
       });
@@ -813,6 +899,7 @@ router.post('/:id/confirmar', autorizar('RECEPCIONISTA', 'DUENO'), async (req, r
       placa: resultado.placa,
       tipo: resultado.tipo,
       esPreferencial: resultado.esPreferencial,
+      verificacionConadis: resultado.estadia.verificacionConadis || 'NO_APLICA',
       horaIngreso: resultado.estadia.horaIngreso,
       nota: resultado.estadia.nota,
       codigoReserva: resultado.codigoReserva,

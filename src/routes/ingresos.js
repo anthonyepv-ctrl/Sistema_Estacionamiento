@@ -4,6 +4,7 @@ const prisma = require('../config/prisma');
 const { obtenerCapacidad } = require('../config/espacios');
 const { validarPlacaYTipo, posiblesPlacas } = require('../utils/placas');
 const { generarCodigoTicketUnico } = require('../utils/validaciones');
+const { validarDatosConadis, ESTADOS_VERIFICACION_CONADIS } = require('../utils/conadis');
 
 const router = express.Router();
 
@@ -12,7 +13,7 @@ const router = express.Router();
 const LLAVE_LOCK_AFORO = 770000;
 
 router.post('/', async (req, res) => {
-  const { placa: placaRaw, tipo, nota, esPreferencial = false, esExtranjera = false } = req.body || {};
+  const { placa: placaRaw, tipo, nota, esPreferencial = false, esExtranjera = false, dniConadis, codigoConadis, verificacionConadisFisica } = req.body || {};
   const validacion = validarPlacaYTipo(placaRaw, tipo, { esExtranjera });
 
   if (!validacion.ok) {
@@ -24,6 +25,22 @@ router.post('/', async (req, res) => {
   }
   if (esPreferencial && tipo !== 'auto') {
     return res.status(400).json({ error: 'Los espacios accesibles (Ley N.° 29973) aplican únicamente para automóviles.' });
+  }
+
+  let conadis = { dni: null, codigo: null };
+  let verificacionConadis = ESTADOS_VERIFICACION_CONADIS.NO_APLICA;
+  if (esPreferencial) {
+    if (verificacionConadisFisica !== true) {
+      return res.status(400).json({
+        error: 'Para usar un espacio accesible debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI de la persona con discapacidad.'
+      });
+    }
+    const validacionConadis = validarDatosConadis({ dniConadis, codigoConadis });
+    if (!validacionConadis.ok) {
+      return res.status(400).json({ error: validacionConadis.error });
+    }
+    conadis = { dni: validacionConadis.dni, codigo: validacionConadis.codigo };
+    verificacionConadis = ESTADOS_VERIFICACION_CONADIS.VERIFICADO;
   }
 
   const { placa, config } = validacion;
@@ -164,6 +181,11 @@ router.post('/', async (req, res) => {
           horaIngreso: new Date(),
           nota: notaFinal,
           esPreferencial: Boolean(esPreferencial),
+          dniConadis: conadis.dni,
+          codigoConadis: conadis.codigo,
+          verificacionConadis,
+          verificadoPor: esPreferencial ? (req.sesion.usuario || req.sesion.nombre || null) : null,
+          fechaVerificacion: esPreferencial ? new Date() : null,
           codigoTicket
         }
       });
@@ -175,6 +197,7 @@ router.post('/', async (req, res) => {
       placa: estadia.placa,
       tipo: tipoVehiculo.nombre,
       esPreferencial: Boolean(estadia.esPreferencial),
+      verificacionConadis: estadia.verificacionConadis || 'NO_APLICA',
       horaIngreso: estadia.horaIngreso,
       nota: estadia.nota,
       idUsuario: usuario.id,

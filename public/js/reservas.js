@@ -261,6 +261,7 @@
       const esAuto = Boolean(veh && veh.tipoCodigo === 'auto');
       grupoPref.classList.toggle('hidden', !esAuto);
       if (!esAuto && chkPref) chkPref.checked = false;
+      sincronizarConadisReserva();
     }
     if (!veh || veh.precioAdelanto === null || veh.precioAdelanto === undefined) {
       boxResumen.classList.add('hidden');
@@ -326,6 +327,13 @@
       }
     }
 
+    if (!bloqueo && esPreferencial) {
+      const datosConadis = validarConadisReserva(false);
+      if (!datosConadis) {
+        bloqueo = 'Complete el DNI, el número de carné/distintivo CONADIS y la declaración jurada para reservar el espacio accesible.';
+      }
+    }
+
     if (bloqueo) {
       btn.disabled = true;
       btn.classList.add('btn-disabled');
@@ -339,8 +347,79 @@
     }
   }
 
+  function setFeedbackConadisReserva(inputId, feedbackId, mensaje) {
+    const input = document.getElementById(inputId);
+    const feedback = document.getElementById(feedbackId);
+    if (input) input.classList.toggle('error', Boolean(mensaje));
+    if (feedback) {
+      feedback.textContent = mensaje || '';
+      feedback.classList.toggle('visible', Boolean(mensaje));
+    }
+  }
+
+  function limpiarFeedbackConadisReserva() {
+    [
+      ['input-conadis-dni-reserva', 'feedback-conadis-dni-reserva'],
+      ['input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva'],
+      ['check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva']
+    ].forEach(([inputId, feedbackId]) => setFeedbackConadisReserva(inputId, feedbackId, ''));
+  }
+
+  function sincronizarConadisReserva() {
+    const chkPref = document.getElementById('check-reserva-preferencial');
+    const box = document.getElementById('box-conadis-reserva');
+    const activo = Boolean(chkPref && chkPref.checked);
+    if (box) box.classList.toggle('hidden', !activo);
+    if (!activo) {
+      limpiarFeedbackConadisReserva();
+      const dni = document.getElementById('input-conadis-dni-reserva');
+      const codigo = document.getElementById('input-conadis-codigo-reserva');
+      const decl = document.getElementById('check-conadis-declaracion-reserva');
+      if (dni) dni.value = '';
+      if (codigo) codigo.value = '';
+      if (decl) decl.checked = false;
+      datosConadisReservaActual = null;
+    }
+  }
+
+  function validarConadisReserva(mostrarErrores = true) {
+    limpiarFeedbackConadisReserva();
+    let primerError = '';
+    const marcar = (inputId, feedbackId, mensaje) => {
+      if (mostrarErrores) setFeedbackConadisReserva(inputId, feedbackId, mensaje);
+      if (!primerError) primerError = mensaje;
+    };
+
+    const dniInput = document.getElementById('input-conadis-dni-reserva');
+    const codigoInput = document.getElementById('input-conadis-codigo-reserva');
+    const declInput = document.getElementById('check-conadis-declaracion-reserva');
+    const dni = (dniInput?.value || '').replace(/\D/g, '').slice(0, 8);
+    const codigo = (codigoInput?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (dniInput) dniInput.value = dni;
+    if (codigoInput) codigoInput.value = codigo;
+
+    if (!window.esDniValido(dni)) {
+      marcar('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
+    }
+    if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
+      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).');
+    }
+    if (declInput?.checked !== true) {
+      marcar('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', 'Debe aceptar la declaración jurada y presentar el distintivo al ingresar.');
+    }
+
+    if (primerError) {
+      if (mostrarErrores && typeof window.mostrarToast === 'function') {
+        window.mostrarToast(primerError, true);
+      }
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, declaracionConadis: true };
+  }
+
   let pollingReservaTimer = null;
   let ultimoSnapshotCupos = null;
+  let datosConadisReservaActual = null;
 
   async function cargarDisponibilidadEnReservas(desdePolling = false) {
     try {
@@ -479,7 +558,7 @@
             <tr>
               <td class="mono" style="font-weight:700;">${codigoEsc}</td>
               <td class="mono" style="font-weight:700;">${placaEsc}</td>
-              <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
+              <td>${tipoEsc}${r.esPreferencial ? ` <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>${r.verificacionConadis === 'VERIFICADO' ? ' <span class="badge badge-success" style="font-size:10px;">CONADIS verificado</span>' : ' <span class="badge badge-warning" style="font-size:10px;">Por verificar</span>'}` : ''}</td>
               <td class="mono">${formatearFechaHora(r.fechaReserva)}</td>
               <td class="mono">${formatearFechaHora(r.fechaLimite)}</td>
               <td class="text-right mono" style="font-weight:600;">${formatearSoles(r.montoAdelanto)}</td>
@@ -678,7 +757,7 @@
           <tr>
             <td class="mono" style="font-weight:700;">${codigoEsc}</td>
             <td class="mono" style="font-weight:700;">${placaEsc}</td>
-            <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
+            <td>${tipoEsc}${r.esPreferencial ? ` <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>${r.verificacionConadis === 'VERIFICADO' ? ' <span class="badge badge-success" style="font-size:10px;">CONADIS verificado</span>' : ' <span class="badge badge-warning" style="font-size:10px;">Por verificar</span>'}` : ''}</td>
             <td class="celda-conductor" title="${nombreCond} (${dniCond})">${nombreCond} <span class="caption mono">(${dniCond})</span></td>
             <td class="mono">${formatearCorta(r.fechaReserva)}</td>
             <td class="mono">${formatearCorta(r.fechaLimite)}</td>
@@ -689,7 +768,10 @@
                 <button type="button" class="btn btn-primary btn-sm btn-confirmar-reserva-garita"
                   data-id="${Number(r.id)}"
                   data-codigo="${codigoEsc}"
-                  data-placa="${placaEsc}">
+                  data-placa="${placaEsc}"
+                  data-preferencial="${r.esPreferencial ? '1' : '0'}"
+                  data-dni-conadis="${escaparHtml(r.dniConadis || '')}"
+                  data-codigo-conadis="${escaparHtml(r.codigoConadis || '')}">
                   Confirmar
                 </button>
               ` : '<span class="caption">—</span>'}
@@ -702,7 +784,6 @@
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
           const inputNotaGarita = document.getElementById('input-nota-garita');
-          const contadorNotaGarita = document.getElementById('contador-nota-garita');
           const notaValor = inputNotaGarita ? inputNotaGarita.value.trim() : '';
           if (notaValor.length > 250) {
             window.mostrarToast('La nota no debe superar los 250 caracteres.', true);
@@ -712,38 +793,132 @@
             window.mostrarToast('La nota no puede contener los símbolos < ni >.', true);
             return;
           }
-          btn.classList.add('loading');
-          btn.disabled = true;
-          try {
-            const res = await window.pedirApi(`/api/reservas/${id}/confirmar`, {
-              method: 'POST',
-              body: JSON.stringify({ nota: notaValor.length > 0 ? notaValor : null })
+
+          const esPreferencial = btn.getAttribute('data-preferencial') === '1';
+          if (esPreferencial) {
+            abrirModalConadisGarita({
+              id,
+              codigo: btn.getAttribute('data-codigo') || '',
+              placa: btn.getAttribute('data-placa') || '',
+              dniConadis: btn.getAttribute('data-dni-conadis') || '',
+              codigoConadis: btn.getAttribute('data-codigo-conadis') || '',
+              nota: notaValor.length > 0 ? notaValor : null
             });
-            if (inputNotaGarita) inputNotaGarita.value = '';
-            if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
-            window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
-            if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
-              window.mostrarTicketIngresoModal({
-                codigoTicket: res.codigoTicket,
-                placa: res.placa,
-                tipo: res.tipo,
-                esPreferencial: Boolean(res.esPreferencial),
-                horaIngreso: res.horaIngreso,
-                nota: res.nota,
-                codigoReserva: res.codigoReserva,
-                adelantoReserva: res.adelantoReserva || 0
-              });
-            }
-            await cargarGaritaReservas();
-          } catch (err) {
-            window.mostrarToast(err.message, true);
-            btn.classList.remove('loading');
-            btn.disabled = false;
+            return;
+          }
+
+          try {
+            await confirmarReservaGarita(id, notaValor.length > 0 ? notaValor : null, null, btn);
+          } catch (_) {
           }
         });
       });
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="9" class="caption" style="text-align:center;color:#EF4444;">${escaparHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  let reservaConadisGaritaPendiente = null;
+
+  function abrirModalConadisGarita(datos) {
+    reservaConadisGaritaPendiente = datos;
+    const modal = document.getElementById('modal-conadis-garita');
+    const resumen = document.getElementById('conadis-garita-resumen');
+    const dni = document.getElementById('input-conadis-dni-garita');
+    const codigo = document.getElementById('input-conadis-codigo-garita');
+    const fisica = document.getElementById('check-conadis-fisica-garita');
+    const feedbacks = ['feedback-conadis-dni-garita', 'feedback-conadis-codigo-garita', 'feedback-conadis-fisica-garita'];
+    feedbacks.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.classList.remove('visible'); }
+    });
+    if (resumen) resumen.textContent = `Reserva ${datos.codigo || '—'} · ${datos.placa || '—'} · Espacio accesible`;
+    if (dni) dni.value = datos.dniConadis || '';
+    if (codigo) codigo.value = datos.codigoConadis || '';
+    if (fisica) fisica.checked = false;
+    if (modal) modal.classList.remove('hidden');
+    if (dni) dni.focus();
+  }
+
+  function cerrarModalConadisGarita() {
+    const modal = document.getElementById('modal-conadis-garita');
+    if (modal) modal.classList.add('hidden');
+    reservaConadisGaritaPendiente = null;
+  }
+
+  function validarConadisGarita() {
+    const dniEl = document.getElementById('input-conadis-dni-garita');
+    const codigoEl = document.getElementById('input-conadis-codigo-garita');
+    const fisicaEl = document.getElementById('check-conadis-fisica-garita');
+    const dni = (dniEl?.value || '').replace(/\D/g, '').slice(0, 8);
+    const codigo = (codigoEl?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (dniEl) dniEl.value = dni;
+    if (codigoEl) codigoEl.value = codigo;
+
+    const setFb = (inputId, feedbackId, mensaje) => {
+      const input = document.getElementById(inputId);
+      const fb = document.getElementById(feedbackId);
+      if (input) input.classList.toggle('error', Boolean(mensaje));
+      if (fb) { fb.textContent = mensaje || ''; fb.classList.toggle('visible', Boolean(mensaje)); }
+    };
+    setFb('input-conadis-dni-garita', 'feedback-conadis-dni-garita', '');
+    setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', '');
+    setFb('check-conadis-fisica-garita', 'feedback-conadis-fisica-garita', '');
+
+    let error = '';
+    if (!window.esDniValido(dni)) {
+      error = 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.';
+      setFb('input-conadis-dni-garita', 'feedback-conadis-dni-garita', error);
+    } else if (!/^[A-Z0-9-]{4,30}$/.test(codigo)) {
+      error = 'Ingrese el número del carné o distintivo CONADIS (4 a 30 caracteres alfanuméricos).';
+      setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', error);
+    } else if (fisicaEl?.checked !== true) {
+      error = 'Debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI.';
+      setFb('check-conadis-fisica-garita', 'feedback-conadis-fisica-garita', error);
+    }
+    if (error) {
+      window.mostrarToast(error, true);
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, verificacionConadisFisica: true };
+  }
+
+  async function confirmarReservaGarita(id, nota, datosConadis, btn) {
+    if (btn) {
+      btn.classList.add('loading');
+      btn.disabled = true;
+    }
+    try {
+      const res = await window.pedirApi(`/api/reservas/${id}/confirmar`, {
+        method: 'POST',
+        body: JSON.stringify({ nota, ...(datosConadis || {}) })
+      });
+      const inputNotaGarita = document.getElementById('input-nota-garita');
+      const contadorNotaGarita = document.getElementById('contador-nota-garita');
+      if (inputNotaGarita) inputNotaGarita.value = '';
+      if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
+      window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
+      if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
+        window.mostrarTicketIngresoModal({
+          codigoTicket: res.codigoTicket,
+          placa: res.placa,
+          tipo: res.tipo,
+          esPreferencial: Boolean(res.esPreferencial),
+          horaIngreso: res.horaIngreso,
+          nota: res.nota,
+          codigoReserva: res.codigoReserva,
+          adelantoReserva: res.adelantoReserva || 0
+        });
+      }
+      await cargarGaritaReservas();
+      return res;
+    } catch (err) {
+      window.mostrarToast(err.message, true);
+      if (btn) {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+      }
+      throw err;
     }
   }
 
@@ -1136,8 +1311,27 @@
 
     const chkReservaPreferencial = document.getElementById('check-reserva-preferencial');
     if (chkReservaPreferencial) {
-      chkReservaPreferencial.addEventListener('change', actualizarEstadoBotonReserva);
+      chkReservaPreferencial.addEventListener('change', () => {
+        sincronizarConadisReserva();
+        actualizarEstadoBotonReserva();
+      });
     }
+    ['input-conadis-dni-reserva', 'input-conadis-codigo-reserva', 'check-conadis-declaracion-reserva'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        if (id === 'input-conadis-dni-reserva') {
+          el.value = el.value.replace(/\D/g, '').slice(0, 8);
+          setFeedbackConadisReserva('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', '');
+        } else if (id === 'input-conadis-codigo-reserva') {
+          el.value = el.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+          setFeedbackConadisReserva('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', '');
+        } else {
+          setFeedbackConadisReserva('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', '');
+        }
+        actualizarEstadoBotonReserva();
+      });
+    });
 
     const btnIrARegistrarVehiculo = document.getElementById('btn-ir-a-registrar-vehiculo');
     if (btnIrARegistrarVehiculo) {
@@ -1170,6 +1364,11 @@
 
         const chkPref = document.getElementById('check-reserva-preferencial');
         const esPreferencial = Boolean(chkPref && chkPref.checked);
+        const datosConadis = esPreferencial ? validarConadisReserva(true) : null;
+        if (esPreferencial && !datosConadis) {
+          return;
+        }
+        datosConadisReservaActual = datosConadis;
 
         btnPrepararPago.classList.add('loading');
         btnPrepararPago.disabled = true;
@@ -1177,7 +1376,7 @@
         try {
           preparacionActual = await window.pedirApi('/api/reservas/preparar-pago', {
             method: 'POST',
-            body: JSON.stringify({ idVehiculo, esPreferencial })
+            body: JSON.stringify({ idVehiculo, esPreferencial, ...(datosConadis || {}) })
           });
 
           const elMonto = document.getElementById('reserva-monto-adelanto');
@@ -1270,7 +1469,8 @@
                 sourceToken: tokenRes.sourceToken,
                 email: tokenRes.email || '',
                 idempotencyKey,
-                esPreferencial: Boolean(preparacionActual.esPreferencial)
+                esPreferencial: Boolean(preparacionActual.esPreferencial),
+                ...(datosConadisReservaActual || {})
               })
             });
           } catch (postErr) {
@@ -1295,6 +1495,7 @@
           window.mostrarToast((respuestaReserva && respuestaReserva.mensaje) || 'Reserva creada exitosamente.');
           const chkPrefReset = document.getElementById('check-reserva-preferencial');
           if (chkPrefReset) chkPrefReset.checked = false;
+          sincronizarConadisReserva();
           ocultarCheckoutPasarela();
           try {
             await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
@@ -1489,7 +1690,10 @@
       await consultarReservaPorPlaca();
       if (reservaDetectada && reservaDetectada.esPreferencial) {
         const chkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
-        if (chkPreferencialIngreso) chkPreferencialIngreso.checked = true;
+        if (chkPreferencialIngreso) {
+          chkPreferencialIngreso.checked = true;
+          chkPreferencialIngreso.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       }
       return reservaDetectada;
     }
@@ -1552,6 +1756,47 @@
         contadorNotaGarita.textContent = `${inputNotaGarita.value.length}/250`;
       });
     }
+
+    const btnCerrarConadisGaritaX = document.getElementById('btn-cerrar-conadis-garita-x');
+    const btnCancelarConadisGarita = document.getElementById('btn-cancelar-conadis-garita');
+    const btnConfirmarConadisGarita = document.getElementById('btn-confirmar-conadis-garita');
+    if (btnCerrarConadisGaritaX) btnCerrarConadisGaritaX.addEventListener('click', cerrarModalConadisGarita);
+    if (btnCancelarConadisGarita) btnCancelarConadisGarita.addEventListener('click', cerrarModalConadisGarita);
+    if (btnConfirmarConadisGarita) {
+      btnConfirmarConadisGarita.addEventListener('click', async () => {
+        if (!reservaConadisGaritaPendiente) return;
+        const datos = validarConadisGarita();
+        if (!datos) return;
+        btnConfirmarConadisGarita.disabled = true;
+        btnConfirmarConadisGarita.classList.add('loading');
+        try {
+          await confirmarReservaGarita(
+            reservaConadisGaritaPendiente.id,
+            reservaConadisGaritaPendiente.nota,
+            datos,
+            null
+          );
+          cerrarModalConadisGarita();
+        } catch (_) {
+        } finally {
+          btnConfirmarConadisGarita.disabled = false;
+          btnConfirmarConadisGarita.classList.remove('loading');
+        }
+      });
+    }
+    ['input-conadis-dni-garita', 'input-conadis-codigo-garita', 'check-conadis-fisica-garita'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        if (id === 'input-conadis-dni-garita') {
+          el.value = el.value.replace(/\D/g, '').slice(0, 8);
+        } else if (id === 'input-conadis-codigo-garita') {
+          el.value = el.value.toUpperCase().replace(/\s+/g, '').slice(0, 30);
+        }
+        const fb = document.getElementById(`feedback-${id.replace('input-', '').replace('check-', '')}`);
+        if (fb) { fb.textContent = ''; fb.classList.remove('visible'); }
+      });
+    });
 
     const btnLimpiarGarita = document.getElementById('btn-limpiar-busqueda-garita');
     if (btnLimpiarGarita) {

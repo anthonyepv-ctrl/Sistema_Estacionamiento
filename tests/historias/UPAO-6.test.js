@@ -103,8 +103,22 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rRegBlock = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pRegBlock, tipo: 'auto', esPreferencial: false }) });
     assert.strictEqual(rRegBlock.status, 409, 'Auto regular no debe poder quitar el espacio reservado para discapacidad');
     const pDiscOk = `CAD-${suf}`;
-    const rDiscOk = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: pDiscOk, tipo: 'auto', esPreferencial: true }) });
+    const rDiscSinVerif = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `CAE-${suf}`, tipo: 'auto', esPreferencial: true }) });
+    assert.strictEqual(rDiscSinVerif.status, 400, 'El espacio accesible debe exigir DNI, carné CONADIS y verificación física');
+    const rDiscOk = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: pDiscOk,
+        tipo: 'auto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-123456',
+        verificacionConadisFisica: true
+      })
+    });
     assert.strictEqual(rDiscOk.status, 201, 'Auto con espacio accesible CONADIS sí debe ingresar en su cupo reservado');
+    assert.strictEqual(rDiscOk.data.verificacionConadis, 'VERIFICADO', 'El espacio accesible debe quedar verificado');
     env.limpiar.estadiaIds.push(rDiscOk.data.id);
     console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) frente a autos regulares');
 

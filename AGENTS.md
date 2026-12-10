@@ -90,6 +90,7 @@ Cada carpeta tiene una única responsabilidad. **No crear capas/carpetas inneces
 | `npm run test:regresion` | Suite de no regresión (levanta su propio servidor en el puerto 3555). |
 | `npm run test:pagos-mixtos` | Verifica que los pagos mixtos no dupliquen montos en gráficos, CSV ni catálogo de métodos. |
 | `npm run test:sesion-persistente` | Verifica que un logout siga invalidado después de reiniciar el servidor. |
+| `npm run test:conadis` | Verifica la declaración, verificación física y trazabilidad de espacios accesibles (CONADIS). |
 | `npm run test:e2e` | E2E del módulo de ingreso (requiere servidor y Playwright). |
 | `npm run test:graficos` | E2E de gráficos estadísticos. |
 | `npm run test:disponibilidad` | E2E de la vista pública de disponibilidad. |

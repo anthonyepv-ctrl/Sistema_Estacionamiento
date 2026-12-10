@@ -140,10 +140,19 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rResDiscOk = await env.req('/api/reservas', {
       method: 'POST',
       headers: hdrB,
-      body: JSON.stringify({ idVehiculo: vBAuto.id, sourceToken: 'tkn_test_u21disc01', email: `${userB}@test.pe`, esPreferencial: true })
+      body: JSON.stringify({
+        idVehiculo: vBAuto.id,
+        sourceToken: 'tkn_test_u21disc01',
+        email: `${userB}@test.pe`,
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-123456',
+        declaracionConadis: true
+      })
     });
     assert.strictEqual(rResDiscOk.status, 201, 'Reserva con espacio accesible CONADIS debe aprobarse');
     assert.strictEqual(rResDiscOk.data.reserva.esPreferencial, true);
+    assert.strictEqual(rResDiscOk.data.reserva.verificacionConadis, 'PENDIENTE', 'La reserva accesible queda pendiente de verificación física');
     console.log('✅ [UPAO-21 | Caso 7] Protección de cupos CONADIS y reserva en espacio accesible');
 
     // ============================================================================
