@@ -459,12 +459,25 @@
       const nombreEl = document.getElementById('rec-nombre');
       const docEl = document.getElementById('rec-num-doc');
       const tipoEl = document.getElementById('rec-tipo-doc');
+      const telEl = document.getElementById('rec-telefono');
+      const correoEl = document.getElementById('rec-correo');
       if (nombreEl && !nombreEl.value.trim() && window.sesionActual.nombre) {
         nombreEl.value = window.sesionActual.nombre;
       }
       if (docEl && !docEl.value.trim() && window.sesionActual.dni) {
-        if (tipoEl) tipoEl.value = 'DNI';
-        docEl.value = window.sesionActual.dni;
+        const doc = String(window.sesionActual.dni).trim().toUpperCase();
+        if (tipoEl) {
+          if (/^\d{8}$/.test(doc)) tipoEl.value = 'DNI';
+          else if (/^\d{9,12}$/.test(doc)) tipoEl.value = 'CE';
+          else tipoEl.value = 'PASAPORTE';
+        }
+        docEl.value = doc;
+      }
+      if (telEl && !telEl.value.trim() && window.sesionActual.celular) {
+        telEl.value = window.sesionActual.celular;
+      }
+      if (correoEl && !correoEl.value.trim() && window.sesionActual.correo) {
+        correoEl.value = window.sesionActual.correo;
       }
       sincronizarFormatoDocumento();
     }

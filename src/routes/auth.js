@@ -143,6 +143,9 @@ router.post('/login', async (req, res) => {
       usuario: encontrado.usuario,
       nombre: encontrado.nombre,
       rol: encontrado.rol,
+      dni: encontrado.dni || null,
+      celular: encontrado.celular || null,
+      correo: encontrado.correo || null,
       dni: encontrado.dni,
       token: firmarToken(encontrado),
       expiraEnHoras: Number(process.env.AUTH_TTL_HORAS) || 8
@@ -218,6 +221,8 @@ router.get('/sesion', autenticar, (req, res) => {
     nombre: req.sesion.nombre,
     rol: req.sesion.rol,
     dni: req.sesion.dni || null,
+    celular: req.sesion.celular || null,
+    correo: req.sesion.correo || null,
     expiraEn: new Date(req.sesion.exp).toISOString()
   });
 });
