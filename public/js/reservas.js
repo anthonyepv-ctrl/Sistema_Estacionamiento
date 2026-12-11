@@ -1022,7 +1022,7 @@
         e.preventDefault();
         limpiarFeedbacksRegistro();
         const nombre = document.getElementById('reg-nombre').value.trim();
-        const dni = document.getElementById('reg-dni').value.trim();
+        const dni = document.getElementById('reg-dni').value.trim().toUpperCase();
         const celular = document.getElementById('reg-celular').value.trim();
         const correo = document.getElementById('reg-correo') ? document.getElementById('reg-correo').value.trim() : '';
         const usuario = document.getElementById('reg-usuario').value.trim();
@@ -1039,8 +1039,11 @@
         if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || /(.)\1{4,}/i.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
           marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).');
         }
-        if (typeof window.esDniValido === 'function' ? !window.esDniValido(dni) : (!/^\d{8}$/.test(dni) || /^(\d)\1{7}$/.test(dni))) {
-          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un DNI peruano real de 8 dígitos (no secuencial ni repetido).');
+        const docValido = (typeof window.esDniValido === 'function' ? window.esDniValido(dni) : (/^\d{8}$/.test(dni) && !/^(\d)\1{7}$/.test(dni)))
+          || (/^\d{9,12}$/.test(dni) && !/^(\d)\1+$/.test(dni))
+          || (/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,12}$/.test(dni) && !/^([A-Z0-9])\1+$/.test(dni));
+        if (!docValido) {
+          marcarError('reg-dni', 'feedback-reg-dni', 'Ingrese un documento válido (DNI 8 dígitos, CE o Pasaporte).');
         }
         if (typeof window.esCelularValido === 'function' ? !window.esCelularValido(celular) : !/^9\d{8}$/.test(celular)) {
           marcarError('reg-celular', 'feedback-reg-celular', 'Ingrese un celular peruano válido de 9 dígitos (inicia con 9, sin repeticiones falsas).');

@@ -275,7 +275,7 @@ router.put('/:id', async (req, res) => {
     });
 
     if (debeRevocar) {
-      revocarSesionesDeUsuario(actualizado.id);
+      await revocarSesionesDeUsuario(actualizado.id);
     }
 
     const respuesta = { usuario: actualizado, mensaje: `Usuario ${actualizado.usuario} actualizado.` };

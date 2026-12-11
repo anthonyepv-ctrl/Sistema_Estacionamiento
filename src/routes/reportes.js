@@ -530,20 +530,35 @@ async function generarReporteGraficos(periodo, anio, mes) {
 
   const itemEf = porMetodo.find((item) => item.nombre.toLowerCase().includes('efectivo'));
   const itemYa = porMetodo.find((item) => item.nombre.toLowerCase().includes('yape'));
-  const itemPo = porMetodo.find((item) => item.nombre.toLowerCase().includes('pos'));
   const totalEfectivo = redondear(itemEf ? itemEf.monto : 0);
   const totalYape = redondear(itemYa ? itemYa.monto : 0);
-  const totalPos = redondear(itemPo ? itemPo.monto : 0);
+  const totalPos = redondear(
+    porMetodo
+      .filter((item) => {
+        const n = item.nombre.toLowerCase();
+        return n.includes('pos') || n.includes('tarjeta');
+      })
+      .reduce((acc, item) => acc + item.monto, 0)
+  );
+  const totalCulqi = redondear(
+    porMetodo
+      .filter((item) => item.nombre.toLowerCase().includes('culqi'))
+      .reduce((acc, item) => acc + item.monto, 0)
+  );
+  const totalOtros = redondear(Math.max(0, totalGeneral - totalEfectivo - totalYape - totalPos - totalCulqi));
+  const totalOtrosDigitales = redondear(totalPos + totalCulqi + totalOtros);
   const porcentajeEfectivo = totalGeneral > 0 ? redondear((totalEfectivo / totalGeneral) * 100) : 0;
   const porcentajeYape = totalGeneral > 0 ? redondear((totalYape / totalGeneral) * 100) : 0;
   const porcentajePos = totalGeneral > 0 ? redondear((totalPos / totalGeneral) * 100) : 0;
+  const porcentajeCulqi = totalGeneral > 0 ? redondear((totalCulqi / totalGeneral) * 100) : 0;
+  const porcentajeOtrosDigitales = totalGeneral > 0 ? redondear((totalOtrosDigitales / totalGeneral) * 100) : 0;
 
   let serieDiaria = [];
   if (periodo === 'mensual') {
     serieDiaria = Array.from({ length: rango.ultimoDia }, (_, indice) => {
       const dia = indice + 1;
       const item = dias.get(`${anio}-${mes}-${dia}`) || { monto: 0, vehiculos: 0 };
-      return { dia, monto: item.monto, efectivo: 0, yape: 0, pos: 0, vehiculos: item.vehiculos };
+      return { dia, monto: item.monto, efectivo: 0, yape: 0, pos: 0, culqi: 0, vehiculos: item.vehiculos };
     });
 
     for (const pago of pagos) {
@@ -563,6 +578,8 @@ async function generarReporteGraficos(periodo, anio, mes) {
           fila.yape = redondear(fila.yape + parte.monto);
         } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
           fila.pos = redondear(fila.pos + parte.monto);
+        } else if (metodoParte.includes('culqi')) {
+          fila.culqi = redondear(fila.culqi + parte.monto);
         }
       }
     }
@@ -596,10 +613,15 @@ async function generarReporteGraficos(periodo, anio, mes) {
       totalEfectivo,
       totalYape,
       totalPos,
+      totalCulqi,
+      totalOtros,
+      totalOtrosDigitales,
       concurrenciaTotal: pagos.length,
       porcentajeEfectivo,
       porcentajeYape,
       porcentajePos,
+      porcentajeCulqi,
+      porcentajeOtrosDigitales,
       porMetodo
     },
     serieDiaria,
@@ -672,6 +694,7 @@ router.get('/exportar', async (req, res) => {
     let totalYape = 0;
     let totalPos = 0;
     let totalCulqi = 0;
+    let totalOtros = 0;
 
     for (const pago of pagos) {
       const monto = redondear(pago.monto);
@@ -689,6 +712,8 @@ router.get('/exportar', async (req, res) => {
           totalPos = redondear(totalPos + parte.monto);
         } else if (metodoParte.includes('culqi')) {
           totalCulqi = redondear(totalCulqi + parte.monto);
+        } else {
+          totalOtros = redondear(totalOtros + parte.monto);
         }
       }
 
@@ -709,6 +734,9 @@ router.get('/exportar', async (req, res) => {
     }
     if (totalCulqi > 0) {
       filas.push(['TOTAL CULQI ONLINE', '', '', '', formatearMoneda(totalCulqi)]);
+    }
+    if (totalOtros > 0) {
+      filas.push(['TOTAL OTROS', '', '', '', formatearMoneda(totalOtros)]);
     }
     filas.push(['TOTAL VEHÍCULOS ATENDIDOS', '', '', '', String(pagos.length)]);
 

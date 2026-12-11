@@ -36,13 +36,14 @@ model Usuario {
   usuario          String    @unique @db.VarChar(50)
   nombre           String    @db.VarChar(100)
   contrasena       String    @db.VarChar(255)
-  rol              Rol       @default(RECEPCIONISTA)
-  dni              String?   @unique @db.VarChar(8)
-  celular          String?   @db.VarChar(9)
-  correo           String?   @db.VarChar(120)
-  activo           Boolean   @default(true)
-  aceptoTerminosEn DateTime? @map("acepto_terminos_en")
-  tokenVersion     Int       @default(1) @map("token_version")
+  rol                  Rol       @default(RECEPCIONISTA)
+  dni                  String?   @unique @db.VarChar(15)
+  celular              String?   @db.VarChar(9)
+  correo               String?   @db.VarChar(120)
+  activo               Boolean   @default(true)
+  aceptoTerminosEn     DateTime? @map("acepto_terminos_en")
+  tokenVersion         Int       @default(1) @map("token_version")
+  tokenRevocadoAntesDe DateTime? @map("token_revocado_antes_de")
 
   estadias                Estadia[]
   vehiculos               VehiculoConductor[]
@@ -233,4 +234,12 @@ model ConfiguracionEspacios {
   actualizadoEn         DateTime @updatedAt @map("actualizado_en")
 
   @@map("configuracion_espacios")
+}
+
+model TokenRevocado {
+  jti      String   @id @db.VarChar(64)
+  expiraEn DateTime @map("expira_en")
+
+  @@index([expiraEn])
+  @@map("token_revocado")
 }

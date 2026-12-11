@@ -417,10 +417,10 @@
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
               <div class="form-group">
                 <label for="reg-dni" class="form-label">
-                  <span>DNI (8 dígitos)</span>
+                  <span>Documento (DNI / CE / Pasaporte)</span>
                   <span class="required">*</span>
                 </label>
-                <input type="text" id="reg-dni" class="input-control mono" placeholder="72481593" maxlength="8" inputmode="numeric" required>
+                <input type="text" id="reg-dni" class="input-control mono" placeholder="72481593 / CE / Pasaporte" maxlength="12" required>
                 <div class="input-feedback" id="feedback-reg-dni"></div>
               </div>
 
@@ -1595,6 +1595,11 @@
           <h3 class="mono" id="metrica-yape">S/ 0.00</h3>
           <span class="metrica-sub" id="metrica-pct-yape">0.0%</span>
         </div>
+        <div class="card metrica-card metrica-digital">
+          <span class="caption">POS / Culqi Online</span>
+          <h3 class="mono" id="metrica-otros-digitales">S/ 0.00</h3>
+          <span class="metrica-sub" id="metrica-pct-otros-digitales">0.0%</span>
+        </div>
         <div class="card metrica-card">
           <span class="caption">Total Vehículos</span>
           <h3 class="mono" id="metrica-vehiculos">0</h3>
@@ -1784,7 +1789,7 @@
 
             <div class="catalogo-precio-row">
               <div>
-                <span class="catalogo-precio mono" id="disp-precio-autos">S/ 4.70</span>
+                <span class="catalogo-precio mono" id="disp-precio-autos">S/ 6.00</span>
                 <span class="caption">/ hora (adelanto de reserva)</span>
               </div>
               <span class="caption mono" id="disp-fraccion-autos">Fracción adicional: S/ 2.50</span>
@@ -1907,7 +1912,7 @@
           </div>
           <div class="flujo-paso">
             <strong>3. Paga seguro con Culqi</strong>
-            <span class="caption">Completa el pago con tarjeta o Yape (disponible desde S/ 6.00). Si anulas dentro de los 30 minutos vigentes, el reembolso es automático.</span>
+            <span class="caption">Completa el pago con tarjeta (desde S/ 3.00) o Yape (desde S/ 6.00). Si anulas dentro de los 30 minutos vigentes, el reembolso es automático.</span>
           </div>
         </div>
         <div class="pago-marcas-strip">
