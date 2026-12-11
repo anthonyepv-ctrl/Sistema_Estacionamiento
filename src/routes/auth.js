@@ -95,6 +95,7 @@ router.post('/registro-conductor', async (req, res) => {
       usuario: creado.usuario,
       nombre: creado.nombre,
       rol: creado.rol,
+      dni: creado.dni,
       correo: creado.correo,
       token: firmarToken(creado),
       expiraEnHoras: Number(process.env.AUTH_TTL_HORAS) || 8
@@ -142,6 +143,7 @@ router.post('/login', async (req, res) => {
       usuario: encontrado.usuario,
       nombre: encontrado.nombre,
       rol: encontrado.rol,
+      dni: encontrado.dni,
       token: firmarToken(encontrado),
       expiraEnHoras: Number(process.env.AUTH_TTL_HORAS) || 8
     });
@@ -154,6 +156,17 @@ router.post('/login', async (req, res) => {
 router.post('/logout', autenticar, async (req, res) => {
   const token = leerTokenDeCabecera(req);
   if (token) await revocarToken(token);
+
+  try {
+    await prisma.usuario.update({
+      where: { id: req.sesion.sub },
+      data: { tokenVersion: { increment: 1 } }
+    });
+  } catch (error) {
+    if (error.code !== 'P2025') {
+      console.error('Error al persistir el cierre de sesión:', error);
+    }
+  }
   return res.json({ mensaje: 'Sesión cerrada correctamente.' });
 });
 
@@ -179,12 +192,15 @@ router.put('/cambiar-contrasena', autenticar, async (req, res) => {
       return res.status(400).json({ error: 'La nueva contraseña debe ser distinta a la actual.' });
     }
     const hash = await bcrypt.hash(contrasenaNueva, 10);
-    await prisma.usuario.update({
+    const actualizado = await prisma.usuario.update({
       where: { id: usuario.id },
-      data: { contrasena: hash }
+      data: {
+        contrasena: hash,
+        tokenVersion: { increment: 1 }
+      }
     });
     await revocarSesionesDeUsuario(usuario.id);
-    const token = firmarToken(usuario);
+    const token = firmarToken(actualizado);
     return res.json({ mensaje: 'Contraseña actualizada correctamente.', token });
   } catch (error) {
     console.error('Error al cambiar contraseña:', error);
@@ -201,6 +217,7 @@ router.get('/sesion', autenticar, (req, res) => {
     usuario: req.sesion.usuario,
     nombre: req.sesion.nombre,
     rol: req.sesion.rol,
+    dni: req.sesion.dni || null,
     expiraEn: new Date(req.sesion.exp).toISOString()
   });
 });

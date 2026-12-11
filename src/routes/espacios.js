@@ -157,6 +157,9 @@ router.get('/', async (req, res) => {
         placa: estadia.placa,
         tipo: estadia.tipoVehiculo.nombre,
         esPreferencial: Boolean(estadia.esPreferencial),
+        verificacionConadis: estadia.verificacionConadis || 'NO_APLICA',
+        dniConadis: estadia.dniConadis || null,
+        codigoConadis: estadia.codigoConadis || null,
         horaIngreso: estadia.horaIngreso,
         nota: estadia.nota ?? null
       }))

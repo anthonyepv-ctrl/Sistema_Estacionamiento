@@ -42,6 +42,7 @@ model Usuario {
   correo               String?   @db.VarChar(120)
   activo               Boolean   @default(true)
   aceptoTerminosEn     DateTime? @map("acepto_terminos_en")
+  tokenVersion         Int       @default(1) @map("token_version")
   tokenRevocadoAntesDe DateTime? @map("token_revocado_antes_de")
 
   estadias                Estadia[]
@@ -90,6 +91,11 @@ model Estadia {
   horaSalida         DateTime? @map("hora_salida")
   nota               String?   @db.VarChar(250) @map("nota")
   esPreferencial     Boolean   @default(false) @map("es_preferencial")
+  dniConadis         String?   @db.VarChar(8) @map("dni_conadis")
+  codigoConadis      String?   @db.VarChar(30) @map("codigo_conadis")
+  verificacionConadis String  @default("NO_APLICA") @db.VarChar(20) @map("verificacion_conadis")
+  verificadoPor      String?   @db.VarChar(50) @map("verificado_por")
+  fechaVerificacion  DateTime? @map("fecha_verificacion")
   codigoTicket       String?   @unique @db.VarChar(16) @map("codigo_ticket")
   verificacionSalida String?   @db.VarChar(20) @map("verificacion_salida")
   dniRetiro          String?   @db.VarChar(8) @map("dni_retiro")
@@ -111,6 +117,7 @@ model Pago {
   tiempoHoras    Decimal  @default(0) @db.Decimal(6, 2) @map("tiempo_horas")
   tiempoFraccion Decimal  @default(0) @db.Decimal(6, 2) @map("tiempo_fraccion")
   fechaHora      DateTime @default(now()) @map("fecha_hora")
+  detalleMixto   String?  @db.VarChar(255) @map("detalle_mixto")
 
   metodoPago MetodoPago @relation(fields: [idMetodoPago], references: [id], onDelete: Restrict, onUpdate: Cascade)
   estadia    Estadia?
@@ -161,6 +168,11 @@ model Reserva {
   pasarelaReembolsoId String?           @db.VarChar(100) @map("pasarela_reembolso_id")
   estadoPago          EstadoPagoReserva @default(PAGADO) @map("estado_pago")
   esPreferencial      Boolean           @default(false) @map("es_preferencial")
+  dniConadis          String?           @db.VarChar(8) @map("dni_conadis")
+  codigoConadis       String?           @db.VarChar(30) @map("codigo_conadis")
+  verificacionConadis String            @default("NO_APLICA") @db.VarChar(20) @map("verificacion_conadis")
+  verificadoPor       String?           @db.VarChar(50) @map("verificado_por")
+  fechaVerificacion   DateTime?         @map("fecha_verificacion")
   fechaAnulacion      DateTime?         @map("fecha_anulacion")
   creadoEn              DateTime          @default(now()) @map("creado_en")
 

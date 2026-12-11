@@ -161,4 +161,20 @@ router.get('/disponibilidad', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/publico/health
+ * Verificación de despliegue: permite a CI/CD comprobar que Render levantó
+ * exactamente el commit esperado. No expone secretos.
+ */
+router.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store, max-age=0');
+  return res.json({
+    ok: true,
+    commit: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'local',
+    entorno: process.env.RENDER ? 'render' : 'local',
+    authSecretConfigurado: Boolean(process.env.AUTH_SECRET),
+    timestamp: new Date().toISOString()
+  });
+});
+
 module.exports = router;

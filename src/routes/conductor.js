@@ -3,6 +3,7 @@ const prisma = require('../config/prisma');
 const { validarPlacaYTipo, limpiarClavePlaca, posiblesPlacas } = require('../utils/placas');
 const { parsearIdEntero, esCelularValido, esCorreoValido } = require('../utils/validaciones');
 const { calcularMontoAdelanto } = require('../payments');
+const { desglosarMetodoPago } = require('../utils/pagos');
 
 const router = express.Router();
 
@@ -336,7 +337,7 @@ router.get('/historial', async (req, res) => {
         montoAdelanto: e.reserva ? Number(e.reserva.montoAdelanto) : 0,
         montoPagado: e.pago ? Number(e.pago.monto) : (e.horaSalida ? 0 : null),
         metodoPago: e.pago && e.pago.metodoPago
-          ? e.pago.metodoPago.nombre
+          ? desglosarMetodoPago(e.pago.metodoPago.nombre, e.pago.monto, e.pago.detalleMixto).etiqueta
           : (e.horaSalida ? 'Cortesía (≤ 5 min)' : null),
         codigoReserva: e.reserva ? e.reserva.codigo : null
       }))

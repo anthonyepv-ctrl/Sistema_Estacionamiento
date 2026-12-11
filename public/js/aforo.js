@@ -15,10 +15,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function calcularMinimoA120Client(capacidadAutos) {
         const total = Number(capacidadAutos);
         if (!Number.isFinite(total) || total <= 0) return 0;
-        if (total <= 20) return 1;
-        if (total <= 50) return 2;
-        if (total <= 400) return Math.ceil(total / 50) * 2;
-        return 16 + Math.ceil((total - 400) / 100);
+        const porcentaje = Math.ceil(total * 0.04);
+        return Math.min(total, Math.max(1, porcentaje));
     }
 
     function actualizarHintDiscapacidad() {
@@ -185,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="row-left-group" style="display: flex; align-items: center; gap: 12px;">
                         <span class="spot-icon" style="font-size: 1.4rem;">${icono}</span>
                         <div>
-                            <div class="spot-id-badge mono" style="font-size: 1.1rem; font-weight: 700; color: #111827; letter-spacing: 0.5px;">${esc(v.placa)}${v.esPreferencial ? ' <span class="badge badge-primary" style="font-size:0.7rem;vertical-align:middle;">♿ Preferencial</span>' : ''}</div>
+                            <div class="spot-id-badge mono" style="font-size: 1.1rem; font-weight: 700; color: #111827; letter-spacing: 0.5px;">${esc(v.placa)}${v.esPreferencial ? ` <span class="badge badge-primary" style="font-size:0.7rem;vertical-align:middle;">♿ Preferencial</span>${v.verificacionConadis === 'VERIFICADO' ? ' <span class="badge badge-success" style="font-size:0.65rem;vertical-align:middle;">CONADIS verificado</span>' : ' <span class="badge badge-warning" style="font-size:0.65rem;vertical-align:middle;">CONADIS pendiente</span>'}` : ''}</div>
                             <div style="font-size: 0.8rem; color: #6b7280; font-weight: normal; margin-top: 2px;">${esc(v.tipo)} · Entrada: ${esc(hora)}</div>
                             ${notaHtml}
                         </div>

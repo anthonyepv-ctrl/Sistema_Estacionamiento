@@ -3,6 +3,9 @@
   let preparacionActual = null;
   let vehiculosConductor = [];
   let reservaParaAnular = null;
+  let disponibilidadReservaActual = null;
+  let disponibilidadReservaCargada = false;
+  let reservasConductorActuales = [];
 
   function formatearFechaHora(iso) {
     if (typeof window.formatearFechaHoraPeru === 'function') {
@@ -43,6 +46,38 @@
 
   function formatearSoles(monto) {
     return `S/ ${Number(monto || 0).toFixed(2)}`;
+  }
+
+  function mensajePagoAmigable(err) {
+    const msg = String(err && err.message ? err.message : 'No se pudo completar el pago.');
+    const norm = msg.toLowerCase();
+    const codigo = (msg.match(/\(([^)]+)\)\s*$/) || [])[1] || '';
+    const conCodigo = (texto) => (codigo ? `${texto} (${codigo})` : texto);
+    if (/culqi_card|tarjeta de prueba|tarjeta culqi/.test(norm)) {
+      return conCodigo('Culqi rechazó una tarjeta de prueba en producción. Use una tarjeta real o cambie la pasarela a modo prueba.');
+    }
+    if (/api_error/.test(norm)) {
+      return conCodigo('Culqi no pudo procesar el pago. Si la pasarela está en modo producción, use una tarjeta real; si está probando con 4111 1111 1111 1111, cambie las llaves a pk_test_/sk_test_ en Pasarela de Pagos.');
+    }
+    if (/dnge0116|3ds|autenticaci[oó]n/.test(norm)) {
+      return conCodigo('El banco solicita autenticación 3DS. Complete la validación en el checkout o use otra tarjeta.');
+    }
+    if (/authentication_error|dnge0100|no est[aá] habilitado|comercio/.test(norm)) {
+      return conCodigo('El comercio Culqi no está habilitado para cobros. Contacte al administrador.');
+    }
+    if (/insufficient_funds|fondos insuficientes/.test(norm)) {
+      return conCodigo('La tarjeta no tiene fondos suficientes. Use otra tarjeta.');
+    }
+    if (/invalid_cvv|cvv/.test(norm)) {
+      return conCodigo('El CVV de la tarjeta es incorrecto. Verifique los datos.');
+    }
+    if (/expired_card|vencida/.test(norm)) {
+      return conCodigo('La tarjeta está vencida. Use otra tarjeta.');
+    }
+    if (/no se pudo conectar|tiempo de espera/.test(norm)) {
+      return `${msg} Verifique su conexión e intente nuevamente.`;
+    }
+    return msg;
   }
 
   function escaparHtml(valor) {
@@ -258,6 +293,7 @@
       const esAuto = Boolean(veh && veh.tipoCodigo === 'auto');
       grupoPref.classList.toggle('hidden', !esAuto);
       if (!esAuto && chkPref) chkPref.checked = false;
+      sincronizarConadisReserva();
     }
     if (!veh || veh.precioAdelanto === null || veh.precioAdelanto === undefined) {
       boxResumen.classList.add('hidden');
@@ -268,28 +304,225 @@
     boxResumen.classList.remove('hidden');
   }
 
-  async function cargarDisponibilidadEnReservas() {
+  function actualizarEstadoBotonReserva() {
+    const btn = document.getElementById('btn-preparar-pago');
+    const select = document.getElementById('reserva-vehiculo-select');
+    const feedback = document.getElementById('feedback-reserva-vehiculo');
+    if (!btn || !select || btn.classList.contains('loading')) return;
+
+    const limpiar = () => {
+      btn.disabled = false;
+      btn.classList.remove('btn-disabled');
+      if (select) select.classList.remove('error');
+      if (feedback) {
+        feedback.textContent = '';
+        feedback.classList.remove('visible');
+      }
+    };
+
+    const idSel = Number(select.value);
+    if (!idSel) {
+      limpiar();
+      return;
+    }
+
+    const veh = vehiculosConductor.find((v) => v.id === idSel);
+    if (!veh) {
+      limpiar();
+      return;
+    }
+
+    const esAuto = veh.tipoCodigo === 'auto';
+    const chkPref = document.getElementById('check-reserva-preferencial');
+    const esPreferencial = esAuto && Boolean(chkPref && chkPref.checked);
+    const reservaVigente = reservasConductorActuales.find((r) => {
+      if (!r || String(r.estado).toUpperCase() !== 'VIGENTE') return false;
+      return String(r.placa || '').toUpperCase() === String(veh.placa || '').toUpperCase();
+    });
+
+    let bloqueo = '';
+    if (reservaVigente) {
+      bloqueo = `El vehículo ${veh.placa} ya tiene una reserva VIGENTE (${reservaVigente.codigo}). Ingrese al estacionamiento o anule esa reserva antes de crear otra.`;
+    } else if (disponibilidadReservaCargada && disponibilidadReservaActual) {
+      const regLib = Number(disponibilidadReservaActual.autos?.regularesDisponibles ?? disponibilidadReservaActual.autos?.disponibles ?? 0);
+      const discLib = Number(disponibilidadReservaActual.discapacidad?.disponibles ?? 0);
+      const motosLib = Number(disponibilidadReservaActual.motos?.disponibles ?? 0);
+
+      if (esAuto && esPreferencial && discLib <= 0) {
+        bloqueo = 'No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.';
+      } else if (esAuto && !esPreferencial && regLib <= 0) {
+        bloqueo = discLib > 0
+          ? 'Los espacios regulares para autos están completos. Solo quedan cupos accesibles (CONADIS): marque la opción de espacio accesible para reservar.'
+          : 'No hay cupos regulares para autos disponibles en este momento.';
+      } else if (!esAuto && motosLib <= 0) {
+        bloqueo = 'No hay cupos disponibles para motocicletas en este momento.';
+      }
+    }
+
+    if (!bloqueo && esPreferencial) {
+      const datosConadis = validarConadisReserva(false);
+      if (!datosConadis) {
+        bloqueo = 'Complete el DNI, el RUI del carné CONADIS y la declaración jurada para reservar el espacio accesible.';
+      }
+    }
+
+    if (bloqueo) {
+      btn.disabled = true;
+      btn.classList.add('btn-disabled');
+      select.classList.add('error');
+      if (feedback) {
+        feedback.textContent = bloqueo;
+        feedback.classList.add('visible');
+      }
+    } else {
+      limpiar();
+    }
+  }
+
+  function setFeedbackConadisReserva(inputId, feedbackId, mensaje) {
+    const input = document.getElementById(inputId);
+    const feedback = document.getElementById(feedbackId);
+    if (input) input.classList.toggle('error', Boolean(mensaje));
+    if (feedback) {
+      feedback.textContent = mensaje || '';
+      feedback.classList.toggle('visible', Boolean(mensaje));
+    }
+  }
+
+  function limpiarFeedbackConadisReserva() {
+    [
+      ['input-conadis-dni-reserva', 'feedback-conadis-dni-reserva'],
+      ['input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva'],
+      ['check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva']
+    ].forEach(([inputId, feedbackId]) => setFeedbackConadisReserva(inputId, feedbackId, ''));
+  }
+
+  function sincronizarConadisReserva() {
+    const chkPref = document.getElementById('check-reserva-preferencial');
+    const box = document.getElementById('box-conadis-reserva');
+    const activo = Boolean(chkPref && chkPref.checked);
+    if (box) box.classList.toggle('hidden', !activo);
+    if (!activo) {
+      limpiarFeedbackConadisReserva();
+      const dni = document.getElementById('input-conadis-dni-reserva');
+      const codigo = document.getElementById('input-conadis-codigo-reserva');
+      const decl = document.getElementById('check-conadis-declaracion-reserva');
+      if (dni) dni.value = '';
+      if (codigo) codigo.value = '';
+      if (decl) decl.checked = false;
+      datosConadisReservaActual = null;
+    }
+  }
+
+  function validarConadisReserva(mostrarErrores = true) {
+    limpiarFeedbackConadisReserva();
+    let primerError = '';
+    const marcar = (inputId, feedbackId, mensaje) => {
+      if (mostrarErrores) setFeedbackConadisReserva(inputId, feedbackId, mensaje);
+      if (!primerError) primerError = mensaje;
+    };
+
+    const dniInput = document.getElementById('input-conadis-dni-reserva');
+    const codigoInput = document.getElementById('input-conadis-codigo-reserva');
+    const declInput = document.getElementById('check-conadis-declaracion-reserva');
+    const dni = (dniInput?.value || '').replace(/\D/g, '').slice(0, 8);
+    const codigoRaw = (codigoInput?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
+    if (dniInput) dniInput.value = dni;
+    if (codigoInput) codigoInput.value = codigo || codigoRaw.toUpperCase();
+
+    if (!window.esDniValido(dni)) {
+      marcar('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
+    }
+    if (!codigoRaw) {
+      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).');
+    } else if (!codigo) {
+      marcar('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.');
+    }
+    if (declInput?.checked !== true) {
+      marcar('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', 'Debe aceptar la declaración jurada y presentar el distintivo al ingresar.');
+    }
+
+    if (primerError) {
+      if (mostrarErrores && typeof window.mostrarToast === 'function') {
+        window.mostrarToast(primerError, true);
+      }
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, declaracionConadis: true };
+  }
+
+  let pollingReservaTimer = null;
+  let ultimoSnapshotCupos = null;
+  let datosConadisReservaActual = null;
+
+  async function cargarDisponibilidadEnReservas(desdePolling = false) {
     try {
       const resp = await fetch('/api/publico/disponibilidad');
       if (!resp.ok) return;
       const data = await resp.json();
+      disponibilidadReservaActual = data;
+      disponibilidadReservaCargada = true;
       const elReg = document.getElementById('res-disp-autos-reg');
       const elDisc = document.getElementById('res-disp-autos-disc');
       const elMotos = document.getElementById('res-disp-motos');
+      const avisoCambio = document.getElementById('aviso-cambio-cupos-reserva');
+      const textoCambio = document.getElementById('texto-cambio-cupos-reserva');
+
+      const regLib = data.autos
+        ? (data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles)
+        : 0;
+      const discLib = data.discapacidad ? Number(data.discapacidad.disponibles) : 0;
+      const motosLib = data.motos ? Number(data.motos.disponibles) : 0;
+
       if (elReg && data.autos) {
-        const regLib = data.autos.regularesDisponibles !== undefined ? data.autos.regularesDisponibles : data.autos.disponibles;
         elReg.textContent = `${regLib} libre(s)`;
         elReg.style.color = regLib === 0 ? '#DC2626' : '#065F46';
       }
       if (elDisc && data.discapacidad) {
-        elDisc.textContent = `${data.discapacidad.disponibles} / ${data.discapacidad.capacidad} libre(s)`;
-        elDisc.style.color = data.discapacidad.disponibles === 0 ? '#DC2626' : '#1E3A8A';
+        const discCap = Number(data.discapacidad.capacidad) || 0;
+        elDisc.textContent = discLib === 0 && discCap > 0
+          ? `0 / ${discCap}`
+          : `${discLib} libre(s)`;
+        elDisc.style.color = discLib === 0 ? '#DC2626' : '#1E3A8A';
       }
       if (elMotos && data.motos) {
-        elMotos.textContent = `${data.motos.disponibles} libre(s)`;
-        elMotos.style.color = data.motos.disponibles === 0 ? '#DC2626' : '#065F46';
+        elMotos.textContent = `${motosLib} libre(s)`;
+        elMotos.style.color = motosLib === 0 ? '#DC2626' : '#065F46';
       }
+
+      if (desdePolling && ultimoSnapshotCupos && avisoCambio && textoCambio) {
+        const cambio = ultimoSnapshotCupos.regLib !== regLib
+          || ultimoSnapshotCupos.discLib !== discLib
+          || ultimoSnapshotCupos.motosLib !== motosLib;
+        if (cambio) {
+          const totalAntes = ultimoSnapshotCupos.regLib + ultimoSnapshotCupos.discLib + ultimoSnapshotCupos.motosLib;
+          const totalAhora = regLib + discLib + motosLib;
+          textoCambio.textContent = totalAhora < totalAntes
+            ? 'Alguien ocupó un espacio recién. Cupos actualizados en tiempo real.'
+            : 'Se liberó un espacio disponible. Cupos actualizados en tiempo real.';
+          avisoCambio.classList.remove('hidden');
+        }
+      } else if (!desdePolling && avisoCambio) {
+        avisoCambio.classList.add('hidden');
+      }
+
+      ultimoSnapshotCupos = { regLib, discLib, motosLib };
+      actualizarEstadoBotonReserva();
     } catch (_) {}
+  }
+
+  function iniciarPollingDisponibilidadReserva() {
+    if (pollingReservaTimer) return;
+    pollingReservaTimer = setInterval(() => {
+      const view = document.getElementById('view-conductor-reservas');
+      if (view && view.classList.contains('active')) {
+        cargarDisponibilidadEnReservas(true);
+      } else {
+        clearInterval(pollingReservaTimer);
+        pollingReservaTimer = null;
+      }
+    }, 8000);
   }
 
   async function cargarMisReservas() {
@@ -300,6 +533,7 @@
     try {
       const data = await window.pedirApi('/api/reservas/mias');
       const reservas = data.reservas || [];
+      reservasConductorActuales = reservas;
 
       if (reservas.length === 0) {
         if (tbody) {
@@ -308,6 +542,7 @@
         if (contenedorCards) {
           contenedorCards.innerHTML = '<p class="caption" style="text-align:center;grid-column:1/-1;">No registra reservas hasta el momento.</p>';
         }
+        actualizarEstadoBotonReserva();
         return;
       }
 
@@ -358,7 +593,7 @@
             <tr>
               <td class="mono" style="font-weight:700;">${codigoEsc}</td>
               <td class="mono" style="font-weight:700;">${placaEsc}</td>
-              <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
+              <td>${tipoEsc}${r.esPreferencial ? ` <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>${r.verificacionConadis === 'VERIFICADO' ? ' <span class="badge badge-success" style="font-size:10px;">CONADIS verificado</span>' : ' <span class="badge badge-warning" style="font-size:10px;">Por verificar</span>'}` : ''}</td>
               <td class="mono">${formatearFechaHora(r.fechaReserva)}</td>
               <td class="mono">${formatearFechaHora(r.fechaLimite)}</td>
               <td class="text-right mono" style="font-weight:600;">${formatearSoles(r.montoAdelanto)}</td>
@@ -393,6 +628,8 @@
           });
         });
       });
+
+      actualizarEstadoBotonReserva();
     } catch (err) {
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="8" class="caption" style="text-align:center;color:#EF4444;">${escaparHtml(err.message)}</td></tr>`;
@@ -435,8 +672,9 @@
     await Promise.all([
       cargarVehiculosConductor(),
       cargarMisReservas(),
-      cargarDisponibilidadEnReservas()
+      cargarDisponibilidadEnReservas(false)
     ]);
+    iniciarPollingDisponibilidadReserva();
   }
 
   function ocultarCheckoutPasarela() {
@@ -446,10 +684,12 @@
     }
     const modalPago = document.getElementById('modal-pago-reserva');
     const errDiv = document.getElementById('pasarela-pago-errors');
+    const avisoCupo = document.getElementById('modal-pago-cupo-agotado');
     const avisoMin = document.getElementById('modal-pago-minimo-aviso');
     const btnConfirmar = document.getElementById('btn-confirmar-pago-reserva');
     if (modalPago) modalPago.classList.add('hidden');
     if (errDiv) errDiv.textContent = '';
+    if (avisoCupo) avisoCupo.classList.add('hidden');
     if (avisoMin) avisoMin.classList.add('hidden');
     if (btnConfirmar) {
       btnConfirmar.classList.remove('loading');
@@ -552,7 +792,7 @@
           <tr>
             <td class="mono" style="font-weight:700;">${codigoEsc}</td>
             <td class="mono" style="font-weight:700;">${placaEsc}</td>
-            <td>${tipoEsc}${r.esPreferencial ? ' <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>' : ''}</td>
+            <td>${tipoEsc}${r.esPreferencial ? ` <span class="badge badge-primary" style="font-size:10px;">♿ Accesible</span>${r.verificacionConadis === 'VERIFICADO' ? ' <span class="badge badge-success" style="font-size:10px;">CONADIS verificado</span>' : ' <span class="badge badge-warning" style="font-size:10px;">Por verificar</span>'}` : ''}</td>
             <td class="celda-conductor" title="${nombreCond} (${dniCond})">${nombreCond} <span class="caption mono">(${dniCond})</span></td>
             <td class="mono">${formatearCorta(r.fechaReserva)}</td>
             <td class="mono">${formatearCorta(r.fechaLimite)}</td>
@@ -563,7 +803,10 @@
                 <button type="button" class="btn btn-primary btn-sm btn-confirmar-reserva-garita"
                   data-id="${Number(r.id)}"
                   data-codigo="${codigoEsc}"
-                  data-placa="${placaEsc}">
+                  data-placa="${placaEsc}"
+                  data-preferencial="${r.esPreferencial ? '1' : '0'}"
+                  data-dni-conadis="${escaparHtml(r.dniConadis || '')}"
+                  data-codigo-conadis="${escaparHtml(r.codigoConadis || '')}">
                   Confirmar
                 </button>
               ` : '<span class="caption">—</span>'}
@@ -576,7 +819,6 @@
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
           const inputNotaGarita = document.getElementById('input-nota-garita');
-          const contadorNotaGarita = document.getElementById('contador-nota-garita');
           const notaValor = inputNotaGarita ? inputNotaGarita.value.trim() : '';
           if (notaValor.length > 250) {
             window.mostrarToast('La nota no debe superar los 250 caracteres.', true);
@@ -586,38 +828,136 @@
             window.mostrarToast('La nota no puede contener los símbolos < ni >.', true);
             return;
           }
-          btn.classList.add('loading');
-          btn.disabled = true;
-          try {
-            const res = await window.pedirApi(`/api/reservas/${id}/confirmar`, {
-              method: 'POST',
-              body: JSON.stringify({ nota: notaValor.length > 0 ? notaValor : null })
+
+          const esPreferencial = btn.getAttribute('data-preferencial') === '1';
+          if (esPreferencial) {
+            abrirModalConadisGarita({
+              id,
+              codigo: btn.getAttribute('data-codigo') || '',
+              placa: btn.getAttribute('data-placa') || '',
+              dniConadis: btn.getAttribute('data-dni-conadis') || '',
+              codigoConadis: btn.getAttribute('data-codigo-conadis') || '',
+              nota: notaValor.length > 0 ? notaValor : null
             });
-            if (inputNotaGarita) inputNotaGarita.value = '';
-            if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
-            window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
-            if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
-              window.mostrarTicketIngresoModal({
-                codigoTicket: res.codigoTicket,
-                placa: res.placa,
-                tipo: res.tipo,
-                esPreferencial: Boolean(res.esPreferencial),
-                horaIngreso: res.horaIngreso,
-                nota: res.nota,
-                codigoReserva: res.codigoReserva,
-                adelantoReserva: res.adelantoReserva || 0
-              });
-            }
-            await cargarGaritaReservas();
-          } catch (err) {
-            window.mostrarToast(err.message, true);
-            btn.classList.remove('loading');
-            btn.disabled = false;
+            return;
+          }
+
+          try {
+            await confirmarReservaGarita(id, notaValor.length > 0 ? notaValor : null, null, btn);
+          } catch (_) {
           }
         });
       });
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="9" class="caption" style="text-align:center;color:#EF4444;">${escaparHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  let reservaConadisGaritaPendiente = null;
+
+  function abrirModalConadisGarita(datos) {
+    reservaConadisGaritaPendiente = datos;
+    const modal = document.getElementById('modal-conadis-garita');
+    const resumen = document.getElementById('conadis-garita-resumen');
+    const dni = document.getElementById('input-conadis-dni-garita');
+    const codigo = document.getElementById('input-conadis-codigo-garita');
+    const fisica = document.getElementById('check-conadis-fisica-garita');
+    const feedbacks = ['feedback-conadis-dni-garita', 'feedback-conadis-codigo-garita', 'feedback-conadis-fisica-garita'];
+    feedbacks.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.classList.remove('visible'); }
+    });
+    if (resumen) resumen.textContent = `Reserva ${datos.codigo || '—'} · ${datos.placa || '—'} · Espacio accesible`;
+    if (dni) dni.value = datos.dniConadis || '';
+    if (codigo) codigo.value = datos.codigoConadis || '';
+    if (fisica) fisica.checked = false;
+    if (modal) modal.classList.remove('hidden');
+    if (dni) dni.focus();
+  }
+
+  function cerrarModalConadisGarita() {
+    const modal = document.getElementById('modal-conadis-garita');
+    if (modal) modal.classList.add('hidden');
+    reservaConadisGaritaPendiente = null;
+  }
+
+  function validarConadisGarita() {
+    const dniEl = document.getElementById('input-conadis-dni-garita');
+    const codigoEl = document.getElementById('input-conadis-codigo-garita');
+    const fisicaEl = document.getElementById('check-conadis-fisica-garita');
+    const dni = (dniEl?.value || '').replace(/\D/g, '').slice(0, 8);
+    const codigoRaw = (codigoEl?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
+    if (dniEl) dniEl.value = dni;
+    if (codigoEl) codigoEl.value = codigo || codigoRaw.toUpperCase();
+
+    const setFb = (inputId, feedbackId, mensaje) => {
+      const input = document.getElementById(inputId);
+      const fb = document.getElementById(feedbackId);
+      if (input) input.classList.toggle('error', Boolean(mensaje));
+      if (fb) { fb.textContent = mensaje || ''; fb.classList.toggle('visible', Boolean(mensaje)); }
+    };
+    setFb('input-conadis-dni-garita', 'feedback-conadis-dni-garita', '');
+    setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', '');
+    setFb('check-conadis-fisica-garita', 'feedback-conadis-fisica-garita', '');
+
+    let error = '';
+    if (!window.esDniValido(dni)) {
+      error = 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.';
+      setFb('input-conadis-dni-garita', 'feedback-conadis-dni-garita', error);
+    } else if (!codigoRaw) {
+      error = 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).';
+      setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', error);
+    } else if (!codigo) {
+      error = 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.';
+      setFb('input-conadis-codigo-garita', 'feedback-conadis-codigo-garita', error);
+    } else if (fisicaEl?.checked !== true) {
+      error = 'Debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI.';
+      setFb('check-conadis-fisica-garita', 'feedback-conadis-fisica-garita', error);
+    }
+    if (error) {
+      window.mostrarToast(error, true);
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, verificacionConadisFisica: true };
+  }
+
+  async function confirmarReservaGarita(id, nota, datosConadis, btn) {
+    if (btn) {
+      btn.classList.add('loading');
+      btn.disabled = true;
+    }
+    try {
+      const res = await window.pedirApi(`/api/reservas/${id}/confirmar`, {
+        method: 'POST',
+        body: JSON.stringify({ nota, ...(datosConadis || {}) })
+      });
+      const inputNotaGarita = document.getElementById('input-nota-garita');
+      const contadorNotaGarita = document.getElementById('contador-nota-garita');
+      if (inputNotaGarita) inputNotaGarita.value = '';
+      if (contadorNotaGarita) contadorNotaGarita.textContent = '0/250';
+      window.mostrarToast(res.mensaje || 'Reserva confirmada e ingreso registrado.');
+      if (res && res.codigoTicket && typeof window.mostrarTicketIngresoModal === 'function') {
+        window.mostrarTicketIngresoModal({
+          codigoTicket: res.codigoTicket,
+          placa: res.placa,
+          tipo: res.tipo,
+          esPreferencial: Boolean(res.esPreferencial),
+          horaIngreso: res.horaIngreso,
+          nota: res.nota,
+          codigoReserva: res.codigoReserva,
+          adelantoReserva: res.adelantoReserva || 0
+        });
+      }
+      await cargarGaritaReservas();
+      return res;
+    } catch (err) {
+      window.mostrarToast(err.message, true);
+      if (btn) {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+      }
+      throw err;
     }
   }
 
@@ -1007,8 +1347,33 @@
       selectVehiculoReserva.addEventListener('change', () => {
         ocultarCheckoutPasarela();
         actualizarVistaPreviaAdelanto();
+        actualizarEstadoBotonReserva();
       });
     }
+
+    const chkReservaPreferencial = document.getElementById('check-reserva-preferencial');
+    if (chkReservaPreferencial) {
+      chkReservaPreferencial.addEventListener('change', () => {
+        sincronizarConadisReserva();
+        actualizarEstadoBotonReserva();
+      });
+    }
+    ['input-conadis-dni-reserva', 'input-conadis-codigo-reserva', 'check-conadis-declaracion-reserva'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        if (id === 'input-conadis-dni-reserva') {
+          el.value = el.value.replace(/\D/g, '').slice(0, 8);
+          setFeedbackConadisReserva('input-conadis-dni-reserva', 'feedback-conadis-dni-reserva', '');
+        } else if (id === 'input-conadis-codigo-reserva') {
+          el.value = window.limpiarEntradaRuiConadis(el.value);
+          setFeedbackConadisReserva('input-conadis-codigo-reserva', 'feedback-conadis-codigo-reserva', '');
+        } else {
+          setFeedbackConadisReserva('check-conadis-declaracion-reserva', 'feedback-conadis-declaracion-reserva', '');
+        }
+        actualizarEstadoBotonReserva();
+      });
+    });
 
     const btnIrARegistrarVehiculo = document.getElementById('btn-ir-a-registrar-vehiculo');
     if (btnIrARegistrarVehiculo) {
@@ -1041,6 +1406,11 @@
 
         const chkPref = document.getElementById('check-reserva-preferencial');
         const esPreferencial = Boolean(chkPref && chkPref.checked);
+        const datosConadis = esPreferencial ? validarConadisReserva(true) : null;
+        if (esPreferencial && !datosConadis) {
+          return;
+        }
+        datosConadisReservaActual = datosConadis;
 
         btnPrepararPago.classList.add('loading');
         btnPrepararPago.disabled = true;
@@ -1048,7 +1418,7 @@
         try {
           preparacionActual = await window.pedirApi('/api/reservas/preparar-pago', {
             method: 'POST',
-            body: JSON.stringify({ idVehiculo, esPreferencial })
+            body: JSON.stringify({ idVehiculo, esPreferencial, ...(datosConadis || {}) })
           });
 
           const elMonto = document.getElementById('reserva-monto-adelanto');
@@ -1076,6 +1446,19 @@
           }
           if (errDiv) errDiv.textContent = '';
 
+          const avisoModo = document.getElementById('modal-pago-modo-aviso');
+          if (avisoModo) {
+            if (preparacionActual.modo === 'PRODUCCION') {
+              avisoModo.textContent = 'Modo producción de Culqi: use una tarjeta real. Las tarjetas de prueba son rechazadas.';
+              avisoModo.classList.remove('hidden');
+            } else if (preparacionActual.modo === 'PRUEBA') {
+              avisoModo.textContent = 'Modo prueba de Culqi: use una tarjeta de prueba; no se realizarán cargos reales.';
+              avisoModo.classList.remove('hidden');
+            } else {
+              avisoModo.classList.add('hidden');
+            }
+          }
+
           const modalPago = document.getElementById('modal-pago-reserva');
           if (modalPago) modalPago.classList.remove('hidden');
         } catch (err) {
@@ -1083,6 +1466,7 @@
         } finally {
           btnPrepararPago.classList.remove('loading');
           btnPrepararPago.disabled = false;
+          actualizarEstadoBotonReserva();
         }
       });
     }
@@ -1140,7 +1524,8 @@
                 sourceToken: tokenRes.sourceToken,
                 email: tokenRes.email || '',
                 idempotencyKey,
-                esPreferencial: Boolean(preparacionActual.esPreferencial)
+                esPreferencial: Boolean(preparacionActual.esPreferencial),
+                ...(datosConadisReservaActual || {})
               })
             });
           } catch (postErr) {
@@ -1165,19 +1550,46 @@
           window.mostrarToast((respuestaReserva && respuestaReserva.mensaje) || 'Reserva creada exitosamente.');
           const chkPrefReset = document.getElementById('check-reserva-preferencial');
           if (chkPrefReset) chkPrefReset.checked = false;
+          sincronizarConadisReserva();
           ocultarCheckoutPasarela();
           try {
             await Promise.all([cargarMisReservas(), cargarDisponibilidadEnReservas()]);
           } catch (_) {}
         } catch (err) {
           if (err && err.cancelado) return;
-          if (errDiv) errDiv.textContent = err.message;
-          window.mostrarToast(err.message, true);
+          const mensaje = mensajePagoAmigable(err);
+          if (errDiv) errDiv.textContent = mensaje;
+          const esErrorCupo = /cupo|aforo|espacio|disponible/i.test(mensaje);
+          const avisoCupo = document.getElementById('modal-pago-cupo-agotado');
+          const txtCupo = document.getElementById('texto-modal-cupo-agotado');
+          if (esErrorCupo && avisoCupo) {
+            if (txtCupo) txtCupo.textContent = mensaje;
+            avisoCupo.classList.remove('hidden');
+            cargarDisponibilidadEnReservas(false);
+          }
+          window.mostrarToast(mensaje, true);
         } finally {
           btnConfirmar.classList.remove('loading');
           btnConfirmar.disabled = false;
           if (btnCancelar) btnCancelar.disabled = false;
         }
+      });
+    }
+
+    const btnRefrescarCuposReserva = document.getElementById('btn-refrescar-cupos-reserva');
+    if (btnRefrescarCuposReserva) {
+      btnRefrescarCuposReserva.addEventListener('click', async () => {
+        await cargarDisponibilidadEnReservas(false);
+        window.mostrarToast('Disponibilidad actualizada.');
+      });
+    }
+
+    const btnActualizarCuposModal = document.getElementById('btn-actualizar-cupos-modal');
+    if (btnActualizarCuposModal) {
+      btnActualizarCuposModal.addEventListener('click', async () => {
+        ocultarCheckoutPasarela();
+        await cargarDisponibilidadEnReservas(false);
+        window.mostrarToast('Cupos actualizados en tiempo real.');
       });
     }
 
@@ -1324,6 +1736,24 @@
       }
     }
 
+    async function verificarReservaInmediata(placa) {
+      if (!inputPlacaIngreso || !avisoReserva) return reservaDetectada;
+      const valor = String(placa || inputPlacaIngreso.value || '').trim();
+      if (!valor) return reservaDetectada;
+      clearTimeout(temporizadorAviso);
+      if (inputPlacaIngreso.value.trim() !== valor) inputPlacaIngreso.value = valor;
+      ultimaPlacaConsultada = '';
+      await consultarReservaPorPlaca();
+      if (reservaDetectada && reservaDetectada.esPreferencial) {
+        const chkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
+        if (chkPreferencialIngreso) {
+          chkPreferencialIngreso.checked = true;
+          chkPreferencialIngreso.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      return reservaDetectada;
+    }
+
     if (inputPlacaIngreso) {
       inputPlacaIngreso.addEventListener('input', () => {
         if (reservaDetectada && inputPlacaIngreso.value.trim() !== ultimaPlacaConsultada) {
@@ -1344,6 +1774,7 @@
 
     window.reservasModulo.obtenerReservaDetectadaIngreso = () => reservaDetectada;
     window.reservasModulo.limpiarReservaDetectadaIngreso = ocultarAvisoReserva;
+    window.reservasModulo.verificarReservaInmediata = verificarReservaInmediata;
 
     // 8. Botones de refresco y búsqueda en garita (UPAO-8 y UPAO-23)
     const btnRefrescarMisReservas = document.getElementById('btn-refrescar-mis-reservas');
@@ -1381,6 +1812,47 @@
         contadorNotaGarita.textContent = `${inputNotaGarita.value.length}/250`;
       });
     }
+
+    const btnCerrarConadisGaritaX = document.getElementById('btn-cerrar-conadis-garita-x');
+    const btnCancelarConadisGarita = document.getElementById('btn-cancelar-conadis-garita');
+    const btnConfirmarConadisGarita = document.getElementById('btn-confirmar-conadis-garita');
+    if (btnCerrarConadisGaritaX) btnCerrarConadisGaritaX.addEventListener('click', cerrarModalConadisGarita);
+    if (btnCancelarConadisGarita) btnCancelarConadisGarita.addEventListener('click', cerrarModalConadisGarita);
+    if (btnConfirmarConadisGarita) {
+      btnConfirmarConadisGarita.addEventListener('click', async () => {
+        if (!reservaConadisGaritaPendiente) return;
+        const datos = validarConadisGarita();
+        if (!datos) return;
+        btnConfirmarConadisGarita.disabled = true;
+        btnConfirmarConadisGarita.classList.add('loading');
+        try {
+          await confirmarReservaGarita(
+            reservaConadisGaritaPendiente.id,
+            reservaConadisGaritaPendiente.nota,
+            datos,
+            null
+          );
+          cerrarModalConadisGarita();
+        } catch (_) {
+        } finally {
+          btnConfirmarConadisGarita.disabled = false;
+          btnConfirmarConadisGarita.classList.remove('loading');
+        }
+      });
+    }
+    ['input-conadis-dni-garita', 'input-conadis-codigo-garita', 'check-conadis-fisica-garita'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        if (id === 'input-conadis-dni-garita') {
+          el.value = el.value.replace(/\D/g, '').slice(0, 8);
+        } else if (id === 'input-conadis-codigo-garita') {
+          el.value = window.limpiarEntradaRuiConadis(el.value);
+        }
+        const fb = document.getElementById(`feedback-${id.replace('input-', '').replace('check-', '')}`);
+        if (fb) { fb.textContent = ''; fb.classList.remove('visible'); }
+      });
+    });
 
     const btnLimpiarGarita = document.getElementById('btn-limpiar-busqueda-garita');
     if (btnLimpiarGarita) {

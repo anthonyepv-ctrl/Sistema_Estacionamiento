@@ -14,7 +14,7 @@ const publicoRoutes = require('./src/routes/publico');
 const conductorRoutes = require('./src/routes/conductor');
 const reservasRoutes = require('./src/routes/reservas');
 const usuariosRoutes = require('./src/routes/usuarios');
-const { publicoReclamosRouter, adminReclamosRouter } = require('./src/routes/reclamos');
+const { publicoReclamosRouter, adminReclamosRouter, misReclamosRouter } = require('./src/routes/reclamos');
 const { autenticar, autorizar } = require('./src/config/auth');
 const { cabecerasSeguridad, crearLimitadorTasa } = require('./src/middleware/seguridad');
 
@@ -64,6 +64,7 @@ app.use('/api/espacios', autorizar('RECEPCIONISTA', 'DUENO'), espaciosRoutes);
 app.use('/api/conductor', autorizar('CONDUCTOR'), conductorRoutes);
 app.use('/api/reservas', reservasRoutes);
 app.use('/api/usuarios', autorizar('DUENO'), usuariosRoutes);
+app.use('/api/mis-reclamos', misReclamosRouter);
 app.use('/api/reclamos', autorizar('DUENO'), adminReclamosRouter);
 
 // Reportes, gráficos y ocupación son información del negocio: solo el DUEÑO.

@@ -43,8 +43,21 @@ async function llamarCulqi(ruta, bodyObj, { secretKey, idempotencyKey, errorStat
   if (!res.ok) {
     const msg = (data && (data.user_message || data.merchant_message || data.message))
       || 'Error al procesar la operación en Culqi.';
-    const err = new Error(msg);
+    const detalles = [data && data.type, data && data.code, data && data.decline_code]
+      .filter(Boolean)
+      .join(' · ');
+    console.error('[culqi] Error en operación:', {
+      status: res.status,
+      type: data && data.type,
+      code: data && data.code,
+      decline_code: data && data.decline_code,
+      param: data && data.param,
+      merchant_message: data && data.merchant_message,
+      user_message: data && data.user_message
+    });
+    const err = new Error(detalles ? `${msg} (${detalles})` : msg);
     err.statusCode = res.status >= 400 && res.status < 500 ? errorStatus4xx : 502;
+    err.codigoCulqi = (data && (data.code || data.decline_code || data.type)) || null;
     throw err;
   }
 

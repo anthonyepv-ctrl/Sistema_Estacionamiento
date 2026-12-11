@@ -2,11 +2,12 @@ const express = require('express');
 
 const prisma = require('../config/prisma');
 const { posiblesPlacas } = require('../utils/placas');
-const { parsearIdEntero, esDniValido } = require('../utils/validaciones');
+const { parsearIdEntero, esDniValido, esRucValido } = require('../utils/validaciones');
 
 const router = express.Router();
 
 const METODOS_PERMITIDOS = ['Efectivo', 'Yape', 'POS'];
+const METODO_MIXTO = 'Mixto';
 const VERIFICACIONES_PERMITIDAS = ['TICKET', 'SIN_TICKET_DNI'];
 const CORTESIA_MAX_MS = 5 * 60 * 1000;
 const MOTIVOS_CORTESIA = [
@@ -82,7 +83,10 @@ router.get('/metodos-pago', async (req, res) => {
       await asegurarMetodoPago(nombre);
     }
 
-    const metodos = await prisma.metodoPago.findMany({ orderBy: { id: 'asc' } });
+    const metodos = await prisma.metodoPago.findMany({
+      where: { nombre: { in: METODOS_PERMITIDOS } },
+      orderBy: { id: 'asc' }
+    });
     return res.json(metodos.map((m) => ({ id: m.id, nombre: m.nombre })));
   } catch (error) {
     console.error(error);
@@ -96,20 +100,24 @@ router.post('/', async (req, res) => {
     placa,
     codigoTicket,
     metodoPago = 'Efectivo',
+    metodoPago2,
+    montoPago1,
     esCortesia = false,
     motivoCortesia,
-    verificacionSalida = 'TICKET',
+    verificacionSalida,
     dniRetiro,
-    tivVerificada
+    tivVerificada,
+    documentoComprobante
   } = req.body || {};
 
   if (typeof esCortesia !== 'boolean') {
     return res.status(400).json({ error: 'El indicador de salida de cortesía debe ser verdadero o falso.' });
   }
 
-  const verificacionNorm = typeof verificacionSalida === 'string'
+  const verificacionEnviada = typeof verificacionSalida === 'string' && verificacionSalida.trim() !== '';
+  const verificacionNorm = verificacionEnviada
     ? verificacionSalida.trim().toUpperCase()
-    : '';
+    : 'TICKET';
   if (!VERIFICACIONES_PERMITIDAS.includes(verificacionNorm)) {
     return res.status(400).json({ error: 'Tipo de verificación de salida inválido (use TICKET o SIN_TICKET_DNI).' });
   }
@@ -165,6 +173,7 @@ router.post('/', async (req, res) => {
   }
 
   let motivoCortesiaLimpio = null;
+  let esPagoMixto = false;
   if (esCortesia) {
     if (typeof motivoCortesia !== 'string' || !MOTIVOS_CORTESIA.includes(motivoCortesia.trim())) {
       return res.status(400).json({
@@ -172,10 +181,25 @@ router.post('/', async (req, res) => {
       });
     }
     motivoCortesiaLimpio = motivoCortesia.trim();
-  } else if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
-    return res.status(400).json({
-      error: `Método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
-    });
+  } else {
+    if (typeof metodoPago !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago)) {
+      return res.status(400).json({
+        error: `Método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
+      });
+    }
+    if (metodoPago2 !== undefined && metodoPago2 !== null && String(metodoPago2).trim() !== '') {
+      if (typeof metodoPago2 !== 'string' || !METODOS_PERMITIDOS.includes(metodoPago2)) {
+        return res.status(400).json({
+          error: `Segundo método de pago no válido. Permitidos: ${METODOS_PERMITIDOS.join(', ')}.`
+        });
+      }
+      if (metodoPago2 === metodoPago) {
+        return res.status(400).json({
+          error: 'En pago mixto, el segundo método debe ser distinto al método principal.'
+        });
+      }
+      esPagoMixto = true;
+    }
   }
 
   try {
@@ -192,15 +216,17 @@ router.post('/', async (req, res) => {
       return res.status(404).json({ error: 'No se encontró una estadía activa para el vehículo especificado.' });
     }
 
-    if (
-      verificacionNorm === 'TICKET'
-      && ticketIngresado
-      && estadia.codigoTicket
-      && ticketIngresado !== estadia.codigoTicket.toUpperCase()
-    ) {
-      return res.status(400).json({
-        error: `El código de ticket ingresado (${ticketIngresado}) no coincide con el ticket de la placa ${estadia.placa}. Verifique el ticket o use el protocolo Sin Ticket (DNI + TIV).`
-      });
+    if (verificacionEnviada && verificacionNorm === 'TICKET' && estadia.codigoTicket) {
+      if (!ticketIngresado) {
+        return res.status(400).json({
+          error: `La estadía de la placa ${estadia.placa} tiene un ticket emitido. Ingrese el código del ticket para verificar la salida o use el protocolo Sin Ticket (DNI + TIV).`
+        });
+      }
+      if (ticketIngresado !== estadia.codigoTicket.toUpperCase()) {
+        return res.status(400).json({
+          error: `El código de ticket ingresado (${ticketIngresado}) no coincide con el ticket de la placa ${estadia.placa}. Verifique el ticket o use el protocolo Sin Ticket (DNI + TIV).`
+        });
+      }
     }
 
     const horaIngresoDate = new Date(estadia.horaIngreso);
@@ -220,12 +246,17 @@ router.post('/', async (req, res) => {
         });
       }
 
+      const notaCortesia = estadia.nota
+        ? `${estadia.nota} | Cortesía: ${motivoCortesiaLimpio}`.slice(0, 250)
+        : `Cortesía: ${motivoCortesiaLimpio}`.slice(0, 250);
+
       const cierreCortesia = await prisma.estadia.updateMany({
         where: { id: estadia.id, horaSalida: null },
         data: {
           horaSalida,
           verificacionSalida: verificacionNorm,
-          dniRetiro: dniRetiroLimpio
+          dniRetiro: dniRetiroLimpio,
+          nota: notaCortesia
         }
       });
 
@@ -272,7 +303,6 @@ router.post('/', async (req, res) => {
       return res.status(500).json({ error: 'No hay una tarifa vigente para procesar el cobro de este vehículo.' });
     }
 
-    const metodo = await asegurarMetodoPago(metodoPago);
     const cobroBase = calcularTiempoYCobro(
       horaIngresoDate,
       horaSalida,
@@ -282,19 +312,75 @@ router.post('/', async (req, res) => {
     const adelanto = estadia.reserva ? Number(estadia.reserva.montoAdelanto) : 0;
     const saldoAFavor = Number(Math.max(0, adelanto - cobroBase.monto).toFixed(2));
     const montoNetoExacto = Math.max(0, Number((cobroBase.monto - adelanto).toFixed(2)));
-    const montoFinal = metodoPago === 'Efectivo'
-      ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
-      : montoNetoExacto;
-    const redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
+
+    let nombreMetodoRegistro = metodoPago;
+    let nombreMetodoLegible = metodoPago;
+    let montoFinal = 0;
+    let redondeoBcrp = 0;
+    let montoEfectivoTotal = 0;
+    let desglosePago = null;
+    let detalleMixto = null;
+
+    if (esPagoMixto) {
+      if (montoNetoExacto <= 0) {
+        return res.status(400).json({ error: 'El saldo ya es S/ 0.00; no corresponde pago mixto.' });
+      }
+      const m1 = Number(montoPago1);
+      if (!Number.isFinite(m1) || m1 <= 0 || m1 >= montoNetoExacto) {
+        return res.status(400).json({
+          error: `En pago mixto, el primer monto debe ser mayor a S/ 0.00 y menor al saldo total (S/ ${montoNetoExacto.toFixed(2)}).`
+        });
+      }
+      const m1Red = Number(m1.toFixed(2));
+      const m2Raw = Number((montoNetoExacto - m1Red).toFixed(2));
+
+      const aplicarBcrp = (m, nom) => (nom === 'Efectivo'
+        ? Number((Math.floor((m * 10) + 1e-9) / 10).toFixed(2))
+        : m);
+
+      const m1Final = aplicarBcrp(m1Red, metodoPago);
+      const m2Final = aplicarBcrp(m2Raw, metodoPago2);
+      redondeoBcrp = Number(Math.max(0, (m1Red - m1Final) + (m2Raw - m2Final)).toFixed(2));
+      montoFinal = Number((m1Final + m2Final).toFixed(2));
+      montoEfectivoTotal = (metodoPago === 'Efectivo' ? m1Final : 0) + (metodoPago2 === 'Efectivo' ? m2Final : 0);
+
+      nombreMetodoRegistro = METODO_MIXTO;
+      nombreMetodoLegible = `${metodoPago} (S/ ${m1Final.toFixed(2)}) + ${metodoPago2} (S/ ${m2Final.toFixed(2)})`;
+      desglosePago = [
+        { metodo: metodoPago, monto: m1Final },
+        { metodo: metodoPago2, monto: m2Final }
+      ];
+      detalleMixto = JSON.stringify(desglosePago);
+    } else {
+      montoFinal = metodoPago === 'Efectivo'
+        ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
+        : montoNetoExacto;
+      redondeoBcrp = Number(Math.max(0, montoNetoExacto - montoFinal).toFixed(2));
+      montoEfectivoTotal = metodoPago === 'Efectivo' ? montoFinal : 0;
+    }
+
+    const metodo = await asegurarMetodoPago(nombreMetodoRegistro);
     const cobro = {
       ...cobroBase,
       monto: montoFinal
     };
 
-    if (metodoPago === 'Efectivo' && cobro.monto >= 2000) {
+    if (montoEfectivoTotal >= 2000) {
       return res.status(400).json({
         error: 'Por Ley N.° 28194 (Bancarización), montos iguales o mayores a S/ 2,000.00 deben cobrarse mediante Yape o POS, no en Efectivo.'
       });
+    }
+
+    const docSunatRaw = typeof documentoComprobante === 'string' || typeof documentoComprobante === 'number'
+      ? String(documentoComprobante).trim()
+      : '';
+    const docSunatFinal = docSunatRaw || dniRetiroLimpio || null;
+    if (cobro.monto >= 700) {
+      if (!docSunatFinal || (!esDniValido(docSunatFinal) && !esRucValido(docSunatFinal))) {
+        return res.status(400).json({
+          error: 'Por norma SUNAT (R.S. N.° 007-99), en comprobantes desde S/ 700.00 es obligatorio ingresar un DNI (8 dígitos) o RUC (11 dígitos) válido del cliente.'
+        });
+      }
     }
 
     const resultado = await prisma.$transaction(async (tx) => {
@@ -320,7 +406,8 @@ router.post('/', async (req, res) => {
           monto: cobro.monto,
           tiempoHoras: cobro.tiempoHoras,
           tiempoFraccion: cobro.tiempoFraccion,
-          fechaHora: horaSalida
+          fechaHora: horaSalida,
+          detalleMixto
         }
       });
 
@@ -333,7 +420,7 @@ router.post('/', async (req, res) => {
       });
 
       return { nuevoPago, estadiaActualizada };
-    });
+    }, { maxWait: 10000, timeout: 15000 });
 
     if (!resultado) {
       return res.status(409).json({
@@ -342,12 +429,13 @@ router.post('/', async (req, res) => {
     }
 
     return res.status(200).json({
-      mensaje: `Salida registrada: Placa [${resultado.estadiaActualizada.placa}] · S/ ${cobro.monto.toFixed(2)} · ${metodo.nombre}`,
+      mensaje: `Salida registrada: Placa [${resultado.estadiaActualizada.placa}] · S/ ${cobro.monto.toFixed(2)} · ${nombreMetodoLegible}`,
       salida: {
         idEstadia: resultado.estadiaActualizada.id,
         codigoTicket: estadia.codigoTicket ?? null,
         verificacionSalida: verificacionNorm,
         dniRetiro: dniRetiroLimpio,
+        documentoComprobante: docSunatFinal,
         placa: resultado.estadiaActualizada.placa,
         tipo: resultado.estadiaActualizada.tipoVehiculo.nombre,
         horaIngreso: estadia.horaIngreso,
@@ -360,7 +448,8 @@ router.post('/', async (req, res) => {
         redondeoBcrp,
         saldoAFavor,
         monto: cobro.monto,
-        metodoPago: metodo.nombre,
+        metodoPago: nombreMetodoLegible,
+        ...(desglosePago ? { desglosePago } : {}),
         idPago: resultado.nuevoPago.id
       }
     });

@@ -2,14 +2,17 @@ const crypto = require('crypto');
 const prisma = require('./prisma');
 
 // Secreto de firma. En producción se lee de AUTH_SECRET.
-// Cuenta con un fallback persistente para evitar que las sesiones de usuario mueran
-// cada vez que Render o el servidor se reinicia o despliega.
-const SECRETO = process.env.AUTH_SECRET || 'cochera_secret_session_52a09a69e2e0e65c6f8ed3666ace88fdbc1aa8a450636d74cbf6a7404e38e463';
+// Si falta, se usa un secreto aleatorio por proceso (nunca uno hardcodeado)
+// y se emite una advertencia crítica para evitar sesiones forjables desde el repo.
+const SECRETO = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 const HORAS_VIGENCIA = Number(process.env.AUTH_TTL_HORAS) || 8;
 const VIGENCIA_MS = HORAS_VIGENCIA * 60 * 60 * 1000;
 
-if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET) {
-  console.warn('[auth] ADVERTENCIA CRÍTICA: AUTH_SECRET no está definida en producción. Configure un secreto largo y único.');
+if (!process.env.AUTH_SECRET) {
+  const mensaje = process.env.NODE_ENV === 'production'
+    ? '[auth] CRÍTICO: AUTH_SECRET no está definida en producción. Se usará un secreto aleatorio por proceso; las sesiones se invalidarán al reiniciar. Configure AUTH_SECRET en Render.'
+    : '[auth] Aviso: AUTH_SECRET no está definida. Se usará un secreto aleatorio por proceso para desarrollo.';
+  console.warn(mensaje);
 }
 
 const tokensRevocados = new Map();
@@ -47,6 +50,7 @@ function firmarToken(usuario) {
     usuario: usuario.usuario,
     nombre: usuario.nombre,
     rol: usuario.rol,
+    ver: Number(usuario.tokenVersion) || 1,
     iat: siguienteMarcaTemporal(),
     exp: Date.now() + VIGENCIA_MS
   };
@@ -146,7 +150,7 @@ async function autenticar(req, res, next) {
     const [usuarioActual, tokenRevocado] = await Promise.all([
       prisma.usuario.findUnique({
         where: { id: idUsuario },
-        select: { id: true, usuario: true, nombre: true, rol: true, activo: true, tokenRevocadoAntesDe: true }
+        select: { id: true, usuario: true, nombre: true, rol: true, activo: true, dni: true, tokenVersion: true, tokenRevocadoAntesDe: true }
       }),
       sesion.jti
         ? prisma.tokenRevocado.findUnique({ where: { jti: String(sesion.jti) }, select: { jti: true } })
@@ -157,16 +161,22 @@ async function autenticar(req, res, next) {
       return res.status(401).json({ error: 'Sesión no válida o usuario deshabilitado. Inicie sesión nuevamente.' });
     }
 
+    const versionToken = Number.isInteger(Number(sesion.ver)) ? Number(sesion.ver) : 1;
+    const versionUsuario = Number(usuarioActual.tokenVersion) || 1;
+    if (versionToken !== versionUsuario) {
+      return res.status(401).json({ error: 'Sesión cerrada o revocada. Inicie sesión nuevamente.' });
+    }
+
     if (tokenRevocado) {
       tokensRevocados.set(sesion.jti, sesion.exp);
-      return res.status(401).json({ error: 'Sesión no válida o expirada. Inicie sesión nuevamente.' });
+      return res.status(401).json({ error: 'Sesión cerrada o revocada. Inicie sesión nuevamente.' });
     }
 
     if (usuarioActual.tokenRevocadoAntesDe) {
       const corteBd = usuarioActual.tokenRevocadoAntesDe.getTime();
       if (typeof sesion.iat !== 'number' || sesion.iat < corteBd) {
         revocadoAntesDe.set(idUsuario, corteBd);
-        return res.status(401).json({ error: 'Sesión no válida o expirada. Inicie sesión nuevamente.' });
+        return res.status(401).json({ error: 'Sesión cerrada o revocada. Inicie sesión nuevamente.' });
       }
     }
 
@@ -174,7 +184,8 @@ async function autenticar(req, res, next) {
       ...sesion,
       usuario: usuarioActual.usuario,
       nombre: usuarioActual.nombre,
-      rol: usuarioActual.rol
+      rol: usuarioActual.rol,
+      dni: usuarioActual.dni || null
     };
     return next();
   } catch (error) {

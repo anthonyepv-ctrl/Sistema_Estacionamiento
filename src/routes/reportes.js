@@ -1,6 +1,7 @@
 const express = require('express');
 const prisma = require('../config/prisma');
 const { esFechaValida } = require('../utils/validaciones');
+const { desglosarMetodoPago } = require('../utils/pagos');
 
 const router = express.Router();
 
@@ -61,8 +62,8 @@ router.get('/diario', async (req, res) => {
   try {
     const { inicioDia, finDia } = obtenerRangoFechaPeru(fechaConsulta);
 
-    // 3. Consultar pagos en garita y adelantos pagados de reservas online en el rango del día en BD
-    const [pagos, reservasPagadas] = await Promise.all([
+    // 3. Consultar pagos en garita, adelantos pagados de reservas, salidas de cortesía y reembolsos Culqi del día en BD
+    const [pagos, reservasPagadas, salidasCortesia, reservasReembolsadas] = await Promise.all([
       prisma.pago.findMany({
         where: {
           fechaHora: {
@@ -97,6 +98,37 @@ router.get('/diario', async (req, res) => {
         orderBy: {
           fechaReserva: 'desc'
         }
+      }),
+      prisma.estadia.findMany({
+        where: {
+          horaSalida: {
+            gte: inicioDia,
+            lte: finDia
+          },
+          idPago: null
+        },
+        include: {
+          tipoVehiculo: true
+        },
+        orderBy: {
+          horaSalida: 'desc'
+        }
+      }),
+      prisma.reserva.findMany({
+        where: {
+          estadoPago: 'REEMBOLSADO',
+          fechaAnulacion: {
+            gte: inicioDia,
+            lte: finDia
+          }
+        },
+        include: {
+          vehiculo: true,
+          tipoVehiculo: true
+        },
+        orderBy: {
+          fechaAnulacion: 'desc'
+        }
       })
     ]);
 
@@ -116,20 +148,24 @@ router.get('/diario', async (req, res) => {
     for (const p of pagos) {
       const monto = Number(p.monto) || 0;
       const metodo = (p.metodoPago?.nombre || 'Efectivo').trim();
-      const metodoNorm = metodo.toLowerCase();
+      const desglose = desglosarMetodoPago(metodo, monto, p.detalleMixto);
 
-      if (metodoNorm.includes('efectivo')) {
-        totalEfectivo += monto;
-        if (monto > 0) cantidadEfectivo += 1;
-      } else if (metodoNorm.includes('yape')) {
-        totalYape += monto;
-        if (monto > 0) cantidadYape += 1;
-      } else if (metodoNorm.includes('pos') || metodoNorm.includes('tarjeta')) {
-        totalPos += monto;
-        if (monto > 0) cantidadPos += 1;
-      } else {
-        totalOtros += monto;
-        if (monto > 0) cantidadOtros += 1;
+      for (const parte of desglose.partes) {
+        const mNorm = parte.metodo.toLowerCase();
+        const mMonto = parte.monto;
+        if (mNorm.includes('efectivo')) {
+          totalEfectivo += mMonto;
+          if (mMonto > 0) cantidadEfectivo += 1;
+        } else if (mNorm.includes('yape')) {
+          totalYape += mMonto;
+          if (mMonto > 0) cantidadYape += 1;
+        } else if (mNorm.includes('pos') || mNorm.includes('tarjeta')) {
+          totalPos += mMonto;
+          if (mMonto > 0) cantidadPos += 1;
+        } else {
+          totalOtros += mMonto;
+          if (mMonto > 0) cantidadOtros += 1;
+        }
       }
 
       const horaSalida = new Date(p.fechaHora).toLocaleTimeString('es-PE', {
@@ -146,7 +182,9 @@ router.get('/diario', async (req, res) => {
           placa: p.estadia?.placa || 'SIN-PLACA',
           tipoVehiculo: p.estadia?.tipoVehiculo?.nombre || 'Automóvil / Camioneta',
           horaSalida,
-          metodoPago: metodo,
+          metodoPago: desglose.etiqueta,
+          esPagoMixto: desglose.esMixto,
+          ...(desglose.esMixto ? { desglosePago: desglose.partes } : {}),
           monto: Number(monto.toFixed(2))
         }
       });
@@ -174,6 +212,59 @@ router.get('/diario', async (req, res) => {
           horaSalida: horaReserva,
           metodoPago: 'Culqi Online',
           monto: Number(monto.toFixed(2))
+        }
+      });
+    }
+
+    let cantidadCortesias = 0;
+    for (const c of salidasCortesia) {
+      cantidadCortesias += 1;
+      const horaCortesia = new Date(c.horaSalida).toLocaleTimeString('es-PE', {
+        timeZone: 'America/Lima',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+      movimientosConFecha.push({
+        ts: new Date(c.horaSalida).getTime(),
+        item: {
+          id: `CORT-${c.id}`,
+          placa: c.placa,
+          tipoVehiculo: c.tipoVehiculo?.nombre || 'Automóvil / Camioneta',
+          horaSalida: horaCortesia,
+          metodoPago: 'Cortesía (S/ 0.00)',
+          esCortesia: true,
+          detalle: c.nota || 'Salida de cortesía (≤ 5 min)',
+          monto: 0
+        }
+      });
+    }
+
+    let cantidadReembolsos = 0;
+    let totalReembolsado = 0;
+    for (const reb of reservasReembolsadas) {
+      const montoReb = Number(reb.montoAdelanto) || 0;
+      cantidadReembolsos += 1;
+      totalReembolsado += montoReb;
+      const fechaReb = reb.fechaAnulacion || reb.fechaReserva;
+      const horaReb = new Date(fechaReb).toLocaleTimeString('es-PE', {
+        timeZone: 'America/Lima',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+      movimientosConFecha.push({
+        ts: new Date(fechaReb).getTime(),
+        item: {
+          id: `REB-${reb.id}`,
+          placa: reb.vehiculo?.placa || 'RESERVA',
+          tipoVehiculo: reb.tipoVehiculo?.nombre || 'Automóvil / Camioneta',
+          horaSalida: horaReb,
+          metodoPago: 'Reembolso Culqi',
+          esReembolso: true,
+          montoReembolsado: Number(montoReb.toFixed(2)),
+          detalle: `Reserva ${reb.codigo} anulada y reembolsada`,
+          monto: 0
         }
       });
     }
@@ -230,6 +321,9 @@ router.get('/diario', async (req, res) => {
       totalCulqi: Number(totalCulqi.toFixed(2)),
       cantidadPos,
       cantidadCulqi,
+      cantidadCortesias,
+      cantidadReembolsos,
+      totalReembolsado: Number(totalReembolsado.toFixed(2)),
       totalGeneral,
       movimientos
     });
@@ -396,13 +490,17 @@ async function generarReporteGraficos(periodo, anio, mes) {
   for (const pago of pagos) {
     const monto = redondear(pago.monto);
     const partes = obtenerPartesPeru(new Date(pago.fechaHora));
-    const metodo = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null);
+    const metodoRaw = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null);
+    const desglose = desglosarMetodoPago(metodoRaw, monto, pago.detalleMixto);
     totalGeneral = redondear(totalGeneral + monto);
 
-    if (!metodos.has(metodo)) metodos.set(metodo, { nombre: metodo, monto: 0, cantidad: 0 });
-    const itemMetodo = metodos.get(metodo);
-    itemMetodo.monto = redondear(itemMetodo.monto + monto);
-    itemMetodo.cantidad += 1;
+    for (const parte of desglose.partes) {
+      const nomParte = normalizarMetodo(parte.metodo);
+      if (!metodos.has(nomParte)) metodos.set(nomParte, { nombre: nomParte, monto: 0, cantidad: 0 });
+      const itemMetodo = metodos.get(nomParte);
+      itemMetodo.monto = redondear(itemMetodo.monto + parte.monto);
+      itemMetodo.cantidad += 1;
+    }
 
     const claveDia = `${partes.anio}-${partes.mes}-${partes.dia}`;
     if (!dias.has(claveDia)) dias.set(claveDia, { monto: 0, vehiculos: 0 });
@@ -464,14 +562,26 @@ async function generarReporteGraficos(periodo, anio, mes) {
     });
 
     for (const pago of pagos) {
-      const partes = obtenerPartesPeru(new Date(pago.fechaHora));
-      const metodo = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null).toLowerCase();
-      const fila = serieDiaria[partes.dia - 1];
+      const partesFecha = obtenerPartesPeru(new Date(pago.fechaHora));
+      const fila = serieDiaria[partesFecha.dia - 1];
       if (!fila) continue;
-      if (metodo.includes('efectivo')) fila.efectivo = redondear(fila.efectivo + redondear(pago.monto));
-      else if (metodo.includes('yape')) fila.yape = redondear(fila.yape + redondear(pago.monto));
-      else if (metodo.includes('pos') || metodo.includes('tarjeta')) fila.pos = redondear(fila.pos + redondear(pago.monto));
-      else if (metodo.includes('culqi')) fila.culqi = redondear(fila.culqi + redondear(pago.monto));
+      const desglose = desglosarMetodoPago(
+        pago.metodoPago ? pago.metodoPago.nombre : null,
+        pago.monto,
+        pago.detalleMixto
+      );
+      for (const parte of desglose.partes) {
+        const metodoParte = normalizarMetodo(parte.metodo).toLowerCase();
+        if (metodoParte.includes('efectivo')) {
+          fila.efectivo = redondear(fila.efectivo + parte.monto);
+        } else if (metodoParte.includes('yape')) {
+          fila.yape = redondear(fila.yape + parte.monto);
+        } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
+          fila.pos = redondear(fila.pos + parte.monto);
+        } else if (metodoParte.includes('culqi')) {
+          fila.culqi = redondear(fila.culqi + parte.monto);
+        }
+      }
     }
   }
 
@@ -589,19 +699,29 @@ router.get('/exportar', async (req, res) => {
     for (const pago of pagos) {
       const monto = redondear(pago.monto);
       const metodo = normalizarMetodo(pago.metodoPago ? pago.metodoPago.nombre : null);
-      const metodoNorm = metodo.toLowerCase();
+      const desglose = desglosarMetodoPago(metodo, monto, pago.detalleMixto);
       totalGeneral = redondear(totalGeneral + monto);
-      if (metodoNorm.includes('efectivo')) totalEfectivo = redondear(totalEfectivo + monto);
-      else if (metodoNorm.includes('yape')) totalYape = redondear(totalYape + monto);
-      else if (metodoNorm.includes('pos') || metodoNorm.includes('tarjeta')) totalPos = redondear(totalPos + monto);
-      else if (metodoNorm.includes('culqi')) totalCulqi = redondear(totalCulqi + monto);
-      else totalOtros = redondear(totalOtros + monto);
+
+      for (const parte of desglose.partes) {
+        const metodoParte = normalizarMetodo(parte.metodo).toLowerCase();
+        if (metodoParte.includes('efectivo')) {
+          totalEfectivo = redondear(totalEfectivo + parte.monto);
+        } else if (metodoParte.includes('yape')) {
+          totalYape = redondear(totalYape + parte.monto);
+        } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
+          totalPos = redondear(totalPos + parte.monto);
+        } else if (metodoParte.includes('culqi')) {
+          totalCulqi = redondear(totalCulqi + parte.monto);
+        } else {
+          totalOtros = redondear(totalOtros + parte.monto);
+        }
+      }
 
       filas.push([
         formatearFechaHoraPeru(pago.fechaHora),
         pago.estadia ? pago.estadia.placa : 'SIN-PLACA',
         pago.estadia && pago.estadia.tipoVehiculo ? pago.estadia.tipoVehiculo.nombre : 'Sin tipo',
-        metodo,
+        desglose.etiqueta,
         formatearMoneda(monto)
       ]);
     }

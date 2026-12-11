@@ -34,12 +34,15 @@
       return;
     }
 
-    const msg = (Culqi && Culqi.error && (Culqi.error.user_message || Culqi.error.merchant_message))
-      || 'No se pudo completar el pago con Culqi.';
+    const errorCulqi = (Culqi && Culqi.error) ? Culqi.error : {};
+    const msg = errorCulqi.user_message || errorCulqi.merchant_message || 'No se pudo completar el pago con Culqi.';
+    const detalles = [errorCulqi.type, errorCulqi.code, errorCulqi.decline_code]
+      .filter(Boolean)
+      .join(' · ');
     try {
       if (Culqi && typeof Culqi.close === 'function') Culqi.close();
     } catch (_) {}
-    pendiente.reject(new Error(msg));
+    pendiente.reject(new Error(detalles ? `${msg} (${detalles})` : msg));
   }
 
   function iniciarPago({ proveedor, publishableKey, montoCentimos, titulo, yapeHabilitado }) {

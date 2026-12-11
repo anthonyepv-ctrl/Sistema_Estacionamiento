@@ -147,12 +147,52 @@
     return true;
   }
 
+  const REGEX_RUI_CONADIS_UI = /^(?:RD[\s.:-]*)?(\d{1,15})$/;
+  const MAX_DIGITOS_RUI_UI = 10;
+
+  function parsearRuiConadisUi(valor) {
+    const texto = String(valor || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const match = texto.match(REGEX_RUI_CONADIS_UI);
+    if (!match) return null;
+    const numero = match[1].replace(/^0+/, '');
+    if (!numero || numero.length > MAX_DIGITOS_RUI_UI) return null;
+    return numero;
+  }
+
+  function normalizarRuiConadisUi(valor) {
+    const numero = parsearRuiConadisUi(valor);
+    return numero ? `RD ${numero}` : '';
+  }
+
+  function esRuiConadisValidoUi(valor) {
+    return Boolean(parsearRuiConadisUi(valor));
+  }
+
+  function limpiarEntradaRuiConadisUi(valor) {
+    return String(valor || '')
+      .toUpperCase()
+      .replace(/\s+/g, ' ')
+      .replace(/^\s+/, '')
+      .slice(0, 13);
+  }
+
   function esCelularValidoUi(celular) {
     const valor = String(celular || '').trim();
     if (!/^9\d{8}$/.test(valor)) return false;
     if (/(\d)\1{5,}/.test(valor)) return false;
     if (new Set(valor).size < 3) return false;
     return true;
+  }
+
+  function esRucValidoUi(ruc) {
+    const valor = String(ruc || '').trim();
+    if (!/^(10|15|17|20)\d{9}$/.test(valor)) return false;
+    const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    let suma = 0;
+    for (let i = 0; i < 10; i += 1) suma += Number(valor[i]) * pesos[i];
+    const resto = 11 - (suma % 11);
+    const digitoEsperado = resto === 10 ? 0 : (resto === 11 ? 1 : resto);
+    return Number(valor[10]) === digitoEsperado;
   }
 
   function esCorreoValidoUi(correo) {
@@ -187,7 +227,11 @@
   window.normalizarPlacaMtc = normalizarPlacaMtc;
   window.inferirTipoPlacaMtc = inferirTipoPlacaMtc;
   window.esDniValido = esDniValidoUi;
+  window.esRuiConadisValido = esRuiConadisValidoUi;
+  window.normalizarRuiConadis = normalizarRuiConadisUi;
+  window.limpiarEntradaRuiConadis = limpiarEntradaRuiConadisUi;
   window.esCelularValido = esCelularValidoUi;
+  window.esRucValido = esRucValidoUi;
   window.esCorreoValido = esCorreoValidoUi;
 })();
 
@@ -247,7 +291,8 @@ document.addEventListener('DOMContentLoaded', () => {
     aforo: ['DUENO', 'RECEPCIONISTA'],
     'garita-reservas': ['DUENO', 'RECEPCIONISTA'],
     'conductor-reservas': ['CONDUCTOR'],
-    'conductor-historial': ['CONDUCTOR']
+    'conductor-historial': ['CONDUCTOR'],
+    reclamos: ['DUENO', 'RECEPCIONISTA', 'CONDUCTOR']
   };
 
   function mostrarPantalla(nombre, opciones = {}) {
@@ -384,6 +429,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.reservasModulo && typeof window.reservasModulo.cargarHistorialConductor === 'function') {
         window.reservasModulo.cargarHistorialConductor();
       }
+    } else if (nombre === 'reclamos') {
+      const viewReclamos = document.getElementById('view-reclamos');
+      if (viewReclamos) viewReclamos.classList.add('active');
+      headerUserSection.style.display = 'flex';
+      if (window.reclamosModulo && typeof window.reclamosModulo.iniciarPanel === 'function') {
+        window.reclamosModulo.iniciarPanel();
+      }
     } else if (nombre === 'garita-reservas') {
       const viewGaritaReservas = document.getElementById('view-garita-reservas');
       if (viewGaritaReservas) viewGaritaReservas.classList.add('active');
@@ -450,6 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cardConductorHistorial = document.getElementById('card-modulo-conductor-historial');
     const cardPasarela = document.getElementById('card-modulo-pasarela');
     const cardUsuarios = document.getElementById('card-modulo-usuarios');
+    const cardReclamos = document.getElementById('card-modulo-reclamos');
 
     if (cardTarifas) cardTarifas.style.display = esDueno ? '' : 'none';
     if (cardPasarela) cardPasarela.style.display = esDueno ? '' : 'none';
@@ -465,6 +518,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cardConductorHistorial) cardConductorHistorial.style.display = esConductor ? '' : 'none';
     const cardDisponibilidad = document.getElementById('card-modulo-disponibilidad');
     if (cardDisponibilidad) cardDisponibilidad.style.display = '';
+    if (cardReclamos) {
+      cardReclamos.style.display = '';
+      const titulo = cardReclamos.querySelector('h2');
+      const descripcion = cardReclamos.querySelector('p');
+      if (esDueno) {
+        if (titulo) titulo.textContent = 'Reclamos Recibidos';
+        if (descripcion) descripcion.textContent = 'Revise, responda y dé seguimiento a las hojas del Libro de Reclamaciones.';
+      } else {
+        if (titulo) titulo.textContent = 'Libro de Reclamaciones';
+        if (descripcion) descripcion.textContent = 'Registre una hoja, consulte su estado y revise la respuesta del proveedor desde su cuenta.';
+      }
+    }
   }
 
   let ultimoToastSesionExpiradaMs = 0;
@@ -517,6 +582,21 @@ document.addEventListener('DOMContentLoaded', () => {
     try { localStorage.removeItem(CLAVE_SESION); } catch (error) { /* modo privado */ }
   }
 
+  function manejarSesionExpirada() {
+    olvidarSesion();
+    window.sesionActual = null;
+    rolActual = '';
+    if (sessionUserName) sessionUserName.textContent = '';
+    if (sessionUserRole) sessionUserRole.textContent = '';
+    if (sessionUserBadge) sessionUserBadge.textContent = '';
+    mostrarPantalla('login');
+    const ahoraMs = Date.now();
+    if ((ahoraMs - ultimoToastSesionExpiradaMs) >= 4000) {
+      ultimoToastSesionExpiradaMs = ahoraMs;
+      mostrarToast('Su sesión venció o fue cerrada por una actualización de seguridad. Inicie sesión nuevamente.', true);
+    }
+  }
+
   async function pedirApi(url, opciones = {}) {
     let respuesta;
     const { timeoutMs = 25000, ...opcionesFetch } = opciones;
@@ -563,18 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // por datos incorrectos del usuario, no por sesión vencida: ahí solo se informa el motivo.
     const esRutaDeCredenciales = /^\/api\/auth\/(login|registro-conductor|cambiar-contrasena)$/.test(url);
     if (respuesta.status === 401 && !esRutaDeCredenciales) {
-      olvidarSesion();
-      window.sesionActual = null;
-      rolActual = '';
-      if (sessionUserName) sessionUserName.textContent = '';
-      if (sessionUserRole) sessionUserRole.textContent = '';
-      if (sessionUserBadge) sessionUserBadge.textContent = '';
-      mostrarPantalla('login');
-      const ahoraMs = Date.now();
-      if ((ahoraMs - ultimoToastSesionExpiradaMs) >= 4000) {
-        ultimoToastSesionExpiradaMs = ahoraMs;
-        mostrarToast('Su sesión expiró. Vuelva a iniciar sesión.', true);
-      }
+      manejarSesionExpirada();
       const errSesion = new Error('Sesión expirada.');
       errSesion.esSesionExpirada = true;
       throw errSesion;
@@ -588,6 +657,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return datos;
   }
+
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = async function fetchConReintento(url, opciones = {}) {
+    const urlTexto = typeof url === 'string' ? url : '';
+    const esApi = urlTexto.includes('/api/');
+    const esCredenciales = /\/api\/auth\//.test(urlTexto);
+    const metodo = String(opciones.method || 'GET').toUpperCase();
+    const puedeReintentar = metodo === 'GET' && esApi && !esCredenciales && !opciones.signal;
+    const intentos = puedeReintentar ? 2 : 1;
+    let respuesta = null;
+    let ultimoError = null;
+
+    for (let intento = 0; intento < intentos; intento += 1) {
+      try {
+        respuesta = await fetchOriginal(url, opciones);
+        break;
+      } catch (error) {
+        ultimoError = error;
+        if (intento === intentos - 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+
+    if (respuesta && respuesta.status === 401 && esApi && !esCredenciales) {
+      manejarSesionExpirada();
+    }
+    if (!respuesta && ultimoError) throw ultimoError;
+    return respuesta;
+  };
+  window.manejarSesionExpirada = manejarSesionExpirada;
 
   const formLogin = document.getElementById('form-login');
   const inputUsuario = document.getElementById('login-usuario');
@@ -652,12 +751,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         rolActual = sesion.rol;
-        window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol };
+        window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol, dni: sesion.dni || null };
         guardarSesion({
           token: sesion.token,
           usuario: sesion.usuario,
           nombre: sesion.nombre,
-          rol: sesion.rol
+          rol: sesion.rol,
+          dni: sesion.dni || null
         });
 
         if (sessionUserName) sessionUserName.textContent = sesion.nombre;
@@ -671,6 +771,9 @@ document.addEventListener('DOMContentLoaded', () => {
           mostrarPantalla('conductor-reservas');
         } else {
           mostrarPantalla('dashboard');
+        }
+        if (window.reclamosModulo && typeof window.reclamosModulo.sincronizar === 'function') {
+          window.reclamosModulo.sincronizar();
         }
       } catch (error) {
         mostrarErrorLogin(error.message);
@@ -695,6 +798,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       rolActual = '';
       window.sesionActual = null;
+      if (window.reclamosModulo && typeof window.reclamosModulo.limpiarSesion === 'function') {
+        window.reclamosModulo.limpiarSesion();
+      }
       olvidarSesion();
       try { localStorage.removeItem('cochera_vista_activa'); } catch (_) {}
       if (sessionUserName) sessionUserName.textContent = '';
@@ -908,6 +1014,96 @@ document.addEventListener('DOMContentLoaded', () => {
   const checkPreferencialIngreso = document.getElementById('check-preferencial-ingreso');
   const checkExtranjeraIngreso = document.getElementById('check-placa-extranjera');
   const grupoPreferencialIngreso = document.getElementById('grupo-preferencial-ingreso');
+  const boxConadisIngreso = document.getElementById('box-conadis-ingreso');
+  const inputConadisDniIngreso = document.getElementById('input-conadis-dni-ingreso');
+  const inputConadisCodigoIngreso = document.getElementById('input-conadis-codigo-ingreso');
+  const checkConadisFisicaIngreso = document.getElementById('check-conadis-fisica-ingreso');
+
+  function setFeedbackConadisIngreso(inputId, feedbackId, mensaje) {
+    const input = document.getElementById(inputId);
+    const feedback = document.getElementById(feedbackId);
+    if (input) input.classList.toggle('error', Boolean(mensaje));
+    if (feedback) {
+      feedback.textContent = mensaje || '';
+      feedback.classList.toggle('visible', Boolean(mensaje));
+    }
+  }
+
+  function limpiarFeedbackConadisIngreso() {
+    [
+      ['input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso'],
+      ['input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso'],
+      ['check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso']
+    ].forEach(([inputId, feedbackId]) => setFeedbackConadisIngreso(inputId, feedbackId, ''));
+  }
+
+  function sincronizarConadisIngreso() {
+    const activo = Boolean(checkPreferencialIngreso?.checked);
+    if (boxConadisIngreso) boxConadisIngreso.classList.toggle('hidden', !activo);
+    if (!activo) {
+      limpiarFeedbackConadisIngreso();
+      if (inputConadisDniIngreso) inputConadisDniIngreso.value = '';
+      if (inputConadisCodigoIngreso) inputConadisCodigoIngreso.value = '';
+      if (checkConadisFisicaIngreso) checkConadisFisicaIngreso.checked = false;
+    }
+  }
+
+  function validarConadisIngreso() {
+    limpiarFeedbackConadisIngreso();
+    let primerError = '';
+    const marcar = (inputId, feedbackId, mensaje) => {
+      setFeedbackConadisIngreso(inputId, feedbackId, mensaje);
+      if (!primerError) primerError = mensaje;
+    };
+
+    const dni = (inputConadisDniIngreso?.value || '').replace(/\D/g, '').slice(0, 8);
+    if (inputConadisDniIngreso) inputConadisDniIngreso.value = dni;
+    if (!window.esDniValido(dni)) {
+      marcar('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', 'Ingrese el DNI real de 8 dígitos de la persona con discapacidad.');
+    }
+
+    const codigoRaw = (inputConadisCodigoIngreso?.value || '').trim();
+    const codigo = window.normalizarRuiConadis(codigoRaw);
+    if (inputConadisCodigoIngreso) {
+      inputConadisCodigoIngreso.value = codigo || codigoRaw.toUpperCase();
+    }
+    if (!codigoRaw) {
+      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'Ingrese el RUI del carné CONADIS: el número que sigue a RD (ej. RD 390).');
+    } else if (!codigo) {
+      marcar('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', 'RUI CONADIS inválido. Use RD + 1 a 10 dígitos (ej. RD 390) o solo el número (390); no se aceptan letras, símbolos ni 0.');
+    }
+
+    if (checkConadisFisicaIngreso?.checked !== true) {
+      marcar('check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso', 'Debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI.');
+    }
+
+    if (primerError) {
+      mostrarToast(primerError, true);
+      return null;
+    }
+    return { dniConadis: dni, codigoConadis: codigo, verificacionConadisFisica: true };
+  }
+
+  if (checkPreferencialIngreso) {
+    checkPreferencialIngreso.addEventListener('change', sincronizarConadisIngreso);
+  }
+  [inputConadisDniIngreso, inputConadisCodigoIngreso].forEach((input) => {
+    if (!input) return;
+    input.addEventListener('input', () => {
+      if (input === inputConadisDniIngreso) {
+        input.value = input.value.replace(/\D/g, '').slice(0, 8);
+        setFeedbackConadisIngreso('input-conadis-dni-ingreso', 'feedback-conadis-dni-ingreso', '');
+      } else {
+        input.value = window.limpiarEntradaRuiConadis(input.value);
+        setFeedbackConadisIngreso('input-conadis-codigo-ingreso', 'feedback-conadis-codigo-ingreso', '');
+      }
+    });
+  });
+  if (checkConadisFisicaIngreso) {
+    checkConadisFisicaIngreso.addEventListener('change', () => {
+      setFeedbackConadisIngreso('check-conadis-fisica-ingreso', 'feedback-conadis-fisica-ingreso', '');
+    });
+  }
 
   function actualizarContadorNota() {
     if (!inputNotaIngreso || !contadorNota) return;
@@ -995,7 +1191,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grupoPreferencialIngreso && checkPreferencialIngreso) {
       const esAuto = selectTipoIngreso.value === 'auto';
       grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
-      if (!esAuto) checkPreferencialIngreso.checked = false;
+      if (!esAuto) {
+        checkPreferencialIngreso.checked = false;
+        sincronizarConadisIngreso();
+      }
     }
   }
 
@@ -1102,8 +1301,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     selectTipoIngreso.value = 'auto';
     sincronizarPreferencialConTipo();
-    if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
     if (grupoPreferencialIngreso) grupoPreferencialIngreso.classList.remove('hidden');
+    if (checkPreferencialIngreso) checkPreferencialIngreso.checked = false;
+    sincronizarConadisIngreso();
     if (inputNotaIngreso) inputNotaIngreso.value = '';
     actualizarContadorNota();
     limpiarErrores(inputPlaca);
@@ -1369,9 +1569,13 @@ document.addEventListener('DOMContentLoaded', () => {
       ? `Retiro sin ticket · Doc. ${salida.dniRetiro || '—'} + TIV verificados (Ley N.° 29461)`
       : `Ticket ${salida.codigoTicket || 'verificado'}`;
     const redondeoBcrp = Number(salida.redondeoBcrp || 0);
+    const docComprobanteTxt = salida.documentoComprobante
+      ? `<div><strong>Doc. Cliente (SUNAT):</strong> <span class="mono">${esc(salida.documentoComprobante)}</span></div>`
+      : '';
     det.innerHTML = `
       <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
       <div><strong>Placa:</strong> <span class="mono">${esc(salida.placa)}</span> · <strong>Método:</strong> ${esc(salida.metodoPago)}</div>
+      ${docComprobanteTxt}
       <div><strong>Verificación:</strong> <span class="mono">${esc(verificacionTxt)}</span></div>
       ${ingresoTxt && salidaTxt ? `<div><strong>Ingreso:</strong> <span class="mono">${esc(ingresoTxt)}</span> · <strong>Salida:</strong> <span class="mono">${esc(salidaTxt)}</span></div>` : ''}
       <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}${redondeoBcrp > 0 ? ` · Redondeo BCRP: -S/ ${esc(redondeoBcrp.toFixed(2))}` : ''}</div>
@@ -1410,18 +1614,49 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const datosIngreso = {
+      const datosIngresoBase = {
         placa,
         tipo,
         nota: notaValor.length > 0 ? notaValor : null,
-        esPreferencial: Boolean(checkPreferencialIngreso?.checked && tipo === 'auto'),
         esExtranjera: Boolean(checkExtranjeraIngreso?.checked)
       };
+
+      if (window.reservasModulo && typeof window.reservasModulo.verificarReservaInmediata === 'function') {
+        await window.reservasModulo.verificarReservaInmediata(placa);
+      }
 
       const reservaActiva = window.reservasModulo
         && typeof window.reservasModulo.obtenerReservaDetectadaIngreso === 'function'
         ? window.reservasModulo.obtenerReservaDetectadaIngreso()
         : null;
+
+      if (reservaActiva && reservaActiva.esPreferencial && tipo === 'auto') {
+        if (checkPreferencialIngreso && !checkPreferencialIngreso.checked) {
+          checkPreferencialIngreso.checked = true;
+          sincronizarConadisIngreso();
+        }
+        if (inputConadisDniIngreso && !inputConadisDniIngreso.value.trim() && reservaActiva.dniConadis) {
+          inputConadisDniIngreso.value = reservaActiva.dniConadis;
+        }
+        if (inputConadisCodigoIngreso && !inputConadisCodigoIngreso.value.trim() && reservaActiva.codigoConadis) {
+          inputConadisCodigoIngreso.value = reservaActiva.codigoConadis;
+        }
+      }
+
+      const esPreferencial = Boolean(
+        (checkPreferencialIngreso?.checked && tipo === 'auto')
+        || (reservaActiva?.esPreferencial && tipo === 'auto')
+      );
+      const datosConadis = esPreferencial ? validarConadisIngreso() : null;
+      if (esPreferencial && !datosConadis) {
+        return;
+      }
+
+      const datosIngreso = {
+        ...datosIngresoBase,
+        esPreferencial,
+        ...(datosConadis || {})
+      };
 
       if (btnRegistrarIngreso) {
         btnRegistrarIngreso.classList.add('loading');
@@ -1433,7 +1668,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (reservaActiva) {
           ingreso = await pedirApi(`/api/reservas/${reservaActiva.id}/confirmar`, {
             method: 'POST',
-            body: JSON.stringify({ nota: notaValor.length > 0 ? notaValor : null })
+            body: JSON.stringify({
+              nota: notaValor.length > 0 ? notaValor : null,
+              ...(datosConadis || {})
+            })
           });
         } else {
           ingreso = await pedirApi('/api/ingresos', {
@@ -1499,16 +1737,84 @@ document.addEventListener('DOMContentLoaded', () => {
   const inputDniRetiro = document.getElementById('input-dni-retiro');
   const checkTivVerificada = document.getElementById('check-tiv-verificada');
   const selectMetodoPago = document.getElementById('select-metodo-pago');
+  const avisoTopeEfectivo = document.getElementById('aviso-tope-efectivo');
+  const wrapTogglePagoMixto = document.getElementById('wrap-toggle-pago-mixto');
+  const btnTogglePagoMixto = document.getElementById('btn-toggle-pago-mixto');
+  const boxPagoMixto = document.getElementById('box-pago-mixto');
+  const inputMontoPago1 = document.getElementById('input-monto-pago-1');
+  const selectMetodoPago2 = document.getElementById('select-metodo-pago-2');
+  const resumenPagoMixto = document.getElementById('resumen-pago-mixto');
   const btnRegistrarSalida = document.getElementById('btn-registrar-salida');
   const btnCancelarSalida = document.getElementById('btn-cancelar-salida');
   const salidaNotaContainer = document.getElementById('salida-nota-container');
   const boxCortesiaSalida = document.getElementById('box-cortesia-salida');
+  const badgeCortesiaRestante = document.getElementById('badge-cortesia-restante');
   const selectMotivoCortesia = document.getElementById('select-motivo-cortesia');
   const btnSalidaCortesia = document.getElementById('btn-salida-cortesia');
 
   let activos = [];
   let tarifasSalida = [];
   let activoSeleccionado = null;
+  let pagoMixtoActivo = false;
+  let saldoNetoExactoActual = 0;
+  let timerCortesiaSalida = null;
+
+  function detenerTimerCortesia() {
+    if (timerCortesiaSalida) {
+      clearInterval(timerCortesiaSalida);
+      timerCortesiaSalida = null;
+    }
+  }
+
+  function actualizarOpcionesMetodo2() {
+    if (!selectMetodoPago || !selectMetodoPago2) return;
+    const m1 = selectMetodoPago.value;
+    Array.from(selectMetodoPago2.options).forEach((opt) => {
+      opt.disabled = opt.value === m1;
+    });
+    if (selectMetodoPago2.value === m1) {
+      const alt = Array.from(selectMetodoPago2.options).find((opt) => !opt.disabled);
+      if (alt) selectMetodoPago2.value = alt.value;
+    }
+  }
+
+  function actualizarResumenPagoMixto() {
+    if (!pagoMixtoActivo || !resumenPagoMixto || !selectMetodoPago || !selectMetodoPago2) return;
+    const m1Nombre = selectMetodoPago.value;
+    const m2Nombre = selectMetodoPago2.value;
+    const m1Val = Number(inputMontoPago1?.value || 0);
+    if (!Number.isFinite(m1Val) || m1Val <= 0 || m1Val >= saldoNetoExactoActual) {
+      resumenPagoMixto.textContent = `Ingrese un monto mayor a S/ 0.00 y menor a S/ ${saldoNetoExactoActual.toFixed(2)}.`;
+      resumenPagoMixto.style.color = '#DC2626';
+      return;
+    }
+    const m1Red = Number(m1Val.toFixed(2));
+    const m2Raw = Number((saldoNetoExactoActual - m1Red).toFixed(2));
+    const aplicarBcrp = (m, nom) => (nom === 'Efectivo' ? Number((Math.floor((m * 10) + 1e-9) / 10).toFixed(2)) : m);
+    const m1Final = aplicarBcrp(m1Red, m1Nombre);
+    const m2Final = aplicarBcrp(m2Raw, m2Nombre);
+    const redondeoMix = Number(Math.max(0, (m1Red - m1Final) + (m2Raw - m2Final)).toFixed(2));
+    const totalMix = Number((m1Final + m2Final).toFixed(2));
+    const efectivoMix = (m1Nombre === 'Efectivo' ? m1Final : 0) + (m2Nombre === 'Efectivo' ? m2Final : 0);
+
+    if (efectivoMix >= 2000) {
+      resumenPagoMixto.textContent = 'La parte en Efectivo no puede ser igual o mayor a S/ 2,000.00 (Ley N.° 28194).';
+      resumenPagoMixto.style.color = '#DC2626';
+      return;
+    }
+
+    resumenPagoMixto.style.color = '#0F172A';
+    resumenPagoMixto.textContent = `${m1Nombre}: S/ ${m1Final.toFixed(2)} + ${m2Nombre}: S/ ${m2Final.toFixed(2)} = Total S/ ${totalMix.toFixed(2)}${redondeoMix > 0 ? ` (Redondeo BCRP -S/ ${redondeoMix.toFixed(2)})` : ''}`;
+    if (salidaMonto) salidaMonto.textContent = `S/ ${totalMix.toFixed(2)}`;
+  }
+
+  function resetearPagoMixto() {
+    pagoMixtoActivo = false;
+    if (boxPagoMixto) boxPagoMixto.classList.add('hidden');
+    if (inputMontoPago1) inputMontoPago1.value = '';
+    if (btnTogglePagoMixto) btnTogglePagoMixto.textContent = '+ Complementar con otro método de pago';
+    actualizarOpcionesMetodo2();
+  }
 
   function formatearHora(fechaISO) {
     return window.formatearHoraPeru(fechaISO, false);
@@ -1677,6 +1983,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function mostrarResumen(activo) {
     if (!salidaResumen || !salidaVacio) return;
+    detenerTimerCortesia();
 
     if (!activo) {
       salidaResumen.style.display = 'none';
@@ -1684,6 +1991,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (salidaNotaContainer) salidaNotaContainer.innerHTML = '';
       if (boxCortesiaSalida) boxCortesiaSalida.classList.add('hidden');
       if (selectMotivoCortesia) selectMotivoCortesia.value = '';
+      if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
+      resetearPagoMixto();
       resetearVerificacionSalida();
       return;
     }
@@ -1716,13 +2025,30 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tarifaAplicada) {
       const bruto = montoDeCobro(tarifaAplicada, cobro);
       const netoExacto = Math.max(0, Number((bruto - adelanto).toFixed(2)));
+      saldoNetoExactoActual = netoExacto;
+
+      const optEfectivo = selectMetodoPago
+        ? Array.from(selectMetodoPago.options).find((o) => o.value === 'Efectivo')
+        : null;
+      const superaTopeEfectivo = netoExacto >= 2000;
+      if (optEfectivo) {
+        optEfectivo.disabled = superaTopeEfectivo && !pagoMixtoActivo;
+      }
+      if (superaTopeEfectivo && !pagoMixtoActivo && selectMetodoPago && selectMetodoPago.value === 'Efectivo') {
+        selectMetodoPago.value = 'Yape';
+      }
+      if (avisoTopeEfectivo) {
+        avisoTopeEfectivo.classList.toggle('hidden', !superaTopeEfectivo);
+      }
+      actualizarOpcionesMetodo2();
+
       const metodoActual = selectMetodoPago?.value || 'Efectivo';
       const neto = metodoActual === 'Efectivo'
         ? Number((Math.floor((netoExacto * 10) + 1e-9) / 10).toFixed(2))
         : netoExacto;
       const redondeoAplicado = Number(Math.max(0, netoExacto - neto).toFixed(2));
       if (salidaRedondeoRow && salidaRedondeo) {
-        if (redondeoAplicado > 0) {
+        if (!pagoMixtoActivo && redondeoAplicado > 0) {
           salidaRedondeo.textContent = `-S/ ${redondeoAplicado.toFixed(2)}`;
           salidaRedondeoRow.style.display = '';
         } else {
@@ -1738,21 +2064,52 @@ document.addEventListener('DOMContentLoaded', () => {
       if (grupoMetodoPago) {
         grupoMetodoPago.classList.toggle('hidden', cubiertoPorAdelanto);
       }
+      if (wrapTogglePagoMixto) {
+        wrapTogglePagoMixto.classList.toggle('hidden', cubiertoPorAdelanto || netoExacto <= 0.10);
+      }
+      const grupoDocSunat = document.getElementById('grupo-doc-sunat');
+      if (grupoDocSunat) {
+        grupoDocSunat.classList.toggle('hidden', neto < 700);
+      }
       salidaTarifa.textContent = `S/ ${tarifaAplicada.precioHora.toFixed(2)} /h + S/ ${tarifaAplicada.precioFraccion.toFixed(2)} fracción`;
       salidaMonto.textContent = `S/ ${neto.toFixed(2)}`;
+      if (pagoMixtoActivo) actualizarResumenPagoMixto();
     } else {
+      saldoNetoExactoActual = 0;
+      const grupoDocSunat = document.getElementById('grupo-doc-sunat');
+      if (grupoDocSunat) grupoDocSunat.classList.add('hidden');
       if (salidaRedondeoRow) salidaRedondeoRow.style.display = 'none';
       if (salidaAdelantoNota) salidaAdelantoNota.classList.add('hidden');
+      if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
+      if (wrapTogglePagoMixto) wrapTogglePagoMixto.classList.add('hidden');
       salidaTarifa.textContent = 'Sin tarifa vigente';
       salidaMonto.textContent = 'S/ —';
     }
 
-    if (boxCortesiaSalida) {
-      const elegibleCortesia = !activo.codigoReserva && adelanto <= 0 && cobro.diffMs <= 5 * 60 * 1000;
-      boxCortesiaSalida.classList.toggle('hidden', !elegibleCortesia);
-      if (selectMotivoCortesia && !elegibleCortesia) {
-        selectMotivoCortesia.value = '';
+    const actualizarEstadoCortesiaEnVivo = () => {
+      if (!boxCortesiaSalida || !activoSeleccionado || activoSeleccionado.id !== activo.id) {
+        detenerTimerCortesia();
+        return;
       }
+      const cActual = calcularCobro(activo.horaIngreso);
+      if (salidaTiempo) salidaTiempo.textContent = `${cActual.horas} h ${cActual.minutos} min`;
+      const restanteMs = Math.max(0, (5 * 60 * 1000) - cActual.diffMs);
+      const elegible = !activo.codigoReserva && adelanto <= 0 && restanteMs > 0;
+      boxCortesiaSalida.classList.toggle('hidden', !elegible);
+      if (elegible && badgeCortesiaRestante) {
+        const segTot = Math.ceil(restanteMs / 1000);
+        const mm = String(Math.floor(segTot / 60)).padStart(2, '0');
+        const ss = String(segTot % 60).padStart(2, '0');
+        badgeCortesiaRestante.textContent = `S/ 0.00 · Quedan ${mm}:${ss}`;
+      } else if (!elegible) {
+        if (selectMotivoCortesia) selectMotivoCortesia.value = '';
+        detenerTimerCortesia();
+      }
+    };
+
+    actualizarEstadoCortesiaEnVivo();
+    if (!activo.codigoReserva && adelanto <= 0 && cobro.diffMs <= 5 * 60 * 1000) {
+      timerCortesiaSalida = setInterval(actualizarEstadoCortesiaEnVivo, 1000);
     }
 
     salidaVacio.style.display = 'none';
@@ -1793,6 +2150,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const codigoIngresado = (inputVerificarTicket?.value || '').trim().toUpperCase();
+    if (!codigoIngresado && activoSeleccionado?.codigoTicket) {
+      mostrarToast('Ingrese el código del ticket para verificar la salida o use el protocolo Sin Ticket (DNI + TIV).', true);
+      inputVerificarTicket?.focus();
+      return null;
+    }
     if (codigoIngresado && activoSeleccionado?.codigoTicket && codigoIngresado !== activoSeleccionado.codigoTicket.toUpperCase()) {
       mostrarToast(`El código ingresado (${codigoIngresado}) no coincide con el ticket ${activoSeleccionado.codigoTicket} de esta placa.`, true);
       inputVerificarTicket?.focus();
@@ -1877,8 +2239,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (selectMetodoPago) {
     selectMetodoPago.addEventListener('change', () => {
+      actualizarOpcionesMetodo2();
       if (activoSeleccionado) mostrarResumen(activoSeleccionado);
     });
+  }
+
+  if (btnTogglePagoMixto) {
+    btnTogglePagoMixto.addEventListener('click', () => {
+      pagoMixtoActivo = !pagoMixtoActivo;
+      if (boxPagoMixto) boxPagoMixto.classList.toggle('hidden', !pagoMixtoActivo);
+      btnTogglePagoMixto.textContent = pagoMixtoActivo
+        ? '− Quitar segundo método de pago'
+        : '+ Complementar con otro método de pago';
+      if (pagoMixtoActivo && inputMontoPago1 && !inputMontoPago1.value && saldoNetoExactoActual > 0.20) {
+        inputMontoPago1.value = (saldoNetoExactoActual / 2).toFixed(2);
+      }
+      actualizarOpcionesMetodo2();
+      if (activoSeleccionado) mostrarResumen(activoSeleccionado);
+    });
+  }
+
+  if (inputMontoPago1) {
+    inputMontoPago1.addEventListener('input', actualizarResumenPagoMixto);
+  }
+  if (selectMetodoPago2) {
+    selectMetodoPago2.addEventListener('change', actualizarResumenPagoMixto);
   }
 
   if (btnRegistrarSalida) {
@@ -1892,6 +2277,43 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!datosVerif) return;
 
       const metodo = selectMetodoPago?.value || 'Efectivo';
+      const payloadCobro = {
+        estadiaId: activoSeleccionado.id,
+        metodoPago: metodo,
+        ...datosVerif
+      };
+
+      if (pagoMixtoActivo && saldoNetoExactoActual > 0) {
+        const m1 = Number(inputMontoPago1?.value || 0);
+        const m2 = selectMetodoPago2?.value || '';
+        if (!Number.isFinite(m1) || m1 <= 0 || m1 >= saldoNetoExactoActual) {
+          mostrarToast(`En pago mixto, ingrese un primer monto entre S/ 0.01 y S/ ${(saldoNetoExactoActual - 0.01).toFixed(2)}.`, true);
+          inputMontoPago1?.focus();
+          return;
+        }
+        if (!m2 || m2 === metodo) {
+          mostrarToast('Seleccione un segundo método de pago distinto al principal.', true);
+          return;
+        }
+        payloadCobro.metodoPago2 = m2;
+        payloadCobro.montoPago1 = Number(m1.toFixed(2));
+      }
+
+      const inputDocSunat = document.getElementById('input-doc-sunat');
+      const docSunatVal = (inputDocSunat?.value || '').trim();
+      if (saldoNetoExactoActual >= 700) {
+        const docFinal = docSunatVal || datosVerif.dniRetiro || '';
+        const esDniOk = window.esDniValido ? window.esDniValido(docFinal) : /^\d{8}$/.test(docFinal);
+        const esRucOk = /^(10|15|17|20)\d{9}$/.test(docFinal);
+        if (!esDniOk && !esRucOk) {
+          mostrarToast('Por norma SUNAT, desde S/ 700.00 debe ingresar un DNI (8 dígitos) o RUC (11 dígitos) válido.', true);
+          inputDocSunat?.focus();
+          return;
+        }
+        payloadCobro.documentoComprobante = docFinal;
+      } else if (docSunatVal) {
+        payloadCobro.documentoComprobante = docSunatVal;
+      }
 
       btnRegistrarSalida.classList.add('loading');
       btnRegistrarSalida.disabled = true;
@@ -1899,11 +2321,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const respuesta = await pedirApi('/api/salidas', {
           method: 'POST',
-          body: JSON.stringify({
-            estadiaId: activoSeleccionado.id,
-            metodoPago: metodo,
-            ...datosVerif
-          })
+          body: JSON.stringify(payloadCobro)
         });
 
         eliminarNotaLocal(activoSeleccionado.placa);
@@ -2041,17 +2459,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function activarSesion(sesion) {
     rolActual = sesion.rol;
-    window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol };
+    window.sesionActual = { usuario: sesion.usuario, nombre: sesion.nombre, rol: sesion.rol, dni: sesion.dni || null };
     guardarSesion({
       token: sesion.token,
       usuario: sesion.usuario,
       nombre: sesion.nombre,
-      rol: sesion.rol
+      rol: sesion.rol,
+      dni: sesion.dni || null
     });
     if (sessionUserName) sessionUserName.textContent = sesion.nombre;
     if (sessionUserRole) sessionUserRole.textContent = formatearRolLegible(sesion.rol);
     if (sessionUserBadge) sessionUserBadge.textContent = sesion.rol;
     actualizarAvatarUsuario(sesion.nombre);
+    if (window.reclamosModulo && typeof window.reclamosModulo.sincronizar === 'function') {
+      window.reclamosModulo.sincronizar();
+    }
   }
 
   document.querySelectorAll('#app-sidebar .sidebar-link').forEach((link) => {
@@ -2085,11 +2507,36 @@ document.addEventListener('DOMContentLoaded', () => {
   window.activarSesion = activarSesion;
 
   const cardModuloUsuarios = document.getElementById('card-modulo-usuarios');
+  const cardModuloReclamos = document.getElementById('card-modulo-reclamos');
+  const btnVolverDesdeReclamos = document.getElementById('btn-volver-menu-desde-reclamos');
+
+  if (cardModuloReclamos) {
+    cardModuloReclamos.addEventListener('click', () => {
+      const esDueno = rolActual === 'DUENO' || rolActual === 'DUEÑO';
+      if (esDueno) {
+        mostrarPantalla('usuarios');
+        setTimeout(() => {
+          const tabla = document.getElementById('tabla-reclamos-admin');
+          if (tabla) tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 250);
+      } else {
+        mostrarPantalla('reclamos');
+      }
+    });
+  }
+
+  if (btnVolverDesdeReclamos) {
+    btnVolverDesdeReclamos.addEventListener('click', () => {
+      mostrarPantalla('dashboard');
+    });
+  }
+
   const btnVolverDesdeUsuarios = document.getElementById('btn-volver-menu-desde-usuarios');
   const tbodyUsuariosAdmin = document.getElementById('tbody-usuarios-admin');
   const formUsuarioAdmin = document.getElementById('form-usuario-admin');
   const formCambiarContrasena = document.getElementById('form-cambiar-contrasena');
   const tbodyReclamosAdmin = document.getElementById('tbody-reclamos-admin');
+  let reclamosAdminCache = [];
 
   if (cardModuloUsuarios) {
     cardModuloUsuarios.addEventListener('click', () => {
@@ -2204,20 +2651,39 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const listaReclamos = Array.isArray(resReclamos?.reclamos) ? resReclamos.reclamos : [];
+      reclamosAdminCache = listaReclamos;
       if (tbodyReclamosAdmin) {
         if (listaReclamos.length === 0) {
           tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6">Sin reclamos ni quejas registrados.</td></tr>';
         } else {
-          tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => `
+          tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => {
+            let badgePlazoHtml = '';
+            if (r.estado !== 'ATENDIDO' && typeof r.diasHabilesRestantes === 'number') {
+              if (r.diasHabilesRestantes < 0) {
+                badgePlazoHtml = `<br><span class="badge badge-danger" style="font-size:10px; margin-top:3px;">Vencido (${Math.abs(r.diasHabilesRestantes)} d.h.)</span>`;
+              } else if (r.diasHabilesRestantes === 0) {
+                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Vence hoy</span>`;
+              } else if (r.diasHabilesRestantes <= 3) {
+                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+              } else {
+                badgePlazoHtml = `<br><span class="badge badge-primary" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+              }
+            }
+            return `
             <tr>
-              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small></td>
+              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small>${badgePlazoHtml}</td>
               <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
               <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
               <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
-              <td>${window.escaparHtml(r.detalle)}${r.respuestaProveedor ? `<br><small style="color:#065F46;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</small>` : ''}</td>
+              <td style="white-space: normal; min-width: 260px;">
+                <div style="font-size: 12px; color: #475569;"><strong>Mensaje:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.detalle)}</span></div>
+                <div style="font-size: 12px; color: #475569; margin-top: 4px;"><strong>Pedido:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.pedido || '—')}</span></div>
+                ${r.respuestaProveedor ? `<div style="font-size: 12px; color: #065F46; margin-top: 6px; background: #ECFDF5; border-radius: 6px; padding: 5px 7px;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</div>` : ''}
+              </td>
               <td>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
                   <span class="badge ${r.estado === 'ATENDIDO' ? 'badge-success' : 'badge-danger'}">${window.escaparHtml(r.estado)}</span>
+                  <button type="button" class="btn btn-secondary btn-sm btn-ver-hoja-reclamo" data-id="${Number(r.id)}">Ver hoja completa</button>
                   <button type="button" class="btn btn-secondary btn-sm btn-estado-reclamo"
                     data-id="${Number(r.id)}" data-codigo="${window.escaparHtml(r.codigo)}" data-estado="${window.escaparHtml(r.estado)}" data-respuesta="${window.escaparHtml(r.respuestaProveedor || '')}">
                     ${r.estado === 'ATENDIDO' ? 'Reabrir' : 'Marcar atendido'}
@@ -2225,7 +2691,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
               </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
           tbodyReclamosAdmin.querySelectorAll('.btn-estado-reclamo').forEach((btn) => {
             btn.addEventListener('click', async (e) => {
@@ -2253,6 +2720,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 mostrarToast(err.message, true);
                 boton.disabled = false;
               }
+            });
+          });
+
+          tbodyReclamosAdmin.querySelectorAll('.btn-ver-hoja-reclamo').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              const id = Number(e.currentTarget.getAttribute('data-id'));
+              const rec = reclamosAdminCache.find((x) => Number(x.id) === id);
+              if (rec) abrirModalDetalleReclamo(rec);
             });
           });
         }
@@ -2379,7 +2854,61 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalResponderReclamo = document.getElementById('modal-responder-reclamo');
   const formResponderReclamo = document.getElementById('form-responder-reclamo');
   const respRecErrorEl = document.getElementById('resp-rec-error');
+  const respRecResumenEl = document.getElementById('resp-rec-resumen');
   const btnCancelarRespRec = document.getElementById('btn-cancelar-resp-rec');
+  const modalDetalleReclamo = document.getElementById('modal-detalle-reclamo');
+  const detRecContenido = document.getElementById('det-rec-contenido');
+  const detRecCodigoLabel = document.getElementById('det-rec-codigo-label');
+  const btnCerrarDetalleReclamo = document.getElementById('btn-cerrar-detalle-reclamo');
+  const btnCerrarDetalleReclamoX = document.getElementById('btn-cerrar-detalle-reclamo-x');
+
+  function abrirModalDetalleReclamo(rec) {
+    if (!modalDetalleReclamo || !detRecContenido || !rec) return;
+    const esc = window.escaparHtml;
+    const monto = rec.montoReclamado !== null && rec.montoReclamado !== undefined
+      ? `S/ ${Number(rec.montoReclamado).toFixed(2)}`
+      : '—';
+    if (detRecCodigoLabel) {
+      detRecCodigoLabel.textContent = `Hoja ${rec.codigo || '—'} · ${rec.tipo || ''}`;
+    }
+    detRecContenido.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-bottom: 10px;">
+        <div><strong>Estado:</strong> ${esc(rec.estado || '—')}</div>
+        <div><strong>Fecha:</strong> ${esc(formatearFechaHoraLima(rec.creadoEn))}</div>
+        <div><strong>Consumidor:</strong> ${esc(rec.nombreConsumidor || '—')}</div>
+        <div><strong>Documento:</strong> ${esc(`${rec.tipoDocumento || ''} ${rec.numeroDocumento || ''}`)}</div>
+        <div><strong>Correo:</strong> ${esc(rec.correo || '—')}</div>
+        <div><strong>Teléfono:</strong> ${esc(rec.telefono || '—')}</div>
+        <div><strong>Servicio:</strong> ${esc(rec.servicio || '—')}</div>
+        <div><strong>Monto reclamado:</strong> ${esc(monto)}</div>
+        <div style="grid-column: 1 / -1;"><strong>Domicilio:</strong> ${esc(rec.domicilio || '—')}</div>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Mensaje del usuario</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.detalle || '—')}</p>
+      </div>
+      <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Pedido concreto</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.pedido || '—')}</p>
+      </div>
+      <div style="background: ${rec.respuestaProveedor ? '#ECFDF5' : '#FFFBEB'}; border: 1px solid ${rec.respuestaProveedor ? '#A7F3D0' : '#FDE68A'}; border-radius: 8px; padding: 10px; margin-top: 8px;">
+        <strong>Respuesta del proveedor</strong>
+        <p style="margin: 6px 0 0 0; white-space: pre-wrap;">${esc(rec.respuestaProveedor || 'Aún pendiente de respuesta.')}</p>
+      </div>
+    `;
+    modalDetalleReclamo.classList.remove('hidden');
+  }
+
+  function cerrarModalDetalleReclamo() {
+    if (modalDetalleReclamo) modalDetalleReclamo.classList.add('hidden');
+  }
+
+  if (btnCerrarDetalleReclamo) {
+    btnCerrarDetalleReclamo.addEventListener('click', cerrarModalDetalleReclamo);
+  }
+  if (btnCerrarDetalleReclamoX) {
+    btnCerrarDetalleReclamoX.addEventListener('click', cerrarModalDetalleReclamo);
+  }
 
   function limpiarErrorRespRec() {
     if (respRecErrorEl) {
@@ -2400,8 +2929,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const idEl = document.getElementById('resp-rec-id');
     const lblEl = document.getElementById('resp-rec-codigo-label');
     const txtEl = document.getElementById('resp-rec-texto');
+    const rec = reclamosAdminCache.find((x) => Number(x.id) === Number(id));
     if (idEl) idEl.value = String(id || '');
-    if (lblEl) lblEl.textContent = `Hoja de reclamación: ${codigo || '—'}`;
+    if (lblEl) {
+      lblEl.textContent = rec
+        ? `Hoja ${rec.codigo} · ${rec.nombreConsumidor} · ${rec.tipo || ''}`
+        : `Hoja de reclamación: ${codigo || '—'}`;
+    }
+    if (respRecResumenEl) {
+      if (rec) {
+        const esc = window.escaparHtml;
+        respRecResumenEl.innerHTML = `
+          <div style="font-weight: 700; color: #1E3A8A; margin-bottom: 6px;">Mensaje que escribió el usuario</div>
+          <p style="margin: 0; white-space: pre-wrap;">${esc(rec.detalle || '—')}</p>
+          <div style="font-weight: 700; color: #1E3A8A; margin: 8px 0 4px 0;">Pedido concreto</div>
+          <p style="margin: 0; white-space: pre-wrap;">${esc(rec.pedido || '—')}</p>
+          <div class="caption" style="margin-top: 8px;">${esc(`${rec.servicio || ''} · ${rec.correo || ''} · ${rec.telefono || ''}`)}</div>
+        `;
+      } else {
+        respRecResumenEl.textContent = 'No se pudo cargar el mensaje del usuario. Cierre el modal y vuelva a abrirlo desde la tabla.';
+      }
+    }
     if (txtEl) txtEl.value = respuestaProveedor || '';
     modalResponderReclamo.classList.remove('hidden');
     if (txtEl) txtEl.focus();
@@ -2852,7 +3400,8 @@ document.addEventListener('DOMContentLoaded', () => {
     window.sesionActual = {
       usuario: sesionRestaurada.usuario,
       nombre: sesionRestaurada.nombre,
-      rol: sesionRestaurada.rol
+      rol: sesionRestaurada.rol,
+      dni: sesionRestaurada.dni || null
     };
     if (sessionUserName) sessionUserName.textContent = sesionRestaurada.nombre || '';
     if (sessionUserRole) sessionUserRole.textContent = formatearRolLegible(sesionRestaurada.rol || '');
@@ -2889,4 +3438,76 @@ document.addEventListener('DOMContentLoaded', () => {
       mostrarPantalla('disponibilidad');
     }
   });
+
+  // Monitor global cada 7s para notificar cambios de cupos/movimientos entre múltiples cuentas o pestañas
+  const bannerCambiosTR = document.getElementById('banner-cambios-tiempo-real');
+  const textoBannerTR = document.getElementById('texto-banner-cambios-tr');
+  const btnRefrescarTR = document.getElementById('btn-refrescar-vista-tr');
+  const btnCerrarBannerTR = document.getElementById('btn-cerrar-banner-tr');
+  let snapshotGlobalTR = null;
+
+  async function verificarCambiosTiempoReal() {
+    if (document.visibilityState !== 'visible') return;
+    if (!window.sesionActual || !window.sesionActual.rol) return;
+    try {
+      const resp = await fetch('/api/publico/disponibilidad');
+      if (!resp.ok) return;
+      const d = await resp.json();
+      const firma = [
+        d.autos?.enCochera,
+        d.autos?.reservasVigentes,
+        d.autos?.disponibles,
+        d.discapacidad?.ocupados,
+        d.discapacidad?.reservasVigentes,
+        d.discapacidad?.disponibles,
+        d.motos?.enCochera,
+        d.motos?.reservasVigentes,
+        d.motos?.disponibles,
+        d.autos?.capacidad,
+        d.motos?.capacidad
+      ].join('|');
+
+      if (snapshotGlobalTR !== null && snapshotGlobalTR !== firma && bannerCambiosTR) {
+        if (textoBannerTR) {
+          textoBannerTR.textContent = 'Hubo cambios recientes en los cupos o movimientos. Refresque para ver los nuevos datos.';
+        }
+        bannerCambiosTR.classList.remove('hidden');
+      }
+      snapshotGlobalTR = firma;
+    } catch (_) {}
+  }
+
+  if (btnCerrarBannerTR && bannerCambiosTR) {
+    btnCerrarBannerTR.addEventListener('click', () => {
+      bannerCambiosTR.classList.add('hidden');
+    });
+  }
+
+  if (btnRefrescarTR) {
+    btnRefrescarTR.addEventListener('click', async () => {
+      if (bannerCambiosTR) bannerCambiosTR.classList.add('hidden');
+      const activa = document.querySelector('.view-section.active')?.id || '';
+      try {
+        if (activa === 'view-salida') {
+          await cargarSalida();
+        } else if (activa === 'view-aforo') {
+          document.getElementById('card-modulo-aforo')?.click();
+        } else if (activa === 'view-conductor-reservas' && window.reservasModulo?.cargarVistaConductor) {
+          await window.reservasModulo.cargarVistaConductor();
+        } else if (activa === 'view-garita-reservas' && window.reservasModulo?.cargarGaritaReservas) {
+          await window.reservasModulo.cargarGaritaReservas();
+        } else if (activa === 'view-disponibilidad' && window.disponibilidadModulo?.recargar) {
+          await window.disponibilidadModulo.recargar();
+        } else {
+          window.location.reload();
+          return;
+        }
+        mostrarToast('Datos actualizados en tiempo real.');
+      } catch (_) {
+        window.location.reload();
+      }
+    });
+  }
+
+  setInterval(verificarCambiosTiempoReal, 7000);
 });

@@ -67,6 +67,14 @@
   <!-- Contenedor para Notificaciones Toast (3.5s - 4.0s) -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <!-- Mini notificación de cambios en tiempo real entre cuentas/pestañas -->
+  <div id="banner-cambios-tiempo-real" class="hidden" role="status" aria-live="polite" style="position: fixed; bottom: 18px; right: 18px; z-index: 9500; background: #1E3A8A; color: #FFFFFF; padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25); display: flex; align-items: center; gap: 10px; max-width: 390px; font-size: 13px;">
+    <span aria-hidden="true">🔔</span>
+    <span id="texto-banner-cambios-tr" style="flex: 1; line-height: 1.35;">Hubo cambios en los cupos. Actualice para ver los nuevos datos.</span>
+    <button type="button" id="btn-refrescar-vista-tr" class="btn btn-secondary btn-sm" style="background: #F59E0B; color: #111827; border: none; font-weight: 700; padding: 5px 10px; white-space: nowrap;">↻ Refrescar</button>
+    <button type="button" id="btn-cerrar-banner-tr" aria-label="Cerrar aviso" style="background: transparent; border: none; color: #CBD5E1; cursor: pointer; font-size: 15px; padding: 2px 4px;">✕</button>
+  </div>
+
   <!-- Modal Mini-Interfaz de Ticket de Ingreso (UPAO-6 / UPAO-8 / Ley N.° 29461) -->
   <div id="modal-ticket-ingreso" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-ticket">
     <div class="modal-card" style="max-width: 400px; padding: 0; overflow: hidden;">
@@ -208,6 +216,7 @@
         </div>
         <button type="button" id="btn-cerrar-modal-resp-rec-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
       </div>
+      <div id="resp-rec-resumen" style="margin-top: 14px; padding: 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; line-height: 1.5;"></div>
       <form id="form-responder-reclamo" novalidate style="margin-top: 14px;">
         <input type="hidden" id="resp-rec-id">
         <div class="form-group">
@@ -220,6 +229,22 @@
           <button type="submit" id="btn-guardar-resp-rec" class="btn btn-primary">Confirmar y Marcar Atendido</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="modal-detalle-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-detalle-reclamo">
+    <div class="modal-card" style="max-width: 680px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+        <div>
+          <h3 id="titulo-detalle-reclamo" style="margin: 0;">Hoja de Reclamación</h3>
+          <p class="caption" id="det-rec-codigo-label" style="margin-top: 2px;">—</p>
+        </div>
+        <button type="button" id="btn-cerrar-detalle-reclamo-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
+      </div>
+      <div id="det-rec-contenido" style="margin-top: 12px; font-size: 13px; line-height: 1.6;"></div>
+      <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+        <button type="button" id="btn-cerrar-detalle-reclamo" class="btn btn-secondary">Cerrar</button>
+      </div>
     </div>
   </div>
 
@@ -279,6 +304,11 @@
         <button type="button" class="sidebar-link" data-view="disponibilidad" data-trigger="card-modulo-disponibilidad" data-roles="DUENO,RECEPCIONISTA,CONDUCTOR">
           <span class="sidebar-link-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg></span>
           <span class="sidebar-link-text">Espacios Disponibles</span>
+        </button>
+        <button type="button" class="sidebar-link" data-view="reclamos" data-trigger="card-modulo-reclamos" data-roles="DUENO,RECEPCIONISTA,CONDUCTOR">
+          <span class="sidebar-link-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+          <span class="sidebar-link-text">Libro de Reclamaciones</span>
+          <span id="badge-sidebar-reclamos" class="badge badge-danger mono hidden" style="margin-left: auto; font-size: 10px;">+1</span>
         </button>
       </nav>
     </aside>
@@ -472,6 +502,14 @@
           <h1>Menú Principal</h1>
           <p>Seleccione el módulo que desea gestionar</p>
         </div>
+      </div>
+
+      <div id="banner-respuesta-reclamo-dashboard" class="hidden" role="status" aria-live="polite" style="margin: 16px 0 20px; padding: 14px 18px; background: #ECFDF5; border: 2px solid #10B981; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <strong style="color: #065F46; font-size: 14px;">✅ Tienes una respuesta nueva en tu reclamo</strong>
+          <p id="banner-respuesta-reclamo-dashboard-texto" class="caption" style="margin: 3px 0 0 0; color: #047857;">—</p>
+        </div>
+        <button type="button" id="btn-ver-respuesta-reclamo-dashboard" class="btn btn-primary btn-sm">Ver respuesta completa</button>
       </div>
 
       <!-- Opciones del Menú Principal -->
@@ -684,6 +722,23 @@
           </div>
         </div>
 
+        <!-- Módulo del Libro de Reclamaciones para todos los roles -->
+        <div class="module-card card-success" id="card-modulo-reclamos">
+          <div class="module-card-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </div>
+          <div class="module-card-body">
+            <div class="module-card-top">
+              <h2>Libro de Reclamaciones</h2>
+              <span id="badge-card-reclamos" class="badge badge-danger mono hidden" style="font-size: 10px;">+1</span>
+            </div>
+            <p>Registre una hoja, consulte su estado y revise la respuesta del proveedor desde su cuenta.</p>
+            <div class="module-card-action">
+              <span>Ingresar al Libro →</span>
+            </div>
+          </div>
+        </div>
+
       </div>
 
       <!-- Aviso de soporte para cuenta de Cliente / Conductor -->
@@ -870,6 +925,33 @@
                 <input type="checkbox" id="check-preferencial-ingreso">
                 <span>Espacio accesible / preferencial (CONADIS · Ley N.° 29973)</span>
               </label>
+            </div>
+
+            <div id="box-conadis-ingreso" class="hidden" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+              <p class="caption" style="margin: 0 0 10px; color: #1E3A8A;">
+                <strong>Verificación CONADIS obligatoria.</strong> El derecho al espacio accesible se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). El distintivo es personal, portátil e intransferible.
+              </p>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="input-conadis-dni-ingreso" class="form-label"><span>DNI de la persona con discapacidad</span><span class="required">*</span></label>
+                  <input type="text" id="input-conadis-dni-ingreso" class="input-control mono" placeholder="8 dígitos" maxlength="8" inputmode="numeric" autocomplete="off">
+                  <div class="input-feedback" id="feedback-conadis-dni-ingreso"></div>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="input-conadis-codigo-ingreso" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+                  <input type="text" id="input-conadis-codigo-ingreso" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+                  <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
+                  <div class="input-feedback" id="feedback-conadis-codigo-ingreso"></div>
+                </div>
+              </div>
+              <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #1E3A8A; margin-top: 10px; cursor: pointer;">
+                <input type="checkbox" id="check-conadis-fisica-ingreso" style="margin-top: 3px;">
+                <span>Confirmo que he verificado físicamente el <strong>distintivo vehicular CONADIS</strong> y el DNI de la persona con discapacidad.</span>
+              </label>
+              <div class="input-feedback" id="feedback-conadis-fisica-ingreso"></div>
+              <p class="caption" style="margin: 8px 0 0; color: #1E3A8A;">
+                Consulta oficial: <a href="https://sirnpdpide.conadisperu.gob.pe/" target="_blank" rel="noopener noreferrer">sirnpdpide.conadisperu.gob.pe</a>
+              </p>
             </div>
 
             <!-- Notas / Observaciones del Vehículo (UPAO-9) -->
@@ -1107,6 +1189,56 @@
                 <option value="Yape">Yape</option>
                 <option value="POS">POS</option>
               </select>
+              <div id="aviso-tope-efectivo" class="hidden" style="margin-top: 8px; padding: 8px 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; font-size: 12px; color: #991B1B;">
+                <strong>Ley N.° 28194 (Bancarización):</strong> Montos iguales o mayores a <strong>S/ 2,000.00</strong> deben pagarse mediante Yape o POS, no en Efectivo.
+              </div>
+              <div id="wrap-toggle-pago-mixto" style="margin-top: 8px;">
+                <button type="button" id="btn-toggle-pago-mixto" class="btn btn-secondary btn-sm" style="font-size: 12px; padding: 4px 10px;">
+                  + Complementar con otro método de pago
+                </button>
+              </div>
+              <div id="box-pago-mixto" class="hidden" style="margin-top: 10px; padding: 10px 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
+                <div style="font-size: 12px; font-weight: 600; color: #1E3A8A; margin-bottom: 8px;">
+                  Pago mixto (combinar dos métodos en el mismo comprobante)
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                  <div>
+                    <label for="input-monto-pago-1" class="form-label" style="font-size: 12px;">
+                      <span>Monto con método principal (S/)</span>
+                    </label>
+                    <input type="number" id="input-monto-pago-1" class="input-control mono" min="0.10" step="0.10" placeholder="0.00">
+                  </div>
+                  <div>
+                    <label for="select-metodo-pago-2" class="form-label" style="font-size: 12px;">
+                      <span>Complementar con</span>
+                    </label>
+                    <select id="select-metodo-pago-2" class="input-control">
+                      <option value="Yape">Yape</option>
+                      <option value="POS">POS</option>
+                      <option value="Efectivo">Efectivo</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="resumen-pago-mixto" class="caption mono" style="margin-top: 8px; color: #0F172A; font-weight: 600;">
+                  Complemento: S/ 0.00
+                </div>
+              </div>
+            </div>
+
+            <div id="grupo-doc-sunat" class="form-group hidden" style="margin-top: 10px; padding: 10px 12px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;">
+              <label for="input-doc-sunat" class="form-label" style="font-size: 12px; color: #92400E;">
+                <span>DNI (8 dígitos) o RUC (11 dígitos) — Obligatorio SUNAT desde S/ 700.00</span>
+                <span class="required">*</span>
+              </label>
+              <input
+                type="text"
+                id="input-doc-sunat"
+                class="input-control mono"
+                placeholder="ej. 12345678 o 20123456789"
+                maxlength="11"
+                inputmode="numeric"
+                autocomplete="off"
+              >
             </div>
 
             <div class="form-actions">
@@ -1850,13 +1982,113 @@
               <li><button type="button" class="link-legal-btn" data-legal="privacidad">Política de Privacidad (Ley 29733)</button></li>
               <li><button type="button" class="link-legal-btn" data-legal="reembolsos">Política de Anulaciones y Reembolsos</button></li>
             </ul>
-            <button type="button" id="btn-abrir-libro-reclamaciones" class="btn btn-secondary btn-sm btn-reclamaciones-icon" style="margin-top: 10px; border-color: #1E3A8A; color: #1E3A8A;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-              <span>Libro de Reclamaciones Virtual</span>
-            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+              <button type="button" id="btn-abrir-libro-reclamaciones" class="btn btn-secondary btn-sm btn-reclamaciones-icon" style="border-color: #1E3A8A; color: #1E3A8A;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span>Libro de Reclamaciones Virtual</span>
+              </button>
+              <button type="button" id="btn-abrir-consulta-reclamo" class="btn btn-secondary btn-sm" style="border-color: #0F766E; color: #0F766E;">
+                Consultar mi reclamo
+                <span id="badge-notificacion-reclamo" class="badge badge-danger mono hidden" style="margin-left: 6px; font-size: 11px;">+1</span>
+              </button>
+            </div>
+            <div id="banner-respuesta-reclamo" class="hidden" role="status" aria-live="polite" style="margin-top: 10px; padding: 12px 14px; background: #ECFDF5; border: 2px solid #10B981; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div>
+                <strong style="color: #065F46; font-size: 14px;">✅ Tienes una respuesta nueva en tu reclamo</strong>
+                <p id="banner-respuesta-texto" class="caption" style="margin: 3px 0 0 0; color: #047857;">—</p>
+              </div>
+              <button type="button" id="btn-ver-respuesta-reclamo" class="btn btn-primary btn-sm">Ver respuesta completa</button>
+            </div>
           </div>
         </div>
       </footer>
+
+    </section>
+
+      <!-- Modal simple de Consulta de Respuesta de Reclamo (UPAO-4) -->
+      <div id="modal-consultar-reclamo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-consulta-reclamo">
+        <div class="modal-card" style="max-width: 640px; max-height: 90vh; overflow-y: auto;">
+          <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 id="titulo-modal-consulta-reclamo" style="margin: 0;">Consultar Respuesta de Reclamo</h3>
+            <button type="button" id="btn-cerrar-consulta-reclamo" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">✕</button>
+          </div>
+          <p class="caption" style="margin-top: 6px;">Revise aquí sus reclamos guardados o ingrese el código de su constancia (ej. LR-2026-0001) y su documento de identidad.</p>
+
+          <div id="box-mis-reclamos" class="hidden" style="margin-top: 12px; padding: 12px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+              <strong style="font-size: 13px;">Mis reclamos guardados en este dispositivo</strong>
+              <span class="caption">Pulse “Ver respuesta” para abrir la hoja completa.</span>
+            </div>
+            <div id="lista-mis-reclamos" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+          </div>
+
+          <form id="form-consultar-reclamo" novalidate style="margin-top: 14px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label for="cons-rec-codigo" class="form-label"><span>Código</span><span class="required">*</span></label>
+                <input type="text" id="cons-rec-codigo" class="input-control mono" placeholder="LR-2026-0001" maxlength="20" autocomplete="off" spellcheck="false" required>
+                <div id="cons-rec-error-codigo" class="feedback-text"></div>
+              </div>
+              <div class="form-group">
+                <label for="cons-rec-doc" class="form-label"><span>N° Documento</span><span class="required">*</span></label>
+                <input type="text" id="cons-rec-doc" class="input-control mono" placeholder="DNI 8 / RUC 11 / CE-Pasaporte 6-12" maxlength="12" autocomplete="off" spellcheck="false" required>
+                <div id="cons-rec-error-doc" class="feedback-text"></div>
+                <div class="caption" style="margin-top: 4px;">Use el mismo documento con el que registró la hoja. Sin espacios ni símbolos.</div>
+              </div>
+            </div>
+            <div id="cons-rec-error" class="login-alert hidden" role="alert"></div>
+            <button type="submit" id="btn-buscar-consulta-reclamo" class="btn btn-primary btn-block">Ver Estado y Respuesta</button>
+          </form>
+
+          <div id="box-resultado-consulta-reclamo" class="hidden" style="margin-top: 14px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
+              <strong class="mono" id="res-cons-codigo" style="font-size: 15px;">—</strong>
+              <span class="badge" id="res-cons-estado">—</span>
+            </div>
+            <div class="caption" id="res-cons-fechas" style="margin-bottom: 10px;">—</div>
+
+            <div id="res-cons-respuesta-box" style="background: #ECFDF5; border: 2px solid #10B981; border-radius: 8px; padding: 12px; color: #065F46;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span aria-hidden="true">✅</span>
+                <strong style="font-size: 14px;">Respuesta de Cochera SP</strong>
+              </div>
+              <p id="res-cons-respuesta" style="margin: 8px 0 0 0; font-size: 15px; font-weight: 600; white-space: pre-wrap;">Aún pendiente de respuesta.</p>
+              <small id="res-cons-fecha-respuesta" class="mono" style="display: block; margin-top: 6px; color: #047857;"></small>
+            </div>
+
+            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; margin-top: 10px;">
+              <strong style="font-size: 13px;">Tu mensaje registrado</strong>
+              <p id="res-cons-detalle" style="margin: 8px 0 0 0; white-space: pre-wrap;">—</p>
+              <p style="margin: 8px 0 0 0;"><strong>Pedido:</strong> <span id="res-cons-pedido">—</span></p>
+              <p class="caption" id="res-cons-servicio" style="margin: 6px 0 0 0;">—</p>
+            </div>
+
+            <div id="res-cons-acciones" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+              <button type="button" id="btn-editar-reclamo" class="btn btn-secondary btn-sm">Modificar mensaje</button>
+              <button type="button" id="btn-eliminar-reclamo" class="btn btn-danger btn-sm">Eliminar reclamo</button>
+              <button type="button" id="btn-quitar-reclamo-lista" class="btn btn-secondary btn-sm">Quitar de mi lista</button>
+            </div>
+            <p id="res-cons-nota-legal" class="caption" style="margin-top: 8px;"></p>
+          </div>
+
+          <div id="box-editar-reclamo" class="hidden" style="margin-top: 14px; padding: 12px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;">
+            <strong style="font-size: 13px; color: #92400E;">Modificar mi reclamo</strong>
+            <div class="form-group" style="margin-top: 10px;">
+              <label for="edit-rec-detalle" class="form-label"><span>Detalle del reclamo o queja</span><span class="required">*</span></label>
+              <textarea id="edit-rec-detalle" class="input-control textarea-nota" rows="4" maxlength="1000"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="edit-rec-pedido" class="form-label"><span>Pedido o solicitud concreta</span><span class="required">*</span></label>
+              <textarea id="edit-rec-pedido" class="input-control textarea-nota" rows="3" maxlength="500"></textarea>
+            </div>
+            <div id="edit-rec-error" class="login-alert hidden" role="alert"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+              <button type="button" id="btn-cancelar-edicion-reclamo" class="btn btn-secondary btn-sm">Cancelar</button>
+              <button type="button" id="btn-guardar-edicion-reclamo" class="btn btn-primary btn-sm">Guardar cambios</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div id="modal-legal-publico" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-legal-titulo">
         <div class="modal-card" style="max-width: 640px;">
@@ -1903,6 +2135,7 @@
               <label for="rec-nombre" class="form-label"><span>Nombre completo / Razón social</span><span class="required">*</span></label>
               <input type="text" id="rec-nombre" class="input-control" placeholder="Nombre del consumidor" maxlength="120" required>
               <div class="input-feedback" id="feedback-rec-nombre"></div>
+              <div class="caption" style="margin-top: 4px;">Solo letras, espacios, punto, guion, apóstrofo y &amp;. Sin números.</div>
             </div>
             <div class="form-group" style="margin-bottom: 10px;">
               <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); cursor: pointer;">
@@ -1935,14 +2168,16 @@
                 </select>
               </div>
               <div class="form-group">
-                <label for="rec-num-doc" class="form-label"><span>Número</span><span class="required">*</span></label>
-                <input type="text" id="rec-num-doc" class="input-control mono" placeholder="72481593" maxlength="15" required>
+                <label for="rec-num-doc" class="form-label"><span>Número de documento</span><span class="required">*</span></label>
+                <input type="text" id="rec-num-doc" class="input-control mono" placeholder="DNI: 8 dígitos" maxlength="12" inputmode="numeric" autocomplete="off" spellcheck="false" required>
                 <div class="input-feedback" id="feedback-rec-num-doc"></div>
+                <div class="caption" id="ayuda-rec-num-doc" style="margin-top: 4px;">DNI: 8 dígitos · RUC: 11 dígitos · CE: 8 a 12 caracteres · Pasaporte: 6 a 12 caracteres.</div>
               </div>
               <div class="form-group">
-                <label for="rec-telefono" class="form-label"><span>Teléfono</span><span class="required">*</span></label>
-                <input type="text" id="rec-telefono" class="input-control mono" placeholder="987654321" maxlength="15" required>
+                <label for="rec-telefono" class="form-label"><span>Celular</span><span class="required">*</span></label>
+                <input type="tel" id="rec-telefono" class="input-control mono" placeholder="987654321" maxlength="9" inputmode="numeric" autocomplete="off" spellcheck="false" required>
                 <div class="input-feedback" id="feedback-rec-telefono"></div>
+                <div class="caption" style="margin-top: 4px;">9 dígitos, debe empezar con 9.</div>
               </div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -1953,14 +2188,16 @@
               </div>
               <div class="form-group">
                 <label for="rec-monto" class="form-label"><span>Monto reclamado (S/ opcional)</span></label>
-                <input type="number" step="0.01" min="0" id="rec-monto" class="input-control mono" placeholder="0.00">
+                <input type="text" id="rec-monto" class="input-control mono" placeholder="0.00" maxlength="9" inputmode="decimal">
                 <div class="input-feedback" id="feedback-rec-monto"></div>
+                <div class="caption" style="margin-top: 4px;">Opcional. Hasta S/ 99,999.00.</div>
               </div>
             </div>
             <div class="form-group">
               <label for="rec-domicilio" class="form-label"><span>Domicilio</span><span class="required">*</span></label>
               <input type="text" id="rec-domicilio" class="input-control" placeholder="Av. / Jr. / Calle y distrito" maxlength="200" required>
               <div class="input-feedback" id="feedback-rec-domicilio"></div>
+              <div class="caption" style="margin-top: 4px;">Incluya calle, número y distrito. Puede usar números, comas, puntos, # y guiones.</div>
             </div>
             <div class="form-group">
               <label for="rec-detalle" class="form-label"><span>Detalle del reclamo o queja</span><span class="required">*</span></label>
@@ -1998,14 +2235,15 @@
             <p style="margin: 4px 0;"><strong>Fecha:</strong> <span id="rec-constancia-fecha" class="mono">—</span></p>
             <p style="margin: 4px 0;"><strong>Fecha límite de respuesta:</strong> <span id="rec-constancia-limite" class="mono">—</span></p>
             <p class="caption" style="color: #065F46; margin-top: 8px;">La formulación del reclamo no impide acudir a otras vías ni es requisito previo para denunciar ante el INDECOPI. Imprima o guarde esta constancia como cargo de recepción (copia referencial para el correo registrado).</p>
-            <div style="display: flex; gap: 10px; margin-top: 12px;">
+            <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
+              <button type="button" id="btn-ver-reclamo-registrado" class="btn btn-primary btn-sm">Ver mi reclamo</button>
               <button type="button" id="btn-imprimir-constancia-reclamo" class="btn btn-secondary btn-sm">Imprimir Constancia</button>
-              <button type="button" id="btn-nuevo-reclamo" class="btn btn-primary btn-sm">Registrar otro</button>
+              <button type="button" id="btn-nuevo-reclamo" class="btn btn-secondary btn-sm">Registrar otro</button>
             </div>
           </div>
         </div>
       </div>
-    </section>
+
 
     <!-- ----------------------------------------------------------------------
          9. MÓDULO DEL CONDUCTOR: MIS VEHÍCULOS Y RESERVAS (UPAO-21 / UPAO-22)
@@ -2057,7 +2295,10 @@
             </div>
 
             <div id="box-disponibilidad-reserva" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
-              <div style="font-size: 12px; font-weight: 600; color: #1E3A8A; margin-bottom: 6px;">Disponibilidad en tiempo real para reservar</div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                <span style="font-size: 12px; font-weight: 600; color: #1E3A8A;">Disponibilidad en tiempo real para reservar</span>
+                <button type="button" id="btn-refrescar-cupos-reserva" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11px;">↻ Actualizar</button>
+              </div>
               <div id="reserva-disp-detalle" style="display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #334155;">
                 <span>Autos Regulares: <strong class="mono" id="res-disp-autos-reg">--</strong></span>
                 <span>·</span>
@@ -2065,13 +2306,42 @@
                 <span>·</span>
                 <span>Motos: <strong class="mono" id="res-disp-motos">--</strong></span>
               </div>
+              <div id="aviso-cambio-cupos-reserva" class="hidden" style="margin-top: 8px; padding: 6px 10px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px; font-size: 12px; color: #92400E; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <span id="texto-cambio-cupos-reserva">La disponibilidad cambió recientemente.</span>
+              </div>
             </div>
 
             <div class="form-group hidden" id="grupo-reserva-preferencial" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px;">
               <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #1E3A8A; cursor: pointer;">
                 <input type="checkbox" id="check-reserva-preferencial" style="margin-top: 3px;">
-                <span><strong>♿ Solicitar espacio accesible (Ley N.° 29973 / CONADIS)</strong><br><small style="color: #475569;">Exclusivo para vehículos conducidos por o que transportan a personas con discapacidad.</small></span>
+                <span><strong>♿ Solicitar espacio accesible (Ley N.° 29973 / CONADIS)</strong><br><small style="color: #475569;">Exclusivo para vehículos conducidos por personas con discapacidad o que las transporten.</small></span>
               </label>
+              <div id="box-conadis-reserva" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #BFDBFE;">
+                <p class="caption" style="margin: 0 0 8px; color: #1E3A8A;">
+                  <strong>Declaración jurada y verificación en garita.</strong> El derecho se acredita con el <strong>distintivo vehicular</strong> emitido por el CONADIS y el carné de inscripción en el Registro Nacional de la Persona con Discapacidad (Ley N.° 29973 y Ley N.° 28084). El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). El distintivo es personal, portátil e intransferible y se verificará físicamente al ingresar.
+                </p>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="input-conadis-dni-reserva" class="form-label"><span>DNI de la persona con discapacidad</span><span class="required">*</span></label>
+                    <input type="text" id="input-conadis-dni-reserva" class="input-control mono" placeholder="8 dígitos" maxlength="8" inputmode="numeric" autocomplete="off">
+                    <div class="input-feedback" id="feedback-conadis-dni-reserva"></div>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="input-conadis-codigo-reserva" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+                    <input type="text" id="input-conadis-codigo-reserva" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+                    <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
+                    <div class="input-feedback" id="feedback-conadis-codigo-reserva"></div>
+                  </div>
+                </div>
+                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #1E3A8A; margin-top: 8px; cursor: pointer;">
+                  <input type="checkbox" id="check-conadis-declaracion-reserva" style="margin-top: 3px;">
+                  <span>Declaro bajo juramento que los datos son veraces y que presentaré el distintivo vehicular CONADIS y el DNI al ingresar.</span>
+                </label>
+                <div class="input-feedback" id="feedback-conadis-declaracion-reserva"></div>
+                <p class="caption" style="margin: 6px 0 0; color: #1E3A8A;">
+                  Consulta oficial: <a href="https://sirnpdpide.conadisperu.gob.pe/" target="_blank" rel="noopener noreferrer">sirnpdpide.conadisperu.gob.pe</a>
+                </p>
+              </div>
             </div>
 
             <div id="box-resumen-adelanto" class="hidden" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
@@ -2185,7 +2455,18 @@
               <p class="caption" style="margin: 8px 0 0 0; color: #92400E; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px; padding: 6px 8px;">
                 <strong>Aviso importante (INDECOPI):</strong> Tiene 30 minutos para ingresar o anular con devolución del 100%. Pasado ese plazo sin ingresar ni anular, la reserva vence <strong>sin derecho a reembolso</strong>. Se respeta la tarifa contratada al momento de reservar.
               </p>
+              <p class="caption hidden" id="modal-pago-modo-aviso" style="margin: 8px 0 0 0; padding: 6px 8px; border-radius: 6px; background: #F8FAFC; border: 1px solid #CBD5E1; color: #334155;"></p>
+              <p class="caption" style="margin: 8px 0 0 0; color: #1E3A8A;">
+                En el formulario de Culqi complete también el <strong>correo electrónico</strong> y, si tu banco lo solicita, la <strong>autenticación 3DS</strong>. No basta con ingresar solo los datos de la tarjeta.
+              </p>
               <div id="pasarela-pago-errors" class="input-feedback error" role="alert" style="margin-top: 8px;"></div>
+              <div id="modal-pago-cupo-agotado" class="hidden" style="margin-top: 10px; padding: 10px 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; font-size: 12px; color: #991B1B;">
+                <strong style="display: block; margin-bottom: 4px;">Cupo ocupado durante el pago</strong>
+                <span id="texto-modal-cupo-agotado">Otro usuario acaba de tomar el último espacio disponible. No se realizó ningún cobro.</span>
+                <div style="margin-top: 8px;">
+                  <button type="button" id="btn-actualizar-cupos-modal" class="btn btn-secondary btn-sm">Refrescar disponibilidad</button>
+                </div>
+              </div>
             </div>
           </div>
           <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
@@ -2322,6 +2603,42 @@
         </div>
       </div>
     </section>
+
+    <!-- Verificación CONADIS al confirmar una reserva accesible en garita -->
+    <div id="modal-conadis-garita" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-conadis-garita">
+      <div class="modal-card" style="max-width: 560px;">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <div>
+            <h3 id="titulo-conadis-garita" style="margin: 0;">Verificación CONADIS en garita</h3>
+            <p class="caption" id="conadis-garita-resumen" style="margin-top: 2px;">—</p>
+          </div>
+          <button type="button" id="btn-cerrar-conadis-garita-x" class="btn btn-secondary btn-sm" aria-label="Cerrar" style="padding: 4px 10px;">✕</button>
+        </div>
+        <p class="caption" style="margin-top: 10px; color: #1E3A8A;">
+          Verifique físicamente el <strong>distintivo vehicular CONADIS</strong> y el DNI de la persona con discapacidad antes de habilitar el espacio accesible. El carné se identifica por su <strong>RUI</strong> (el número que sigue a RD, por ejemplo RD 390). Si el carné tiene código QR, escanéelo para contrastar su autenticidad en el portal del CONADIS. El distintivo es personal, portátil e intransferible (Ley N.° 29973 y Ley N.° 28084).
+        </p>
+        <div class="form-group">
+          <label for="input-conadis-dni-garita" class="form-label"><span>DNI de la persona con discapacidad</span><span class="required">*</span></label>
+          <input type="text" id="input-conadis-dni-garita" class="input-control mono" placeholder="8 dígitos" maxlength="8" inputmode="numeric" autocomplete="off">
+          <div class="input-feedback" id="feedback-conadis-dni-garita"></div>
+        </div>
+        <div class="form-group">
+          <label for="input-conadis-codigo-garita" class="form-label"><span>RUI del carné CONADIS</span><span class="required">*</span></label>
+          <input type="text" id="input-conadis-codigo-garita" class="input-control mono" placeholder="Ej. RD 390" maxlength="13" autocomplete="off" spellcheck="false">
+          <span class="caption" style="display:block;margin-top:4px;">Formato: <span class="mono">RD 390</span> (RD + 1 a 10 dígitos) o solo <span class="mono">390</span>.</span>
+          <div class="input-feedback" id="feedback-conadis-codigo-garita"></div>
+        </div>
+        <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #1E3A8A; cursor: pointer;">
+          <input type="checkbox" id="check-conadis-fisica-garita" style="margin-top: 3px;">
+          <span>Confirmo que he verificado físicamente el <strong>distintivo vehicular CONADIS</strong> y el DNI.</span>
+        </label>
+        <div class="input-feedback" id="feedback-conadis-fisica-garita"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" id="btn-cancelar-conadis-garita" class="btn btn-secondary">Cancelar</button>
+          <button type="button" id="btn-confirmar-conadis-garita" class="btn btn-primary">Confirmar ingreso</button>
+        </div>
+      </div>
+    </div>
 
     <!-- ----------------------------------------------------------------------
          11. MÓDULO DE GARITA: BUSCAR Y CONFIRMAR RESERVAS (UPAO-8)
@@ -2503,7 +2820,80 @@
     </section>
 
     <!-- ----------------------------------------------------------------------
-         13. MÓDULO DE GESTIÓN DE USUARIOS, SEGURIDAD Y RECLAMOS (ROL DUEÑO)
+         13. LIBRO DE RECLAMACIONES DEL USUARIO (TODOS LOS ROLES)
+         ---------------------------------------------------------------------- -->
+    <section id="view-reclamos" class="view-section">
+      <div class="view-top-bar">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-volver-menu-desde-reclamos">
+          ← Volver al Menú Principal
+        </button>
+      </div>
+
+      <div class="page-title-group">
+        <h1>Libro de Reclamaciones</h1>
+        <p>Registre una hoja, consulte su estado y revise la respuesta del proveedor.</p>
+      </div>
+
+      <div id="banner-respuesta-reclamo-panel" class="hidden" role="status" aria-live="polite" style="margin: 0 0 20px; padding: 14px 18px; background: #ECFDF5; border: 2px solid #10B981; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <strong style="color: #065F46; font-size: 14px;">✅ Tienes una respuesta nueva en tu reclamo</strong>
+          <p id="banner-respuesta-reclamo-panel-texto" class="caption" style="margin: 3px 0 0 0; color: #047857;">—</p>
+        </div>
+        <button type="button" id="btn-ver-respuesta-reclamo-panel" class="btn btn-primary btn-sm">Ver respuesta completa</button>
+      </div>
+
+      <div class="modules-grid">
+        <div class="module-card card-primary" id="card-reclamo-nuevo">
+          <div class="module-card-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </div>
+          <div class="module-card-body">
+            <div class="module-card-top">
+              <h2>Registrar nueva hoja</h2>
+            </div>
+            <p>Registre un reclamo o queja y obtenga su código de constancia con el plazo legal de respuesta.</p>
+            <div class="module-card-action">
+              <span>Registrar hoja →</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="module-card card-success" id="card-reclamo-consultar">
+          <div class="module-card-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+          </div>
+          <div class="module-card-body">
+            <div class="module-card-top">
+              <h2>Consultar estado</h2>
+            </div>
+            <p>Ingrese el código de su constancia y su documento para ver la respuesta del proveedor.</p>
+            <div class="module-card-action">
+              <span>Consultar →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-table" style="margin-top: 24px;">
+        <div class="card-header">
+          <h2>Mis reclamos</h2>
+          <p class="caption">Hojas registradas con su DNI y hojas guardadas en este dispositivo.</p>
+        </div>
+        <div class="accent-bar-sm"></div>
+        <div class="table-container" style="padding: 14px;">
+          <div id="lista-mis-reclamos-panel" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          <div id="box-sin-reclamos-panel" class="caption" style="text-align: center; padding: 12px;">Aún no tiene reclamos registrados.</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 24px; padding: 16px;">
+        <h3 style="margin: 0 0 6px 0;">Información legal</h3>
+        <p class="caption" style="margin: 0;">La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI. El proveedor debe dar respuesta en un plazo no mayor a quince (15) días hábiles improrrogables (Ley N.° 31435).</p>
+      </div>
+    </section>
+
+    <!-- ----------------------------------------------------------------------
+         14. MÓDULO DE GESTIÓN DE USUARIOS, SEGURIDAD Y RECLAMOS (ROL DUEÑO)
          ---------------------------------------------------------------------- -->
     <section id="view-usuarios" class="view-section">
       <div class="view-top-bar">
@@ -2576,7 +2966,7 @@
         </div>
       </div>
 
-      <div class="card card-table" style="margin-top: 24px;">
+      <div class="card card-table" id="tabla-reclamos-admin" style="margin-top: 24px;">
         <div class="card-header">
           <h2>Libro de Reclamaciones Recibidos</h2>
           <p class="caption">Seguimiento de reclamos y quejas ingresadas desde el portal público</p>
