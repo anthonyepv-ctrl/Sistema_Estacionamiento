@@ -150,7 +150,7 @@ async function autenticar(req, res, next) {
     const [usuarioActual, tokenRevocado] = await Promise.all([
       prisma.usuario.findUnique({
         where: { id: idUsuario },
-        select: { id: true, usuario: true, nombre: true, rol: true, activo: true, dni: true, tokenVersion: true, tokenRevocadoAntesDe: true }
+        select: { id: true, usuario: true, nombre: true, rol: true, activo: true, dni: true, celular: true, correo: true, tokenVersion: true, tokenRevocadoAntesDe: true }
       }),
       sesion.jti
         ? prisma.tokenRevocado.findUnique({ where: { jti: String(sesion.jti) }, select: { jti: true } })
@@ -185,7 +185,9 @@ async function autenticar(req, res, next) {
       usuario: usuarioActual.usuario,
       nombre: usuarioActual.nombre,
       rol: usuarioActual.rol,
-      dni: usuarioActual.dni || null
+      dni: usuarioActual.dni || null,
+      celular: usuarioActual.celular || null,
+      correo: usuarioActual.correo || null
     };
     return next();
   } catch (error) {
