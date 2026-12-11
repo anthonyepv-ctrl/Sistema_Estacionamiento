@@ -270,7 +270,7 @@ router.put('/:id', async (req, res) => {
     const cambioRol = data.rol !== undefined && data.rol !== objetivo.rol;
     const debeRevocar = data.activo === false || cambioRol || data.contrasena !== undefined;
     if (debeRevocar) {
-      revocarSesionesDeUsuario(actualizado.id);
+      await revocarSesionesDeUsuario(actualizado.id);
     }
 
     const respuesta = { usuario: actualizado, mensaje: `Usuario ${actualizado.usuario} actualizado.` };

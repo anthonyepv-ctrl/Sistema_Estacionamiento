@@ -1322,7 +1322,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div><strong>Placa:</strong> <span class="mono">${esc(placa)}</span> · <strong>Vehículo:</strong> ${esc(tipo || 'Automóvil')}${esPreferencial ? ' (Espacio Accesible Ley 29973)' : ''}</div>
         <div><strong>Ingreso:</strong> <span class="mono">${esc(fechaTxt)}</span>${codigoReserva ? ` · <strong>Reserva:</strong> ${esc(codigoReserva)}` : ''}</div>
         ${nota ? `<div><strong>Bienes / Observaciones declaradas:</strong> ${esc(nota)}</div>` : ''}
-        <div style="margin-top:4px;font-size:11px;">Ley N.° 29461: el establecimiento responde por la custodia del vehículo. En caso de extravío del ticket, se verifica con DNI y Tarjeta de Identificación Vehicular (TIV) sin multas arbitrarias.</div>
+        <div style="margin-top:4px;font-size:11px;">Ley N.° 29461: el establecimiento responde por la custodia del vehículo. En caso de extravío del ticket, se verifica con DNI, Carné de Extranjería o Pasaporte y Tarjeta de Identificación Vehicular (TIV) sin multas arbitrarias.</div>
       `;
       det.innerHTML = htmlInterno;
       box.classList.remove('hidden');
@@ -1354,17 +1354,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const esc = window.escaparHtml;
     const monto = Number(salida.monto || 0).toFixed(2);
     const adelanto = Number(salida.adelantoReserva || 0);
+    const saldoAFavor = Number(salida.saldoAFavor || 0);
+    const totalOperacion = Number(salida.monto || 0) + adelanto;
     const notaSunat = salida.esCortesia
       ? `Salida de cortesía sin cobro (≤ 5 min)${salida.motivoCortesia ? ` · Motivo: ${salida.motivoCortesia}` : ''}.`
-      : (Number(salida.monto || 0) > 5
-        ? 'Emitir boleta de venta obligatoria (R.S. N.° 007-99/SUNAT · Nuevo RUS).'
-        : 'Boleta de venta a solicitud del consumidor (operación hasta S/ 5.00 · Nuevo RUS).');
+      : (totalOperacion >= 5
+        ? 'Emitir boleta de venta obligatoria (desde S/ 5.00 · R.S. N.° 007-99/SUNAT · Nuevo RUS).'
+        : 'Boleta de venta a solicitud del consumidor (operación menor a S/ 5.00 · Nuevo RUS).');
     const permanenciaTxt = salida.tiempo
       || `${Number(salida.tiempoHoras ?? 0)} h ${Number(salida.tiempoMinutos ?? 0)} min`;
     const ingresoTxt = salida.horaIngreso ? formatearFechaHoraLima(salida.horaIngreso) : null;
     const salidaTxt = salida.horaSalida ? formatearFechaHoraLima(salida.horaSalida) : null;
     const verificacionTxt = salida.verificacionSalida === 'SIN_TICKET_DNI'
-      ? `Retiro sin ticket · DNI ${salida.dniRetiro || '—'} + TIV verificados (Ley N.° 29461)`
+      ? `Retiro sin ticket · Doc. ${salida.dniRetiro || '—'} + TIV verificados (Ley N.° 29461)`
       : `Ticket ${salida.codigoTicket || 'verificado'}`;
     const redondeoBcrp = Number(salida.redondeoBcrp || 0);
     det.innerHTML = `
@@ -1373,6 +1375,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div><strong>Verificación:</strong> <span class="mono">${esc(verificacionTxt)}</span></div>
       ${ingresoTxt && salidaTxt ? `<div><strong>Ingreso:</strong> <span class="mono">${esc(ingresoTxt)}</span> · <strong>Salida:</strong> <span class="mono">${esc(salidaTxt)}</span></div>` : ''}
       <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}${redondeoBcrp > 0 ? ` · Redondeo BCRP: -S/ ${esc(redondeoBcrp.toFixed(2))}` : ''}</div>
+      ${saldoAFavor > 0 ? `<div style="margin-top:4px;color:#065F46;"><strong>Saldo a favor del cliente (devolución en garita):</strong> S/ ${esc(saldoAFavor.toFixed(2))}</div>` : ''}
       <div style="margin-top:4px;font-size:11px;">${esc(notaSunat)}</div>
     `;
     box.classList.remove('hidden');

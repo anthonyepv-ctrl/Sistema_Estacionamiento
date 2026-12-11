@@ -25,10 +25,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const metricaTotal = document.getElementById('metrica-total');
   const metricaEfectivo = document.getElementById('metrica-efectivo');
   const metricaYape = document.getElementById('metrica-yape');
+  const metricaOtrosDigitales = document.getElementById('metrica-otros-digitales');
   const metricaVehiculos = document.getElementById('metrica-vehiculos');
   const metricaPeriodo = document.getElementById('metrica-periodo');
   const metricaPctEfectivo = document.getElementById('metrica-pct-efectivo');
   const metricaPctYape = document.getElementById('metrica-pct-yape');
+  const metricaPctOtrosDigitales = document.getElementById('metrica-pct-otros-digitales');
 
   const chartsGrid = document.getElementById('charts-grid-estadisticas');
   const estadoVacio = document.getElementById('estadisticas-vacio');
@@ -213,13 +215,22 @@ document.addEventListener('DOMContentLoaded', () => {
       ? datos.totales
       : { totalGeneral: 0, totalEfectivo: 0, totalYape: 0, concurrenciaTotal: 0, porcentajeEfectivo: 0, porcentajeYape: 0 };
 
+    const otrosDig = totales.totalOtrosDigitales !== undefined
+      ? totales.totalOtrosDigitales
+      : Number(((totales.totalPos || 0) + (totales.totalCulqi || 0) + (totales.totalOtros || 0)).toFixed(2));
+    const pctOtrosDig = totales.porcentajeOtrosDigitales !== undefined
+      ? totales.porcentajeOtrosDigitales
+      : (totales.totalGeneral > 0 ? Number(((otrosDig / totales.totalGeneral) * 100).toFixed(1)) : 0);
+
     if (metricaTotal) metricaTotal.textContent = formatearMoneda(totales.totalGeneral);
     if (metricaEfectivo) metricaEfectivo.textContent = formatearMoneda(totales.totalEfectivo);
     if (metricaYape) metricaYape.textContent = formatearMoneda(totales.totalYape);
+    if (metricaOtrosDigitales) metricaOtrosDigitales.textContent = formatearMoneda(otrosDig);
     if (metricaVehiculos) metricaVehiculos.textContent = Number(totales.concurrenciaTotal || 0).toLocaleString('es-PE');
     if (metricaPeriodo) metricaPeriodo.textContent = datos && datos.etiquetaPeriodo ? datos.etiquetaPeriodo : '—';
     if (metricaPctEfectivo) metricaPctEfectivo.textContent = formatearPorcentaje(totales.porcentajeEfectivo);
     if (metricaPctYape) metricaPctYape.textContent = formatearPorcentaje(totales.porcentajeYape);
+    if (metricaPctOtrosDigitales) metricaPctOtrosDigitales.textContent = formatearPorcentaje(pctOtrosDig);
   }
 
   function renderGraficos() {

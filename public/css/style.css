@@ -1415,7 +1415,7 @@ select.input-control {
 
 .metricas-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
   margin-top: 18px;
 }
@@ -1431,6 +1431,7 @@ select.input-control {
 .metrica-card .metrica-sub { font-size: 12px; color: var(--text2); }
 .metrica-efectivo { border-top: 3px solid var(--primary); }
 .metrica-yape { border-top: 3px solid var(--success); }
+.metrica-digital { border-top: 3px solid var(--primary); }
 
 .charts-grid {
   display: grid;

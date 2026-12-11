@@ -185,6 +185,13 @@ function esPasaporteValido(pasaporte) {
   return !/^([A-Z0-9])\1+$/.test(valor);
 }
 
+function esDocumentoIdentidadConductorValido(documento) {
+  const valor = String(documento || '').trim().toUpperCase();
+  if (esDniValido(valor)) return true;
+  if (/^\d{9,12}$/.test(valor) && !/^(\d)\1+$/.test(valor)) return true;
+  return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor);
+}
+
 function tieneLetrasReales(texto, minimoLetras = 2) {
   const valor = String(texto || '').trim();
   if (!valor) return false;
@@ -278,6 +285,7 @@ module.exports = {
   esCorreoValido,
   esRucValido,
   esPasaporteValido,
+  esDocumentoIdentidadConductorValido,
   tieneLetrasReales,
   obtenerFechaLimaISO,
   obtenerAnioPeru,

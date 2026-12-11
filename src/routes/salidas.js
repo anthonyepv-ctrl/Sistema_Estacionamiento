@@ -280,6 +280,7 @@ router.post('/', async (req, res) => {
       Number(tarifa.precioFraccion)
     );
     const adelanto = estadia.reserva ? Number(estadia.reserva.montoAdelanto) : 0;
+    const saldoAFavor = Number(Math.max(0, adelanto - cobroBase.monto).toFixed(2));
     const montoNetoExacto = Math.max(0, Number((cobroBase.monto - adelanto).toFixed(2)));
     const montoFinal = metodoPago === 'Efectivo'
       ? Number((Math.floor((montoNetoExacto * 10) + 1e-9) / 10).toFixed(2))
@@ -357,6 +358,7 @@ router.post('/', async (req, res) => {
         montoBruto: cobroBase.monto,
         adelantoReserva: adelanto,
         redondeoBcrp,
+        saldoAFavor,
         monto: cobro.monto,
         metodoPago: metodo.nombre,
         idPago: resultado.nuevoPago.id

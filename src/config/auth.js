@@ -98,17 +98,36 @@ function leerTokenDeCabecera(req) {
   return null;
 }
 
-function revocarToken(token) {
+async function revocarToken(token) {
   const sesion = verificarToken(token);
   if (!sesion || !sesion.jti) return false;
   tokensRevocados.set(sesion.jti, sesion.exp);
+  try {
+    await prisma.tokenRevocado.upsert({
+      where: { jti: sesion.jti },
+      update: { expiraEn: new Date(sesion.exp) },
+      create: { jti: sesion.jti, expiraEn: new Date(sesion.exp) }
+    });
+    prisma.tokenRevocado.deleteMany({ where: { expiraEn: { lt: new Date() } } }).catch(() => {});
+  } catch (error) {
+    console.error('Error al persistir revocación de token:', error);
+  }
   return true;
 }
 
-function revocarSesionesDeUsuario(idUsuario) {
+async function revocarSesionesDeUsuario(idUsuario) {
   const id = Number(idUsuario);
   if (!Number.isInteger(id) || id <= 0) return false;
-  revocadoAntesDe.set(id, siguienteMarcaTemporal());
+  const corte = siguienteMarcaTemporal();
+  revocadoAntesDe.set(id, corte);
+  try {
+    await prisma.usuario.update({
+      where: { id },
+      data: { tokenRevocadoAntesDe: new Date(corte) }
+    });
+  } catch (error) {
+    console.error('Error al persistir revocación de sesiones de usuario:', error);
+  }
   return true;
 }
 
@@ -124,13 +143,31 @@ async function autenticar(req, res, next) {
   }
 
   try {
-    const usuarioActual = await prisma.usuario.findUnique({
-      where: { id: idUsuario },
-      select: { id: true, usuario: true, nombre: true, rol: true, activo: true }
-    });
+    const [usuarioActual, tokenRevocado] = await Promise.all([
+      prisma.usuario.findUnique({
+        where: { id: idUsuario },
+        select: { id: true, usuario: true, nombre: true, rol: true, activo: true, tokenRevocadoAntesDe: true }
+      }),
+      sesion.jti
+        ? prisma.tokenRevocado.findUnique({ where: { jti: String(sesion.jti) }, select: { jti: true } })
+        : Promise.resolve(null)
+    ]);
 
     if (!usuarioActual || usuarioActual.activo === false) {
       return res.status(401).json({ error: 'Sesión no válida o usuario deshabilitado. Inicie sesión nuevamente.' });
+    }
+
+    if (tokenRevocado) {
+      tokensRevocados.set(sesion.jti, sesion.exp);
+      return res.status(401).json({ error: 'Sesión no válida o expirada. Inicie sesión nuevamente.' });
+    }
+
+    if (usuarioActual.tokenRevocadoAntesDe) {
+      const corteBd = usuarioActual.tokenRevocadoAntesDe.getTime();
+      if (typeof sesion.iat !== 'number' || sesion.iat < corteBd) {
+        revocadoAntesDe.set(idUsuario, corteBd);
+        return res.status(401).json({ error: 'Sesión no válida o expirada. Inicie sesión nuevamente.' });
+      }
     }
 
     req.sesion = {
