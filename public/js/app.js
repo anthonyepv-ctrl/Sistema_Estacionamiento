@@ -2510,15 +2510,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const cardModuloReclamos = document.getElementById('card-modulo-reclamos');
   const btnVolverDesdeReclamos = document.getElementById('btn-volver-menu-desde-reclamos');
 
+  function alternarModoVistaUsuariosAdmin(soloReclamos) {
+    const vista = document.getElementById('view-usuarios');
+    if (!vista) return;
+    const headerUsuarios = vista.querySelector(':scope > .page-title-group');
+    const gridUsuarios = vista.querySelector(':scope > .tarifas-layout');
+    const tablaRec = document.getElementById('tabla-reclamos-admin');
+    if (headerUsuarios) headerUsuarios.style.display = soloReclamos ? 'none' : '';
+    if (gridUsuarios) gridUsuarios.style.display = soloReclamos ? 'none' : '';
+    if (tablaRec) tablaRec.style.marginTop = soloReclamos ? '0' : '24px';
+    if (soloReclamos) {
+      document.querySelectorAll('.module-card.is-active').forEach((c) => c.classList.remove('is-active'));
+      cardModuloReclamos?.classList.add('is-active');
+    }
+  }
+
   if (cardModuloReclamos) {
     cardModuloReclamos.addEventListener('click', () => {
       const esDueno = rolActual === 'DUENO' || rolActual === 'DUEÑO';
       if (esDueno) {
         mostrarPantalla('usuarios');
-        setTimeout(() => {
-          const tabla = document.getElementById('tabla-reclamos-admin');
-          if (tabla) tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 250);
+        alternarModoVistaUsuariosAdmin(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         mostrarPantalla('reclamos');
       }
@@ -2677,6 +2690,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (cardModuloUsuarios) {
     cardModuloUsuarios.addEventListener('click', () => {
+      alternarModoVistaUsuariosAdmin(false);
       mostrarPantalla('usuarios');
     });
   }
