@@ -2972,6 +2972,18 @@
           <p class="caption">Seguimiento de reclamos y quejas ingresadas desde el portal público</p>
         </div>
         <div class="accent-bar-sm"></div>
+        <div class="reclamos-filtros-bar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin: 12px 0 14px;">
+          <div class="form-group" style="margin-bottom:0; flex:1 1 220px;">
+            <label for="filtro-reclamo-codigo" class="form-label"><span>Buscar por código</span></label>
+            <input type="text" id="filtro-reclamo-codigo" class="input-control mono" placeholder="Ej. LR-2026-0001 o consumidor" maxlength="60">
+          </div>
+          <div class="form-group" style="margin-bottom:0; flex:0 1 180px;">
+            <label for="filtro-reclamo-fecha" class="form-label"><span>Filtrar por fecha</span></label>
+            <input type="date" id="filtro-reclamo-fecha" class="input-control mono">
+          </div>
+          <button type="button" id="btn-limpiar-filtro-reclamos" class="btn btn-secondary btn-sm" style="height:38px;">Limpiar</button>
+          <span id="contador-reclamos-admin" class="caption mono" style="margin-left:auto; align-self:center;"></span>
+        </div>
         <div class="table-container">
           <table class="data-table">
             <thead>

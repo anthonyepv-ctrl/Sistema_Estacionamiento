@@ -2539,7 +2539,144 @@ document.addEventListener('DOMContentLoaded', () => {
   const formUsuarioAdmin = document.getElementById('form-usuario-admin');
   const formCambiarContrasena = document.getElementById('form-cambiar-contrasena');
   const tbodyReclamosAdmin = document.getElementById('tbody-reclamos-admin');
+  const filtroReclamoCodigo = document.getElementById('filtro-reclamo-codigo');
+  const filtroReclamoFecha = document.getElementById('filtro-reclamo-fecha');
+  const btnLimpiarFiltroReclamos = document.getElementById('btn-limpiar-filtro-reclamos');
+  const contadorReclamosAdmin = document.getElementById('contador-reclamos-admin');
   let reclamosAdminCache = [];
+
+  function obtenerFechaIsoLima(valorFecha) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date(valorFecha));
+    } catch {
+      return '';
+    }
+  }
+
+  function renderizarReclamosAdmin() {
+    if (!tbodyReclamosAdmin) return;
+    const texto = (filtroReclamoCodigo?.value || '').trim().toUpperCase();
+    const fecha = (filtroReclamoFecha?.value || '').trim();
+
+    const filtrados = reclamosAdminCache.filter((r) => {
+      if (texto) {
+        const codigo = String(r.codigo || '').toUpperCase();
+        const nombre = String(r.nombreConsumidor || '').toUpperCase();
+        const doc = String(r.numeroDocumento || '').toUpperCase();
+        if (!codigo.includes(texto) && !nombre.includes(texto) && !doc.includes(texto)) {
+          return false;
+        }
+      }
+      if (fecha && obtenerFechaIsoLima(r.creadoEn) !== fecha) {
+        return false;
+      }
+      return true;
+    });
+
+    if (contadorReclamosAdmin) {
+      contadorReclamosAdmin.textContent = reclamosAdminCache.length > 0
+        ? `Mostrando ${filtrados.length} de ${reclamosAdminCache.length}`
+        : '';
+    }
+
+    if (reclamosAdminCache.length === 0) {
+      tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6">Sin reclamos ni quejas registrados.</td></tr>';
+      return;
+    }
+
+    if (filtrados.length === 0) {
+      tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6" class="caption" style="text-align:center;">No se encontraron reclamos con los filtros aplicados.</td></tr>';
+      return;
+    }
+
+    tbodyReclamosAdmin.innerHTML = filtrados.map((r) => {
+      let badgePlazoHtml = '';
+      if (r.estado !== 'ATENDIDO' && typeof r.diasHabilesRestantes === 'number') {
+        if (r.diasHabilesRestantes < 0) {
+          badgePlazoHtml = `<br><span class="badge badge-danger" style="font-size:10px; margin-top:3px;">Vencido (${Math.abs(r.diasHabilesRestantes)} d.h.)</span>`;
+        } else if (r.diasHabilesRestantes === 0) {
+          badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Vence hoy</span>`;
+        } else if (r.diasHabilesRestantes <= 3) {
+          badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+        } else {
+          badgePlazoHtml = `<br><span class="badge badge-primary" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
+        }
+      }
+      return `
+        <tr>
+          <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small>${badgePlazoHtml}</td>
+          <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
+          <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
+          <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
+          <td style="white-space: normal; min-width: 260px;">
+            <div style="font-size: 12px; color: #475569;"><strong>Mensaje:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.detalle)}</span></div>
+            <div style="font-size: 12px; color: #475569; margin-top: 4px;"><strong>Pedido:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.pedido || '—')}</span></div>
+            ${r.respuestaProveedor ? `<div style="font-size: 12px; color: #065F46; margin-top: 6px; background: #ECFDF5; border-radius: 6px; padding: 5px 7px;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</div>` : ''}
+          </td>
+          <td>
+            <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+              <span class="badge ${r.estado === 'ATENDIDO' ? 'badge-success' : 'badge-danger'}">${window.escaparHtml(r.estado)}</span>
+              <button type="button" class="btn btn-secondary btn-sm btn-ver-hoja-reclamo" data-id="${Number(r.id)}">Ver hoja completa</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-estado-reclamo"
+                data-id="${Number(r.id)}" data-codigo="${window.escaparHtml(r.codigo)}" data-estado="${window.escaparHtml(r.estado)}" data-respuesta="${window.escaparHtml(r.respuestaProveedor || '')}">
+                ${r.estado === 'ATENDIDO' ? 'Reabrir' : 'Marcar atendido'}
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbodyReclamosAdmin.querySelectorAll('.btn-estado-reclamo').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const boton = e.currentTarget;
+        const id = Number(boton.getAttribute('data-id'));
+        const codigo = boton.getAttribute('data-codigo') || '';
+        const estadoActual = boton.getAttribute('data-estado');
+        const respPrevia = boton.getAttribute('data-respuesta') || '';
+        const nuevoEstado = estadoActual === 'ATENDIDO' ? 'PENDIENTE' : 'ATENDIDO';
+
+        if (nuevoEstado === 'ATENDIDO' && typeof abrirModalResponderReclamo === 'function') {
+          abrirModalResponderReclamo({ id, codigo, respuestaProveedor: respPrevia });
+          return;
+        }
+
+        boton.disabled = true;
+        try {
+          await pedirApi(`/api/reclamos/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ estado: nuevoEstado })
+          });
+          mostrarToast(`Reclamo actualizado a ${nuevoEstado}`);
+          await cargarModuloUsuarios();
+        } catch (err) {
+          mostrarToast(err.message, true);
+          boton.disabled = false;
+        }
+      });
+    });
+
+    tbodyReclamosAdmin.querySelectorAll('.btn-ver-hoja-reclamo').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const id = Number(e.currentTarget.getAttribute('data-id'));
+        const rec = reclamosAdminCache.find((x) => Number(x.id) === id);
+        if (rec) abrirModalDetalleReclamo(rec);
+      });
+    });
+  }
+
+  filtroReclamoCodigo?.addEventListener('input', renderizarReclamosAdmin);
+  filtroReclamoFecha?.addEventListener('change', renderizarReclamosAdmin);
+  btnLimpiarFiltroReclamos?.addEventListener('click', () => {
+    if (filtroReclamoCodigo) filtroReclamoCodigo.value = '';
+    if (filtroReclamoFecha) filtroReclamoFecha.value = '';
+    renderizarReclamosAdmin();
+  });
 
   if (cardModuloUsuarios) {
     cardModuloUsuarios.addEventListener('click', () => {
@@ -2655,86 +2792,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const listaReclamos = Array.isArray(resReclamos?.reclamos) ? resReclamos.reclamos : [];
       reclamosAdminCache = listaReclamos;
-      if (tbodyReclamosAdmin) {
-        if (listaReclamos.length === 0) {
-          tbodyReclamosAdmin.innerHTML = '<tr><td colspan="6">Sin reclamos ni quejas registrados.</td></tr>';
-        } else {
-          tbodyReclamosAdmin.innerHTML = listaReclamos.map((r) => {
-            let badgePlazoHtml = '';
-            if (r.estado !== 'ATENDIDO' && typeof r.diasHabilesRestantes === 'number') {
-              if (r.diasHabilesRestantes < 0) {
-                badgePlazoHtml = `<br><span class="badge badge-danger" style="font-size:10px; margin-top:3px;">Vencido (${Math.abs(r.diasHabilesRestantes)} d.h.)</span>`;
-              } else if (r.diasHabilesRestantes === 0) {
-                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Vence hoy</span>`;
-              } else if (r.diasHabilesRestantes <= 3) {
-                badgePlazoHtml = `<br><span class="badge badge-warning" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
-              } else {
-                badgePlazoHtml = `<br><span class="badge badge-primary" style="font-size:10px; margin-top:3px;">Quedan ${r.diasHabilesRestantes} d.h.</span>`;
-              }
-            }
-            return `
-            <tr>
-              <td class="mono">${window.escaparHtml(r.codigo)}<br><small>Límite: ${window.escaparHtml(r.fechaLimiteRespuesta || '15 días hábiles')}</small>${badgePlazoHtml}</td>
-              <td class="mono">${window.escaparHtml(formatearFechaHoraLima(r.creadoEn))}</td>
-              <td>${window.escaparHtml(r.nombreConsumidor)}<br><small>${window.escaparHtml(`${r.tipoDocumento} ${r.numeroDocumento}`)}</small>${r.esMenorEdad && r.nombreApoderado ? `<br><small>Apoderado: ${window.escaparHtml(r.nombreApoderado)} (${window.escaparHtml(r.documentoApoderado || '')})</small>` : ''}</td>
-              <td><span class="badge ${r.tipo === 'RECLAMO' ? 'badge-warning' : 'badge-secondary'}">${window.escaparHtml(r.tipo)}</span><br><small>${window.escaparHtml(r.tipoBien || 'SERVICIO')}</small></td>
-              <td style="white-space: normal; min-width: 260px;">
-                <div style="font-size: 12px; color: #475569;"><strong>Mensaje:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.detalle)}</span></div>
-                <div style="font-size: 12px; color: #475569; margin-top: 4px;"><strong>Pedido:</strong> <span style="color: #0F172A;">${window.escaparHtml(r.pedido || '—')}</span></div>
-                ${r.respuestaProveedor ? `<div style="font-size: 12px; color: #065F46; margin-top: 6px; background: #ECFDF5; border-radius: 6px; padding: 5px 7px;"><strong>Respuesta:</strong> ${window.escaparHtml(r.respuestaProveedor)}</div>` : ''}
-              </td>
-              <td>
-                <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                  <span class="badge ${r.estado === 'ATENDIDO' ? 'badge-success' : 'badge-danger'}">${window.escaparHtml(r.estado)}</span>
-                  <button type="button" class="btn btn-secondary btn-sm btn-ver-hoja-reclamo" data-id="${Number(r.id)}">Ver hoja completa</button>
-                  <button type="button" class="btn btn-secondary btn-sm btn-estado-reclamo"
-                    data-id="${Number(r.id)}" data-codigo="${window.escaparHtml(r.codigo)}" data-estado="${window.escaparHtml(r.estado)}" data-respuesta="${window.escaparHtml(r.respuestaProveedor || '')}">
-                    ${r.estado === 'ATENDIDO' ? 'Reabrir' : 'Marcar atendido'}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          `;
-          }).join('');
-
-          tbodyReclamosAdmin.querySelectorAll('.btn-estado-reclamo').forEach((btn) => {
-            btn.addEventListener('click', async (e) => {
-              const boton = e.currentTarget;
-              const id = Number(boton.getAttribute('data-id'));
-              const codigo = boton.getAttribute('data-codigo') || '';
-              const estadoActual = boton.getAttribute('data-estado');
-              const respPrevia = boton.getAttribute('data-respuesta') || '';
-              const nuevoEstado = estadoActual === 'ATENDIDO' ? 'PENDIENTE' : 'ATENDIDO';
-
-              if (nuevoEstado === 'ATENDIDO' && typeof abrirModalResponderReclamo === 'function') {
-                abrirModalResponderReclamo({ id, codigo, respuestaProveedor: respPrevia });
-                return;
-              }
-
-              boton.disabled = true;
-              try {
-                await pedirApi(`/api/reclamos/${id}`, {
-                  method: 'PATCH',
-                  body: JSON.stringify({ estado: nuevoEstado })
-                });
-                mostrarToast(`Reclamo actualizado a ${nuevoEstado}`);
-                await cargarModuloUsuarios();
-              } catch (err) {
-                mostrarToast(err.message, true);
-                boton.disabled = false;
-              }
-            });
-          });
-
-          tbodyReclamosAdmin.querySelectorAll('.btn-ver-hoja-reclamo').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-              const id = Number(e.currentTarget.getAttribute('data-id'));
-              const rec = reclamosAdminCache.find((x) => Number(x.id) === id);
-              if (rec) abrirModalDetalleReclamo(rec);
-            });
-          });
-        }
-      }
+      renderizarReclamosAdmin();
     } catch (error) {
       mostrarToast(error.message, true);
     }
