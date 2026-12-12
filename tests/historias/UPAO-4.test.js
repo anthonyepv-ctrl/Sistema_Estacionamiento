@@ -281,7 +281,7 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.fill('#login-password', '123456');
       await page.click('#btn-login-submit');
       await page.waitForSelector('#view-dashboard.active');
-      await page.click('#card-modulo-usuarios');
+      await page.click('#card-modulo-reclamos');
       await page.waitForSelector('#view-usuarios.active');
       await page.waitForFunction(
         (codigo) => document.getElementById('tbody-reclamos-admin')?.textContent?.includes(codigo),
