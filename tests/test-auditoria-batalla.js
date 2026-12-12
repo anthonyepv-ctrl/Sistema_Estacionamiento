@@ -251,7 +251,7 @@ async function ejecutarAuditoriaBatalla() {
     assert.strictEqual(rIngSpoof.data.usuario, authRecep.user.nombre, 'El operador debe provenir de la sesión autenticada');
     console.log('✅ [CP-AUD-06] Spoofing de idUsuario/usuario en POST /api/ingresos neutralizado.');
 
-    // [CP-AUD-07] Pago con POS contabilizado en /api/reportes/diario (totalPos, dineroDigital, totalGeneral)
+    // [CP-AUD-07] Pago con Yape contabilizado en /api/reportes/diario y POS rechazado (400)
     const rIngPos = await req('/api/ingresos', {
       method: 'POST',
       headers: hdrRecep,
@@ -260,24 +260,31 @@ async function ejecutarAuditoriaBatalla() {
     assert.strictEqual(rIngPos.status, 201);
     idsEstadiasLimpiar.push(rIngPos.data.id);
 
-    const rSalPos = await req('/api/salidas', {
+    const rPosRechazado = await req('/api/salidas', {
       method: 'POST',
       headers: hdrRecep,
       body: JSON.stringify({ placa: placaPos.replace('-', ''), metodoPago: 'POS' })
     });
-    assert.strictEqual(rSalPos.status, 200, `Salida por placa sin guion + POS falló: ${JSON.stringify(rSalPos.data)}`);
+    assert.strictEqual(rPosRechazado.status, 400, 'El método POS deshabilitado debe rechazarse con 400');
+
+    const rSalPos = await req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ placa: placaPos.replace('-', ''), metodoPago: 'Yape' })
+    });
+    assert.strictEqual(rSalPos.status, 200, `Salida por placa sin guion + Yape falló: ${JSON.stringify(rSalPos.data)}`);
     if (rSalPos.data.salida && rSalPos.data.salida.idPago) idsPagosLimpiar.push(rSalPos.data.salida.idPago);
 
     const rRepHoy = await req('/api/reportes/diario', { headers: hdrDueno });
     assert.strictEqual(rRepHoy.status, 200);
-    assert.ok(rRepHoy.data.movimientos.some((m) => m.placa === placaPos && m.metodoPago === 'POS'), 'Movimiento POS debe listarse');
-    assert.ok(rRepHoy.data.totalPos >= rSalPos.data.salida.monto, 'totalPos debe sumar el cobro POS');
+    assert.ok(rRepHoy.data.movimientos.some((m) => m.placa === placaPos && m.metodoPago === 'Yape'), 'Movimiento Yape debe listarse');
+    assert.ok(rRepHoy.data.totalYape >= rSalPos.data.salida.monto, 'totalYape debe sumar el cobro Yape');
     assert.strictEqual(
       Number((rRepHoy.data.totalEfectivo + rRepHoy.data.cuadre.dineroDigital.total).toFixed(2)),
       rRepHoy.data.totalGeneral,
-      'Efectivo + Digital (Yape+POS) debe cuadrar con totalGeneral'
+      'Efectivo + Digital debe cuadrar con totalGeneral'
     );
-    console.log('✅ [CP-AUD-07] Cobro POS contabilizado en Caja Diaria y salida por placa sin guion normalizada.');
+    console.log('✅ [CP-AUD-07] Cobro Yape contabilizado en Caja Diaria, POS deshabilitado y placa sin guion normalizada.');
 
     // [CP-AUD-08] DELETE /api/conductor/vehiculos/:id bloqueado (409) si tiene estadía activa en cochera
     const rVehAct = await req('/api/conductor/vehiculos', {

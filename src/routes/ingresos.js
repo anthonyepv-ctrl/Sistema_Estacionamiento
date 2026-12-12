@@ -23,9 +23,6 @@ router.post('/', async (req, res) => {
   if (typeof esPreferencial !== 'boolean') {
     return res.status(400).json({ error: 'El indicador de espacio preferencial debe ser verdadero o falso.' });
   }
-  if (esPreferencial && tipo !== 'auto') {
-    return res.status(400).json({ error: 'Los espacios accesibles (Ley N.° 29973) aplican únicamente para automóviles.' });
-  }
 
   let conadis = { dni: null, codigo: null };
   let verificacionConadis = ESTADOS_VERIFICACION_CONADIS.NO_APLICA;
@@ -88,6 +85,9 @@ router.post('/', async (req, res) => {
       // defecto de PostgreSQL no bloquea el conteo). Se libera al cerrar la transacción.
       const llaveAforo = LLAVE_LOCK_AFORO + tipoVehiculo.id;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${llaveAforo})`;
+      if (esPreferencial) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LLAVE_LOCK_AFORO + 999})`;
+      }
 
       const placasEquivalentes = posiblesPlacas(placa);
       const estadiaActiva = await tx.estadia.findFirst({ where: { placa: { in: placasEquivalentes }, horaSalida: null } });
@@ -119,7 +119,14 @@ router.post('/', async (req, res) => {
       const capacidadTipo = tipo === 'auto' ? capacidadConfig.capacidadAutos : capacidadConfig.capacidadMotos;
       const ahora = new Date();
 
-      const [ocupadosTipo, reservasVigentesTipo, ocupadosPreferenciales, reservasPreferenciales] = await Promise.all([
+      const [
+        ocupadosTipo,
+        reservasVigentesTipo,
+        ocupadosTipoPref,
+        reservasTipoPref,
+        ocupadosDiscGlobal,
+        reservasDiscGlobal
+      ] = await Promise.all([
         tx.estadia.count({
           where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null }
         }),
@@ -130,41 +137,52 @@ router.post('/', async (req, res) => {
             fechaLimite: { gte: ahora }
           }
         }),
-        tipo === 'auto'
-          ? tx.estadia.count({ where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null, esPreferencial: true } })
-          : 0,
-        tipo === 'auto'
-          ? tx.reserva.count({
-              where: {
-                idTipoVehiculo: tipoVehiculo.id,
-                estado: 'VIGENTE',
-                fechaLimite: { gte: ahora },
-                esPreferencial: true
-              }
-            })
-          : 0
+        tx.estadia.count({
+          where: { idTipoVehiculo: tipoVehiculo.id, horaSalida: null, esPreferencial: true }
+        }),
+        tx.reserva.count({
+          where: {
+            idTipoVehiculo: tipoVehiculo.id,
+            estado: 'VIGENTE',
+            fechaLimite: { gte: ahora },
+            esPreferencial: true
+          }
+        }),
+        tx.estadia.count({
+          where: { horaSalida: null, esPreferencial: true }
+        }),
+        tx.reserva.count({
+          where: {
+            estado: 'VIGENTE',
+            fechaLimite: { gte: ahora },
+            esPreferencial: true
+          }
+        })
       ]);
 
-      if (ocupadosTipo + reservasVigentesTipo >= capacidadTipo) {
-        const err = new Error(`No hay espacios disponibles para ${tipo === 'auto' ? 'automóviles' : 'motocicletas'}. Aforo completo.`);
-        err.statusCode = 409;
-        throw err;
-      }
+      const capDisc = Math.min(capacidadConfig.capacidadAutos, capacidadConfig.capacidadDiscapacidad || 0);
+      const comprometidosDiscGlobal = ocupadosDiscGlobal + reservasDiscGlobal;
 
-      if (tipo === 'auto') {
-        const capDisc = Math.min(capacidadTipo, capacidadConfig.capacidadDiscapacidad || 0);
+      if (esPreferencial) {
+        if (comprometidosDiscGlobal >= capDisc) {
+          const err = new Error('No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.');
+          err.statusCode = 409;
+          throw err;
+        }
+      } else if (tipo === 'auto') {
         const capRegulares = Math.max(0, capacidadTipo - capDisc);
-        const comprometidosDisc = ocupadosPreferenciales + reservasPreferenciales;
-        const comprometidosRegulares = Math.max(0, (ocupadosTipo - ocupadosPreferenciales) + (reservasVigentesTipo - reservasPreferenciales));
-
-        if (esPreferencial) {
-          if (comprometidosDisc >= capDisc) {
-            const err = new Error('No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.');
-            err.statusCode = 409;
-            throw err;
-          }
-        } else if (comprometidosRegulares >= capRegulares) {
-          const err = new Error('Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).');
+        const comprometidosRegulares = Math.max(0, (ocupadosTipo - ocupadosTipoPref) + (reservasVigentesTipo - reservasTipoPref));
+        if (comprometidosRegulares >= capRegulares) {
+          const err = comprometidosDiscGlobal < capDisc
+            ? new Error('Los espacios regulares para automóviles están completos. Los cupos restantes son exclusivos para personas con discapacidad (Ley N.° 29973 / CONADIS).')
+            : new Error('No hay espacios disponibles para automóviles. Aforo completo.');
+          err.statusCode = 409;
+          throw err;
+        }
+      } else {
+        const comprometidosMotosReg = Math.max(0, (ocupadosTipo - ocupadosTipoPref) + (reservasVigentesTipo - reservasTipoPref));
+        if (comprometidosMotosReg >= capacidadTipo) {
+          const err = new Error('No hay espacios disponibles para motocicletas. Aforo completo.');
           err.statusCode = 409;
           throw err;
         }

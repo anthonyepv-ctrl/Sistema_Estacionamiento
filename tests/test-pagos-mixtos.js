@@ -50,7 +50,7 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
     const metodos = await env.req('/api/salidas/metodos-pago', { headers: hdrRecep });
     assert.strictEqual(metodos.status, 200);
     const nombres = metodos.data.map((m) => m.nombre).sort();
-    assert.deepStrictEqual(nombres, ['Efectivo', 'POS', 'Yape'], 'El catálogo solo debe exponer los métodos base');
+    assert.deepStrictEqual(nombres, ['Efectivo', 'Yape'], 'El catálogo solo debe exponer los métodos base activos');
 
     const hoyLima = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'America/Lima',

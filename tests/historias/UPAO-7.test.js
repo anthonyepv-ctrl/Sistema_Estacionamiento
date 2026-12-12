@@ -27,17 +27,17 @@ const { assert, iniciarEntorno } = require('./_helper');
     const hdrCond = { Authorization: `Bearer ${regC.data.token}` };
 
     // ============================================================================
-    // CASO DE PRUEBA 1: Salida normal por placa sin guion con pago POS
+    // CASO DE PRUEBA 1: Salida normal por placa sin guion con pago Yape
     // ============================================================================
     const rIng1 = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa, tipo: 'auto' }) });
     assert.strictEqual(rIng1.status, 201);
     const idEst1 = rIng1.data.id;
     env.limpiar.estadiaIds.push(idEst1);
 
-    const rSalPos = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placa.replace('-', ''), metodoPago: 'POS', codigoTicket: rIng1.data.codigoTicket }) });
-    assert.strictEqual(rSalPos.status, 200);
-    assert.strictEqual(rSalPos.data.salida.metodoPago, 'POS');
-    console.log('✅ [UPAO-7 | Caso 1] Salida normal por placa sin guion con pago POS');
+    const rSalYape = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placa.replace('-', ''), metodoPago: 'Yape', codigoTicket: rIng1.data.codigoTicket }) });
+    assert.strictEqual(rSalYape.status, 200);
+    assert.strictEqual(rSalYape.data.salida.metodoPago, 'Yape');
+    console.log('✅ [UPAO-7 | Caso 1] Salida normal por placa sin guion con pago Yape');
 
     // ============================================================================
     // CASO DE PRUEBA 2: Salida de vehículo con reserva web en primera hora
@@ -64,8 +64,8 @@ const { assert, iniciarEntorno } = require('./_helper');
     env.limpiar.estadiaIds.push(idEst3);
 
     const [rSal1, rSal2] = await Promise.all([
-      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS', codigoTicket: rIng3.data.codigoTicket }) }),
-      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'POS', codigoTicket: rIng3.data.codigoTicket }) })
+      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'Yape', codigoTicket: rIng3.data.codigoTicket }) }),
+      env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst3, metodoPago: 'Yape', codigoTicket: rIng3.data.codigoTicket }) })
     ]);
     assert.strictEqual([rSal1, rSal2].filter((r) => r.status === 200).length, 1, 'Doble clic simultáneo solo debe procesar un cobro');
     console.log('✅ [UPAO-7 | Caso 3] Doble clic simultáneo al confirmar salida');
@@ -88,7 +88,9 @@ const { assert, iniciarEntorno } = require('./_helper');
 
     const rBadMet = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst5, metodoPago: 'Bitcoin' }) });
     assert.strictEqual(rBadMet.status, 400);
-    assert.strictEqual((await env.req('/api/salidas', { method: 'POST', headers: hdrCond, body: JSON.stringify({ estadiaId: idEst5, metodoPago: 'POS' }) })).status, 403);
+    const rPosDeshab = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: idEst5, metodoPago: 'POS' }) });
+    assert.strictEqual(rPosDeshab.status, 400);
+    assert.strictEqual((await env.req('/api/salidas', { method: 'POST', headers: hdrCond, body: JSON.stringify({ estadiaId: idEst5, metodoPago: 'Yape' }) })).status, 403);
     console.log('✅ [UPAO-7 | Caso 5] Método de pago no válido o usuario no autorizado');
 
     // ============================================================================

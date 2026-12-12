@@ -38,25 +38,37 @@ async function obtenerEstadiasActivasPorTipo() {
     ocupadosAutos,
     ocupadosMotos,
     ocupadosDiscapacidad,
+    ocupadosAutosDisc,
+    ocupadosMotosDisc,
     reservasVigentesAutos,
     reservasVigentesMotos,
-    reservasVigentesDiscapacidad
+    reservasVigentesDiscapacidad,
+    reservasAutosDisc,
+    reservasMotosDisc
   ] = await Promise.all([
     tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
     tipoMoto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
+    prisma.estadia.count({ where: { horaSalida: null, esPreferencial: true } }),
     tipoAuto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
+    tipoMoto ? prisma.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null, esPreferencial: true } }) : 0,
     tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
     tipoMoto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0,
-    tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
+    prisma.reserva.count({ where: { estado: 'VIGENTE', esPreferencial: true } }),
+    tipoAuto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0,
+    tipoMoto ? prisma.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
   ]);
 
   return {
     ocupadosAutos,
     ocupadosMotos,
     ocupadosDiscapacidad,
+    ocupadosAutosDisc,
+    ocupadosMotosDisc,
     reservasVigentesAutos,
     reservasVigentesMotos,
-    reservasVigentesDiscapacidad
+    reservasVigentesDiscapacidad,
+    reservasAutosDisc,
+    reservasMotosDisc
   };
 }
 
@@ -64,8 +76,32 @@ function calcularEstadoAforo(capacidad, ocupados) {
   const reservasAutos = ocupados.reservasVigentesAutos || 0;
   const reservasMotos = ocupados.reservasVigentesMotos || 0;
 
-  const disponiblesAutos = Math.max(0, capacidad.capacidadAutos - ocupados.ocupadosAutos - reservasAutos);
-  const disponiblesMotos = Math.max(0, capacidad.capacidadMotos - ocupados.ocupadosMotos - reservasMotos);
+  const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
+  const capDisc = Math.min(capacidad.capacidadAutos, capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120);
+  const ocupadosDisc = ocupados.ocupadosDiscapacidad || 0;
+  const reservasDisc = ocupados.reservasVigentesDiscapacidad || 0;
+  const disponiblesDisc = Math.max(0, capDisc - ocupadosDisc - reservasDisc);
+
+  const ocupadosAutosDisc = ocupados.ocupadosAutosDisc !== undefined ? ocupados.ocupadosAutosDisc : ocupadosDisc;
+  const reservasAutosDisc = ocupados.reservasAutosDisc !== undefined ? ocupados.reservasAutosDisc : reservasDisc;
+  const ocupadosMotosDisc = ocupados.ocupadosMotosDisc || 0;
+  const reservasMotosDisc = ocupados.reservasMotosDisc || 0;
+
+  const capRegulares = Math.max(0, capacidad.capacidadAutos - capDisc);
+  const ocupadosRegulares = Math.max(0, ocupados.ocupadosAutos - ocupadosAutosDisc);
+  const reservasRegulares = Math.max(0, reservasAutos - reservasAutosDisc);
+  const disponiblesRegulares = Math.max(0, capRegulares - ocupadosRegulares - reservasRegulares);
+  const disponiblesAutos = Math.max(
+    0,
+    Math.min(
+      capacidad.capacidadAutos - ocupados.ocupadosAutos - reservasAutos,
+      disponiblesRegulares + disponiblesDisc
+    )
+  );
+
+  const ocupadosMotosReg = Math.max(0, ocupados.ocupadosMotos - ocupadosMotosDisc);
+  const reservasMotosReg = Math.max(0, reservasMotos - reservasMotosDisc);
+  const disponiblesMotos = Math.max(0, capacidad.capacidadMotos - ocupadosMotosReg - reservasMotosReg);
 
   const totalCapacidad = capacidad.capacidadAutos + capacidad.capacidadMotos;
   const totalOcupados = ocupados.ocupadosAutos + ocupados.ocupadosMotos;
@@ -73,15 +109,15 @@ function calcularEstadoAforo(capacidad, ocupados) {
   const totalDisponibles = disponiblesAutos + disponiblesMotos;
 
   const porcentajeAutos = capacidad.capacidadAutos > 0
-    ? Math.min(100, Math.round(((ocupados.ocupadosAutos + reservasAutos) / capacidad.capacidadAutos) * 100))
+    ? Math.min(100, Math.round(((capacidad.capacidadAutos - disponiblesAutos) / capacidad.capacidadAutos) * 100))
     : 0;
 
   const porcentajeMotos = capacidad.capacidadMotos > 0
-    ? Math.min(100, Math.round(((ocupados.ocupadosMotos + reservasMotos) / capacidad.capacidadMotos) * 100))
+    ? Math.min(100, Math.round(((ocupadosMotosReg + reservasMotosReg) / capacidad.capacidadMotos) * 100))
     : 0;
 
   const porcentajeTotal = totalCapacidad > 0
-    ? Math.min(100, Math.round(((totalOcupados + totalReservas) / totalCapacidad) * 100))
+    ? Math.min(100, Math.round(((totalCapacidad - totalDisponibles) / totalCapacidad) * 100))
     : 0;
 
   let nivelAforo = 'DISPONIBLE';
@@ -90,17 +126,6 @@ function calcularEstadoAforo(capacidad, ocupados) {
   } else if (porcentajeTotal >= 80) {
     nivelAforo = 'MEDIO';
   }
-
-  const minimoLegalA120 = Math.min(capacidad.capacidadAutos, calcularMinimoEspaciosDiscapacidadA120(capacidad.capacidadAutos));
-  const capDisc = Math.min(capacidad.capacidadAutos, capacidad.capacidadDiscapacidad !== undefined ? capacidad.capacidadDiscapacidad : minimoLegalA120);
-  const ocupadosDisc = ocupados.ocupadosDiscapacidad || 0;
-  const reservasDisc = ocupados.reservasVigentesDiscapacidad || 0;
-  const disponiblesDisc = Math.max(0, Math.min(disponiblesAutos, capDisc - ocupadosDisc - reservasDisc));
-
-  const capRegulares = Math.max(0, capacidad.capacidadAutos - capDisc);
-  const ocupadosRegulares = Math.max(0, ocupados.ocupadosAutos - ocupadosDisc);
-  const reservasRegulares = Math.max(0, reservasAutos - reservasDisc);
-  const disponiblesRegulares = Math.max(0, Math.min(disponiblesAutos, capRegulares - ocupadosRegulares - reservasRegulares));
 
   return {
     autos: {
@@ -217,30 +242,42 @@ router.put('/capacidad', autorizar('DUENO'), async (req, res) => {
         ocupadosAutos,
         ocupadosMotos,
         ocupadosDiscapacidad,
+        ocupadosAutosDisc,
+        ocupadosMotosDisc,
         reservasVigentesAutos,
         reservasVigentesMotos,
-        reservasVigentesDiscapacidad
+        reservasVigentesDiscapacidad,
+        reservasAutosDisc,
+        reservasMotosDisc
       ] = await Promise.all([
         tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null } }) : 0,
         tipoMoto ? tx.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null } }) : 0,
+        tx.estadia.count({ where: { horaSalida: null, esPreferencial: true } }),
         tipoAuto ? tx.estadia.count({ where: { idTipoVehiculo: tipoAuto.id, horaSalida: null, esPreferencial: true } }) : 0,
+        tipoMoto ? tx.estadia.count({ where: { idTipoVehiculo: tipoMoto.id, horaSalida: null, esPreferencial: true } }) : 0,
         tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE' } }) : 0,
         tipoMoto ? tx.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE' } }) : 0,
-        tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
+        tx.reserva.count({ where: { estado: 'VIGENTE', esPreferencial: true } }),
+        tipoAuto ? tx.reserva.count({ where: { idTipoVehiculo: tipoAuto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0,
+        tipoMoto ? tx.reserva.count({ where: { idTipoVehiculo: tipoMoto.id, estado: 'VIGENTE', esPreferencial: true } }) : 0
       ]);
 
       const ocupados = {
         ocupadosAutos,
         ocupadosMotos,
         ocupadosDiscapacidad,
+        ocupadosAutosDisc,
+        ocupadosMotosDisc,
         reservasVigentesAutos,
         reservasVigentesMotos,
-        reservasVigentesDiscapacidad
+        reservasVigentesDiscapacidad,
+        reservasAutosDisc,
+        reservasMotosDisc
       };
       const comprometidosAutos = ocupadosAutos + reservasVigentesAutos;
-      const comprometidosMotos = ocupadosMotos + reservasVigentesMotos;
+      const comprometidosMotos = Math.max(0, (ocupadosMotos - ocupadosMotosDisc) + (reservasVigentesMotos - reservasMotosDisc));
       const comprometidosDisc = ocupadosDiscapacidad + reservasVigentesDiscapacidad;
-      const comprometidosRegulares = Math.max(0, comprometidosAutos - comprometidosDisc);
+      const comprometidosRegulares = Math.max(0, comprometidosAutos - (ocupadosAutosDisc + reservasAutosDisc));
 
       if (autosVal !== undefined && autosVal < comprometidosAutos) {
         return {
