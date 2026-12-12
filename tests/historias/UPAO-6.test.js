@@ -134,8 +134,37 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual(rDiscOk.data.verificacionConadis, 'VERIFICADO', 'El espacio accesible debe quedar verificado');
     const estadiaDisc = await env.prisma.estadia.findUnique({ where: { id: rDiscOk.data.id } });
     assert.strictEqual(estadiaDisc.codigoConadis, 'RD 390', 'El RUI debe guardarse normalizado como RD 390');
+    const rMotoDiscBlock = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: `19${suf.slice(-2)}-AB`,
+        tipo: 'moto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-391',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rMotoDiscBlock.status, 409, 'Moto CONADIS debe respetar el único espacio accesible si ya está ocupado por un auto');
     env.limpiar.estadiaIds.push(rDiscOk.data.id);
-    console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) frente a autos regulares');
+    await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rDiscOk.data.id, metodoPago: 'Efectivo' }) });
+    const rMotoDiscOk = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: `29${suf.slice(-2)}-CD`,
+        tipo: 'moto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-391',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rMotoDiscOk.status, 201, 'Moto con CONADIS debe poder ocupar el espacio accesible compartido al estar libre');
+    env.limpiar.estadiaIds.push(rMotoDiscOk.data.id);
+    await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rMotoDiscOk.data.id, metodoPago: 'Efectivo' }) });
+    console.log('✅ [UPAO-6 | Caso 8] Protección de espacios accesibles (Ley N.° 29973 / CONADIS) compartidos entre auto y moto');
 
     // ============================================================================
     // CASO DE PRUEBA 6: Placa con reserva web vigente en ingreso normal
@@ -272,7 +301,7 @@ const { assert, iniciarEntorno } = require('./_helper');
         prefOculto: document.getElementById('grupo-preferencial-ingreso').classList.contains('hidden')
       }));
       assert.strictEqual(extMotoUi.tipo, 'moto', 'Placa extranjera de moto (ej. ABC12D) debe autodetectar Motocicleta');
-      assert.strictEqual(extMotoUi.prefOculto, true, 'Al autodetectar moto debe ocultarse la opción CONADIS');
+      assert.strictEqual(extMotoUi.prefOculto, false, 'Al autodetectar moto también debe mantenerse visible la opción CONADIS');
     });
     console.log('✅ [UPAO-6 | Extra] Formatos SUNARP/MTC y Placa Extranjera en UI Playwright verificados.');
 

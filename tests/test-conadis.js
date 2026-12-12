@@ -144,7 +144,36 @@ const { assert, iniciarEntorno } = require('./historias/_helper');
     assert.strictEqual(estadia.codigoConadis, 'RD 390');
     assert.strictEqual(estadia.verificadoPor, 'recepcion');
 
-    console.log('✅ [CONADIS] Declaración, verificación física y trazabilidad correctas');
+    const rMotoConadis = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: `77${suf.slice(-2)}-CD`,
+        tipo: 'moto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-392',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rMotoConadis.status, 201, `Moto con espacio accesible CONADIS falló: ${JSON.stringify(rMotoConadis.data)}`);
+    env.limpiar.estadiaIds.push(rMotoConadis.data.id);
+
+    const rCupoLleno = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: `88${suf.slice(-2)}-EF`,
+        tipo: 'moto',
+        esPreferencial: true,
+        dniConadis: '73021936',
+        codigoConadis: 'RD-393',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rCupoLleno.status, 409, 'Cuando el cupo accesible compartido está lleno debe rechazar tanto auto como moto');
+
+    console.log('✅ [CONADIS] Declaración, verificación física y trazabilidad compartida (Auto/Moto) correctas');
   } finally {
     await env.cerrar();
   }

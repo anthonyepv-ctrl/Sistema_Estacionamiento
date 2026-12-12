@@ -31,7 +31,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rIng = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: `TFA-${suf.slice(1)}`, tipo: 'auto' }) });
     assert.strictEqual(rIng.status, 201);
     env.limpiar.estadiaIds.push(rIng.data.id);
-    const rSal = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIng.data.id, metodoPago: 'POS' }) });
+    const rSal = await env.req('/api/salidas', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ estadiaId: rIng.data.id, metodoPago: 'Yape' }) });
     assert.strictEqual(rSal.status, 200);
     assert.strictEqual(Number(rSal.data.salida.monto), 3.25, 'La salida electrónica debe aplicar el monto exacto de la tarifa recién actualizada');
 

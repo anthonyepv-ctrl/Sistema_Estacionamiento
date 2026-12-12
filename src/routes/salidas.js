@@ -6,7 +6,7 @@ const { parsearIdEntero, esDniValido, esRucValido } = require('../utils/validaci
 
 const router = express.Router();
 
-const METODOS_PERMITIDOS = ['Efectivo', 'Yape', 'POS'];
+const METODOS_PERMITIDOS = ['Efectivo', 'Yape'];
 const METODO_MIXTO = 'Mixto';
 const VERIFICACIONES_PERMITIDAS = ['TICKET', 'SIN_TICKET_DNI'];
 const CORTESIA_MAX_MS = 5 * 60 * 1000;
@@ -367,7 +367,7 @@ router.post('/', async (req, res) => {
 
     if (montoEfectivoTotal >= 2000) {
       return res.status(400).json({
-        error: 'Por Ley N.° 28194 (Bancarización), montos iguales o mayores a S/ 2,000.00 deben cobrarse mediante Yape o POS, no en Efectivo.'
+        error: 'Por Ley N.° 28194 (Bancarización), montos iguales o mayores a S/ 2,000.00 deben cobrarse mediante Yape, no en Efectivo.'
       });
     }
 

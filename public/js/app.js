@@ -1191,13 +1191,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let tipoIngresoEditadoManual = false;
 
   function sincronizarPreferencialConTipo() {
-    if (grupoPreferencialIngreso && checkPreferencialIngreso) {
-      const esAuto = selectTipoIngreso.value === 'auto';
-      grupoPreferencialIngreso.classList.toggle('hidden', !esAuto);
-      if (!esAuto) {
-        checkPreferencialIngreso.checked = false;
-        sincronizarConadisIngreso();
-      }
+    if (grupoPreferencialIngreso) {
+      grupoPreferencialIngreso.classList.remove('hidden');
     }
   }
 
@@ -1633,7 +1628,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? window.reservasModulo.obtenerReservaDetectadaIngreso()
         : null;
 
-      if (reservaActiva && reservaActiva.esPreferencial && tipo === 'auto') {
+      if (reservaActiva && reservaActiva.esPreferencial) {
         if (checkPreferencialIngreso && !checkPreferencialIngreso.checked) {
           checkPreferencialIngreso.checked = true;
           sincronizarConadisIngreso();
@@ -1647,8 +1642,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const esPreferencial = Boolean(
-        (checkPreferencialIngreso?.checked && tipo === 'auto')
-        || (reservaActiva?.esPreferencial && tipo === 'auto')
+        checkPreferencialIngreso?.checked
+        || reservaActiva?.esPreferencial
       );
       const datosConadis = esPreferencial ? validarConadisIngreso() : null;
       if (esPreferencial && !datosConadis) {

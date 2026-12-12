@@ -290,9 +290,8 @@
     const idSel = Number(selectReserva.value);
     const veh = vehiculosConductor.find((v) => v.id === idSel);
     if (grupoPref) {
-      const esAuto = Boolean(veh && veh.tipoCodigo === 'auto');
-      grupoPref.classList.toggle('hidden', !esAuto);
-      if (!esAuto && chkPref) chkPref.checked = false;
+      grupoPref.classList.toggle('hidden', !veh);
+      if (!veh && chkPref) chkPref.checked = false;
       sincronizarConadisReserva();
     }
     if (!veh || veh.precioAdelanto === null || veh.precioAdelanto === undefined) {
@@ -334,7 +333,7 @@
 
     const esAuto = veh.tipoCodigo === 'auto';
     const chkPref = document.getElementById('check-reserva-preferencial');
-    const esPreferencial = esAuto && Boolean(chkPref && chkPref.checked);
+    const esPreferencial = Boolean(chkPref && chkPref.checked);
     const reservaVigente = reservasConductorActuales.find((r) => {
       if (!r || String(r.estado).toUpperCase() !== 'VIGENTE') return false;
       return String(r.placa || '').toUpperCase() === String(veh.placa || '').toUpperCase();
@@ -348,14 +347,16 @@
       const discLib = Number(disponibilidadReservaActual.discapacidad?.disponibles ?? 0);
       const motosLib = Number(disponibilidadReservaActual.motos?.disponibles ?? 0);
 
-      if (esAuto && esPreferencial && discLib <= 0) {
+      if (esPreferencial && discLib <= 0) {
         bloqueo = 'No hay espacios accesibles (Ley N.° 29973 / CONADIS) disponibles en este momento.';
-      } else if (esAuto && !esPreferencial && regLib <= 0) {
+      } else if (!esPreferencial && esAuto && regLib <= 0) {
         bloqueo = discLib > 0
           ? 'Los espacios regulares para autos están completos. Solo quedan cupos accesibles (CONADIS): marque la opción de espacio accesible para reservar.'
           : 'No hay cupos regulares para autos disponibles en este momento.';
-      } else if (!esAuto && motosLib <= 0) {
-        bloqueo = 'No hay cupos disponibles para motocicletas en este momento.';
+      } else if (!esPreferencial && !esAuto && motosLib <= 0) {
+        bloqueo = discLib > 0
+          ? 'Los cupos regulares para motos están completos. Solo queda el cupo accesible (CONADIS): marque la opción de espacio accesible si aplica.'
+          : 'No hay cupos disponibles para motocicletas en este momento.';
       }
     }
 
