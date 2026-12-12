@@ -1037,8 +1037,13 @@
           if (!primerError) primerError = msg;
         };
 
-        if (nombre.length < 3 || nombre.length > 100 || /[<>]/.test(nombre) || /(.)\1{4,}/i.test(nombre) || (nombre.match(/\p{L}/gu) || []).length < 2) {
-          marcarError('reg-nombre', 'feedback-reg-nombre', 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin repeticiones falsas).');
+        const resNombreReg = typeof window.validarNombrePersona === 'function'
+          ? window.validarNombrePersona(nombre, 100)
+          : (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/.test(nombre.replace(/\s+/g, ' ')) && nombre.replace(/\s+/g, ' ').length >= 2 && nombre.replace(/\s+/g, ' ').length <= 100
+            ? { ok: true, nombre: nombre.replace(/\s+/g, ' ') }
+            : { ok: false, error: 'Ingrese un nombre válido (solo letras, sin números ni símbolos).' });
+        if (!resNombreReg.ok) {
+          marcarError('reg-nombre', 'feedback-reg-nombre', resNombreReg.error);
         }
         const docValido = (typeof window.esDniValido === 'function' ? window.esDniValido(dni) : (/^\d{8}$/.test(dni) && !/^(\d)\1{7}$/.test(dni)))
           || (/^\d{9,12}$/.test(dni) && !/^(\d)\1+$/.test(dni))

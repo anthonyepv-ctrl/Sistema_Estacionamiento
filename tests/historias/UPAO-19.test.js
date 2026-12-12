@@ -59,7 +59,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2026-11-10', { headers: hdrRecep })).status, 403);
     const rCond = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U19', dni: `7191${suf}`, celular: '987654321', correo: `${uCond}@test.pe`, usuario: uCond, contrasena: 'ClaveCond19', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Diecinueve', dni: `7191${suf}`, celular: '987654321', correo: `${uCond}@test.pe`, usuario: uCond, contrasena: 'ClaveCond19', aceptoTerminos: true })
     });
     assert.strictEqual((await env.req('/api/ocupacion?fechaInicio=2026-11-01&fechaFin=2026-11-10', { headers: { Authorization: `Bearer ${rCond.data.token}` } })).status, 403);
     console.log('✅ [UPAO-19 | Caso 5] Acceso por rol no autorizado');

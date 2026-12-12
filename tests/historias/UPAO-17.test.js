@@ -59,7 +59,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual((await env.req('/api/reportes/diario', { headers: hdrRecep })).status, 403);
     const rCond = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U17', dni: `71701${suf}`, celular: '987654321', correo: `${uCond}@test.pe`, usuario: uCond, contrasena: 'ClaveCond17', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Diecisiete', dni: `71701${suf}`, celular: '987654321', correo: `${uCond}@test.pe`, usuario: uCond, contrasena: 'ClaveCond17', aceptoTerminos: true })
     });
     assert.strictEqual((await env.req('/api/reportes/diario', { headers: { Authorization: `Bearer ${rCond.data.token}` } })).status, 403);
     console.log('✅ [UPAO-17 | Caso 5] Acceso por Recepcionista o Conductor');

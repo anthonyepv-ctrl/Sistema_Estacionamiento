@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 
 const prisma = require('../config/prisma');
 const { firmarToken, autenticar, leerTokenDeCabecera, revocarToken, revocarSesionesDeUsuario } = require('../config/auth');
-const { esDocumentoIdentidadConductorValido, esCelularValido, esCorreoValido, tieneLetrasReales } = require('../utils/validaciones');
+const { esDocumentoIdentidadConductorValido, esCelularValido, esCorreoValido, validarNombrePersona } = require('../utils/validaciones');
 
 const router = express.Router();
 
@@ -32,15 +32,15 @@ router.post('/registro-conductor', async (req, res) => {
     correoLimpio = candidate;
   }
 
-  const nombreLimpio = nombre.trim();
+  const resNombre = validarNombrePersona(nombre, 100);
+  if (!resNombre.ok) {
+    return res.status(400).json({ error: resNombre.error });
+  }
+  const nombreLimpio = resNombre.nombre;
   const dniLimpio = String(dni).trim().toUpperCase();
   const celularLimpio = String(celular).trim();
   const usuarioLimpio = usuario.trim();
   const clave = contrasena;
-
-  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio) || !tieneLetrasReales(nombreLimpio, 2)) {
-    return res.status(400).json({ error: 'Ingrese su nombre completo (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).' });
-  }
   if (!esDocumentoIdentidadConductorValido(dniLimpio)) {
     return res.status(400).json({ error: 'Ingrese un documento de identidad válido (DNI de 8 dígitos, CE o Pasaporte).' });
   }

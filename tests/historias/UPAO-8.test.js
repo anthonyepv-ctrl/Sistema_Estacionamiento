@@ -21,7 +21,7 @@ const { assert, iniciarEntorno } = require('./_helper');
 
     const reg = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond Garita U8', dni: `7808${suf}`, celular: '987654321', correo: `${user}@test.pe`, usuario: user, contrasena: 'ClaveCond8', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond Garita Ocho', dni: `7808${suf}`, celular: '987654321', correo: `${user}@test.pe`, usuario: user, contrasena: 'ClaveCond8', aceptoTerminos: true })
     });
     assert.strictEqual(reg.status, 201);
     const hdrCond = { Authorization: `Bearer ${reg.data.token}` };
@@ -45,7 +45,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const b1 = await env.req(`/api/reservas?q=${codRes1}`, { headers: hdrRecep });
     const b2 = await env.req(`/api/reservas?q=${placa1.replace('-', '')}`, { headers: hdrRecep });
     const bDni = await env.req(`/api/reservas?q=7808${suf}`, { headers: hdrRecep });
-    const bNom = await env.req('/api/reservas?q=Garita%20U8', { headers: hdrRecep });
+    const bNom = await env.req('/api/reservas?q=Garita%20Ocho', { headers: hdrRecep });
     const bEst = await env.req(`/api/reservas?estado=VIGENTE&q=${codRes1}`, { headers: hdrRecep });
     assert.strictEqual(b1.data.reservas.length, 1);
     assert.strictEqual(b2.data.reservas.length, 1);

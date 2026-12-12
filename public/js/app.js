@@ -224,6 +224,18 @@
     return true;
   }
 
+  const REGEX_NOMBRE_PERSONA_UI = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/;
+
+  function validarNombrePersonaUi(valor, maxLen = 100) {
+    const error = 'Ingrese un nombre válido (solo letras, sin números ni símbolos).';
+    if (typeof valor !== 'string') return { ok: false, error };
+    const normalizado = String(valor ?? '').trim().replace(/\s+/g, ' ');
+    if (normalizado.length < 2 || normalizado.length > maxLen || !REGEX_NOMBRE_PERSONA_UI.test(normalizado)) {
+      return { ok: false, error };
+    }
+    return { ok: true, nombre: normalizado };
+  }
+
   window.normalizarPlacaMtc = normalizarPlacaMtc;
   window.inferirTipoPlacaMtc = inferirTipoPlacaMtc;
   window.esDniValido = esDniValidoUi;
@@ -233,6 +245,7 @@
   window.esCelularValido = esCelularValidoUi;
   window.esRucValido = esRucValidoUi;
   window.esCorreoValido = esCorreoValidoUi;
+  window.validarNombrePersona = validarNombrePersonaUi;
 })();
 
 document.addEventListener('DOMContentLoaded', () => {

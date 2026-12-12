@@ -32,11 +32,11 @@ const { assert, iniciarEntorno } = require('./_helper');
 
     const regA = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U21 A', dni: `7921${suf}`, celular: '987654321', correo: `${userA}@test.pe`, usuario: userA, contrasena: 'ClaveCond21', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Veintiuno A', dni: `7921${suf}`, celular: '987654321', correo: `${userA}@test.pe`, usuario: userA, contrasena: 'ClaveCond21', aceptoTerminos: true })
     });
     const regB = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U21 B', dni: `7922${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond21', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Veintiuno B', dni: `7922${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond21', aceptoTerminos: true })
     });
     const hdrA = { Authorization: `Bearer ${regA.data.token}` };
     const hdrB = { Authorization: `Bearer ${regB.data.token}` };
