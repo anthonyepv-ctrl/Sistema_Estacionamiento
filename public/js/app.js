@@ -2523,8 +2523,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (gridUsuarios) gridUsuarios.style.display = soloReclamos ? 'none' : '';
     if (tablaRec) tablaRec.style.marginTop = soloReclamos ? '0' : '24px';
     if (soloReclamos) {
-      document.querySelectorAll('.module-card.is-active').forEach((c) => c.classList.remove('is-active'));
-      cardModuloReclamos?.classList.add('is-active');
+      document.querySelectorAll('#app-sidebar .sidebar-link').forEach((b) => b.classList.remove('active'));
+      document.querySelector('#app-sidebar .sidebar-link[data-view="reclamos"]')?.classList.add('active');
     }
   }
 
