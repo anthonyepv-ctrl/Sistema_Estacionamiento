@@ -37,7 +37,9 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Complete usuario, nombre y contraseña.' });
   }
 
+  const usuarioLimpio = usuario.trim();
   const resNombre = validarNombrePersona(nombre, 100);
+  const rolFinal = typeof rol === 'string' ? rol.trim().toUpperCase() : '';
   if (!REGEX_USUARIO.test(usuarioLimpio)) {
     return res.status(400).json({ error: 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.' });
   }
