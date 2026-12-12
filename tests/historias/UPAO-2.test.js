@@ -18,7 +18,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     await env.abrirBrowser(async (page) => {
       await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
       await page.click('#btn-ir-registro-conductor');
-      await page.fill('#reg-nombre', 'Conductor UPAO2 A');
+      await page.fill('#reg-nombre', 'Conductor UPAO Dos A');
       await page.fill('#reg-dni', `7301${suf}`);
       await page.fill('#reg-celular', '987654321');
       await page.fill('#reg-correo', `${userA}@test.pe`);
@@ -97,7 +97,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     // ============================================================================
     const rRegB = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Conductor UPAO2 B', dni: `7302${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond2', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Conductor UPAO Dos B', dni: `7302${suf}`, celular: '987654322', correo: `${userB}@test.pe`, usuario: userB, contrasena: 'ClaveCond2', aceptoTerminos: true })
     });
     assert.strictEqual(rRegB.status, 201);
     const hdrB = { Authorization: `Bearer ${rRegB.data.token}` };

@@ -7,6 +7,7 @@ const {
   esCorreoValido,
   esRucValido,
   esPasaporteValido,
+  validarNombrePersona,
   tieneLetrasReales,
   obtenerAnioPeru,
   calcularFechaLimiteHabilPeru,
@@ -146,7 +147,8 @@ publicoReclamosRouter.post('/', async (req, res) => {
     ? body.nombreApoderado.trim()
     : null;
   const documentoApoderado = esMenorEdad ? normalizarDocumento(body.documentoApoderado) : null;
-  const nombreConsumidor = typeof body.nombreConsumidor === 'string' ? body.nombreConsumidor.trim() : null;
+  const resNombreCons = validarNombrePersona(body.nombreConsumidor, 120);
+  const nombreConsumidor = resNombreCons.ok ? resNombreCons.nombre : null;
   const tipoDocumento = typeof body.tipoDocumento === 'string' ? body.tipoDocumento.trim().toUpperCase() : '';
   const numeroDocumento = normalizarDocumento(body.numeroDocumento);
   const correo = typeof body.correo === 'string' ? body.correo.trim().toLowerCase() : '';
@@ -170,8 +172,8 @@ publicoReclamosRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Ingrese un documento válido del apoderado: DNI de 8 dígitos, CE de 8 a 12 caracteres o pasaporte de 6 a 12 caracteres.' });
     }
   }
-  if (!esNombreConsumidorValido(nombreConsumidor, 3, 120)) {
-    return res.status(400).json({ error: 'Ingrese el nombre completo del consumidor (3 a 120 caracteres, solo letras y espacios, sin números).' });
+  if (!resNombreCons.ok) {
+    return res.status(400).json({ error: resNombreCons.error });
   }
   if (!['DNI', 'CE', 'RUC', 'PASAPORTE'].includes(tipoDocumento)) {
     return res.status(400).json({ error: 'Tipo de documento inválido (DNI, CE, RUC o PASAPORTE).' });
@@ -209,9 +211,10 @@ publicoReclamosRouter.post('/', async (req, res) => {
 
   let montoReclamado = null;
   if (body.montoReclamado !== undefined && body.montoReclamado !== null && String(body.montoReclamado).trim() !== '') {
-    const num = Number(body.montoReclamado);
-    if (!Number.isFinite(num) || num < 0 || num > 99999) {
-      return res.status(400).json({ error: 'El monto reclamado debe estar entre 0.00 y 99999.00.' });
+    const rawMonto = String(body.montoReclamado).trim();
+    const num = typeof body.montoReclamado === 'boolean' || typeof body.montoReclamado === 'object' ? NaN : Number(rawMonto);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(rawMonto) || !Number.isFinite(num) || num <= 0 || num > 99999.99) {
+      return res.status(400).json({ error: 'El monto reclamado debe ser un número positivo de hasta S/ 99,999.99 con máximo dos decimales.' });
     }
     montoReclamado = Number(num.toFixed(2));
   }

@@ -18,7 +18,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rCreate = await env.req('/api/usuarios', {
       method: 'POST',
       headers: hdrDueno,
-      body: JSON.stringify({ nombre: 'Personal U3', usuario: userRec, rol: 'RECEPCIONISTA', contrasena: 'ClaveInit1' })
+      body: JSON.stringify({ nombre: 'Personal U Tres', usuario: userRec, rol: 'RECEPCIONISTA', contrasena: 'ClaveInit1' })
     });
     assert.strictEqual(rCreate.status, 201);
     const idRec = rCreate.data.usuario.id;
@@ -44,12 +44,12 @@ const { assert, iniciarEntorno } = require('./_helper');
       const fila = page.locator(`#tbody-usuarios-admin tr:has-text("${userRec}")`);
       await fila.locator('.btn-editar-usuario').click();
       await page.waitForFunction(() => !document.getElementById('modal-editar-usuario').classList.contains('hidden'));
-      await page.fill('#edit-usr-nombre', 'Personal U3 Editado');
+      await page.fill('#edit-usr-nombre', 'Personal U Tres Editado');
       await page.fill('#edit-usr-password', 'ClaveEdit9');
       await page.click('#btn-guardar-edit-usr');
       await page.waitForFunction(() => document.getElementById('modal-editar-usuario').classList.contains('hidden'));
       await page.waitForFunction(
-        (u) => document.getElementById('tbody-usuarios-admin')?.textContent?.includes('Personal U3 Editado') && document.getElementById('tbody-usuarios-admin')?.textContent?.includes(u),
+        (u) => document.getElementById('tbody-usuarios-admin')?.textContent?.includes('Personal U Tres Editado') && document.getElementById('tbody-usuarios-admin')?.textContent?.includes(u),
         userRec
       );
     });
@@ -89,7 +89,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     assert.strictEqual((await env.req('/api/usuarios', { headers: hdrRecep })).status, 403);
     const rCond = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U3', dni: `7331${suf}`, celular: '987654321', correo: `${userCond}@test.pe`, usuario: userCond, contrasena: 'ClaveCond3', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Tres', dni: `7331${suf}`, celular: '987654321', correo: `${userCond}@test.pe`, usuario: userCond, contrasena: 'ClaveCond3', aceptoTerminos: true })
     });
     assert.strictEqual((await env.req('/api/usuarios', { headers: { Authorization: `Bearer ${rCond.data.token}` } })).status, 403);
     console.log('✅ [UPAO-3 | Caso 6] Acceso por Recepcionista o Conductor');

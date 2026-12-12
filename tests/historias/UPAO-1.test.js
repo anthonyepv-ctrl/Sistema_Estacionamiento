@@ -20,7 +20,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rCreate = await env.req('/api/usuarios', {
       method: 'POST',
       headers: hdrDueno,
-      body: JSON.stringify({ nombre: 'Rec UPAO1', usuario: userRec, rol: 'RECEPCIONISTA', contrasena: 'ClaveInit1' })
+      body: JSON.stringify({ nombre: 'Rec UPAO Uno', usuario: userRec, rol: 'RECEPCIONISTA', contrasena: 'ClaveInit1' })
     });
     assert.strictEqual(rCreate.status, 201);
     const idRec = rCreate.data.usuario.id;
@@ -32,7 +32,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rCond = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
       body: JSON.stringify({
-        nombre: 'Cond UPAO1',
+        nombre: 'Cond UPAO Uno',
         dni: `7101${suf}`,
         celular: '987654321',
         correo: `${userCond}@test.pe`,

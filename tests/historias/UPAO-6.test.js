@@ -176,7 +176,7 @@ const { assert, iniciarEntorno } = require('./_helper');
     });
     const regC = await env.req('/api/auth/registro-conductor', {
       method: 'POST',
-      body: JSON.stringify({ nombre: 'Cond U6', dni: `76010${suf}`, celular: '987654321', correo: `${userRes}@test.pe`, usuario: userRes, contrasena: 'ClaveCond6', aceptoTerminos: true })
+      body: JSON.stringify({ nombre: 'Cond U Seis', dni: `76010${suf}`, celular: '987654321', correo: `${userRes}@test.pe`, usuario: userRes, contrasena: 'ClaveCond6', aceptoTerminos: true })
     });
     const hdrCond = { Authorization: `Bearer ${regC.data.token}` };
     const vehRes = (await env.req('/api/conductor/vehiculos', { method: 'POST', headers: hdrCond, body: JSON.stringify({ placa: placaRes, tipo: 'auto' }) })).data;

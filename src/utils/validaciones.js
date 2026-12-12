@@ -192,6 +192,20 @@ function esDocumentoIdentidadConductorValido(documento) {
   return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,12}$/.test(valor) && !/^([A-Z0-9])\1+$/.test(valor);
 }
 
+const REGEX_NOMBRE_PERSONA = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/;
+
+function validarNombrePersona(valor, maxLen = 100) {
+  const error = 'Ingrese un nombre válido (solo letras, sin números ni símbolos).';
+  if (typeof valor !== 'string') {
+    return { ok: false, error };
+  }
+  const normalizado = String(valor ?? '').trim().replace(/\s+/g, ' ');
+  if (normalizado.length < 2 || normalizado.length > maxLen || !REGEX_NOMBRE_PERSONA.test(normalizado)) {
+    return { ok: false, error };
+  }
+  return { ok: true, nombre: normalizado };
+}
+
 function tieneLetrasReales(texto, minimoLetras = 2) {
   const valor = String(texto || '').trim();
   if (!valor) return false;
@@ -310,6 +324,7 @@ module.exports = {
   esRucValido,
   esPasaporteValido,
   esDocumentoIdentidadConductorValido,
+  validarNombrePersona,
   tieneLetrasReales,
   obtenerFechaLimaISO,
   obtenerAnioPeru,

@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/prisma');
-const { parsearIdEntero, tieneLetrasReales, esCelularValido, esCorreoValido } = require('../utils/validaciones');
+const { parsearIdEntero, validarNombrePersona, esCelularValido, esCorreoValido } = require('../utils/validaciones');
 const { firmarToken, revocarSesionesDeUsuario } = require('../config/auth');
 
 const router = express.Router();
@@ -37,16 +37,14 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Complete usuario, nombre y contraseña.' });
   }
 
-  const usuarioLimpio = usuario.trim();
-  const nombreLimpio = nombre.trim();
-  const rolFinal = typeof rol === 'string' ? rol.trim().toUpperCase() : '';
-
+  const resNombre = validarNombrePersona(nombre, 100);
   if (!REGEX_USUARIO.test(usuarioLimpio)) {
     return res.status(400).json({ error: 'El usuario debe tener entre 4 y 50 caracteres alfanuméricos.' });
   }
-  if (nombreLimpio.length < 3 || nombreLimpio.length > 100 || /[<>]/.test(nombreLimpio) || !tieneLetrasReales(nombreLimpio, 2)) {
-    return res.status(400).json({ error: 'Ingrese un nombre válido (3 a 100 caracteres, mínimo 2 letras y sin símbolos < ni >).' });
+  if (!resNombre.ok) {
+    return res.status(400).json({ error: resNombre.error });
   }
+  const nombreLimpio = resNombre.nombre;
   if (contrasena.length < 6 || contrasena.length > 72 || /\s/.test(contrasena)) {
     return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 72 caracteres sin espacios.' });
   }
@@ -132,10 +130,11 @@ router.put('/:id', async (req, res) => {
 
     const data = {};
     if (nombre !== undefined) {
-      if (typeof nombre !== 'string' || nombre.trim().length < 3 || nombre.trim().length > 100 || /[<>]/.test(nombre) || !tieneLetrasReales(nombre, 2)) {
-        return res.status(400).json({ error: 'Nombre inválido (3 a 100 caracteres, mínimo 2 letras).' });
+      const resNombre = validarNombrePersona(nombre, 100);
+      if (!resNombre.ok) {
+        return res.status(400).json({ error: resNombre.error });
       }
-      data.nombre = nombre.trim();
+      data.nombre = resNombre.nombre;
     }
 
     if (rol !== undefined) {

@@ -692,9 +692,7 @@ router.get('/exportar', async (req, res) => {
     let totalGeneral = 0;
     let totalEfectivo = 0;
     let totalYape = 0;
-    let totalPos = 0;
-    let totalCulqi = 0;
-    let totalOtros = 0;
+    const otrosMetodosMap = new Map();
 
     for (const pago of pagos) {
       const monto = redondear(pago.monto);
@@ -703,17 +701,17 @@ router.get('/exportar', async (req, res) => {
       totalGeneral = redondear(totalGeneral + monto);
 
       for (const parte of desglose.partes) {
-        const metodoParte = normalizarMetodo(parte.metodo).toLowerCase();
+        const metodoOriginal = normalizarMetodo(parte.metodo);
+        const metodoParte = metodoOriginal.toLowerCase();
         if (metodoParte.includes('efectivo')) {
           totalEfectivo = redondear(totalEfectivo + parte.monto);
         } else if (metodoParte.includes('yape')) {
           totalYape = redondear(totalYape + parte.monto);
-        } else if (metodoParte.includes('pos') || metodoParte.includes('tarjeta')) {
-          totalPos = redondear(totalPos + parte.monto);
-        } else if (metodoParte.includes('culqi')) {
-          totalCulqi = redondear(totalCulqi + parte.monto);
-        } else {
-          totalOtros = redondear(totalOtros + parte.monto);
+        } else if (parte.monto > 0) {
+          const clave = metodoOriginal.toUpperCase();
+          const prev = otrosMetodosMap.get(clave) || { nombre: metodoOriginal, monto: 0 };
+          prev.monto = redondear(prev.monto + parte.monto);
+          otrosMetodosMap.set(clave, prev);
         }
       }
 
@@ -729,14 +727,10 @@ router.get('/exportar', async (req, res) => {
     filas.push(['TOTAL RECAUDADO', '', '', '', formatearMoneda(totalGeneral)]);
     filas.push(['TOTAL EFECTIVO', '', '', '', formatearMoneda(totalEfectivo)]);
     filas.push(['TOTAL YAPE', '', '', '', formatearMoneda(totalYape)]);
-    if (totalPos > 0) {
-      filas.push(['TOTAL POS', '', '', '', formatearMoneda(totalPos)]);
-    }
-    if (totalCulqi > 0) {
-      filas.push(['TOTAL CULQI ONLINE', '', '', '', formatearMoneda(totalCulqi)]);
-    }
-    if (totalOtros > 0) {
-      filas.push(['TOTAL OTROS', '', '', '', formatearMoneda(totalOtros)]);
+    for (const otro of otrosMetodosMap.values()) {
+      if (otro.monto > 0) {
+        filas.push([`TOTAL ${otro.nombre.toUpperCase()}`, '', '', '', formatearMoneda(otro.monto)]);
+      }
     }
     filas.push(['TOTAL VEHÍCULOS ATENDIDOS', '', '', '', String(pagos.length)]);
 
