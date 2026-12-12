@@ -2521,7 +2521,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const tablaRec = document.getElementById('tabla-reclamos-admin');
     if (headerUsuarios) headerUsuarios.style.display = soloReclamos ? 'none' : '';
     if (gridUsuarios) gridUsuarios.style.display = soloReclamos ? 'none' : '';
-    if (tablaRec) tablaRec.style.marginTop = soloReclamos ? '0' : '24px';
+    if (tablaRec) {
+      tablaRec.style.display = soloReclamos ? '' : 'none';
+      tablaRec.style.marginTop = soloReclamos ? '0' : '24px';
+    }
     if (soloReclamos) {
       document.querySelectorAll('#app-sidebar .sidebar-link').forEach((b) => b.classList.remove('active'));
       document.querySelector('#app-sidebar .sidebar-link[data-view="reclamos"]')?.classList.add('active');
@@ -2549,6 +2552,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const btnVolverDesdeUsuarios = document.getElementById('btn-volver-menu-desde-usuarios');
   const tbodyUsuariosAdmin = document.getElementById('tbody-usuarios-admin');
+  const filtroUsuariosAdmin = document.getElementById('filtro-usuarios-admin');
+
+  filtroUsuariosAdmin?.addEventListener('input', () => {
+    if (!tbodyUsuariosAdmin) return;
+    const q = (filtroUsuariosAdmin.value || '').trim().toLowerCase();
+    tbodyUsuariosAdmin.querySelectorAll('tr').forEach((tr) => {
+      const texto = (tr.textContent || '').toLowerCase();
+      tr.style.display = !q || texto.includes(q) ? '' : 'none';
+    });
+  });
   const formUsuarioAdmin = document.getElementById('form-usuario-admin');
   const formCambiarContrasena = document.getElementById('form-cambiar-contrasena');
   const tbodyReclamosAdmin = document.getElementById('tbody-reclamos-admin');
