@@ -25,6 +25,12 @@ Registra la salida del vehículo, calcula la permanencia y el cobro según la ta
 | `estadiaId` | Int | Sí (o `placa`) | ID de la estadía activa a finalizar. |
 | `placa` | String | Opcional | Placa del vehículo si no se envía `estadiaId`. |
 | `metodoPago` | String | Opcional (def: `Efectivo`) | Uno de: `Efectivo`, `Yape`, `POS`. |
+| `esPreferencial` | Boolean | Opcional | Declara si el vehículo ocupó un espacio accesible. Si se omite, no se altera lo registrado al ingreso. |
+| `dniConadis` | String | Sí si `esPreferencial=true` | DNI (8 dígitos) de la persona con discapacidad. |
+| `codigoConadis` | String | Sí si `esPreferencial=true` | RUI del carné CONADIS (`RD 390` o `390`). Se normaliza a `RD 390`. |
+| `verificacionConadisFisica` | Boolean | Sí si `esPreferencial=true` | Confirma la verificación física del distintivo vehicular y del DNI. |
+
+> **CONADIS:** si `esPreferencial=true` se exige DNI, RUI y confirmación física; la estadía queda con `verificacionConadis = VERIFICADO` y `verificadoPor`. Si el ingreso había declarado espacio accesible y la salida lo niega (`esPreferencial=false`), se conserva la trazabilidad con `verificacionConadis = RECHAZADO`. Los espacios accesibles solo aplican a automóviles y camionetas.
 
 ### Response exitosa (`200 OK`)
 
@@ -40,6 +46,10 @@ Registra la salida del vehículo, calcula la permanencia y el cobro según la ta
     "tiempo": "1 h 15 min",
     "monto": 7.00,
     "metodoPago": "Efectivo",
+    "esPreferencial": false,
+    "dniConadis": null,
+    "codigoConadis": null,
+    "verificacionConadis": "NO_APLICA",
     "idPago": 4
   }
 }

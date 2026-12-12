@@ -226,6 +226,115 @@ const { assert, iniciarEntorno } = require('./_helper');
     });
     assert.strictEqual(rSinTicketOk2.status, 200, 'El mismo DNI debe poder retirar un segundo vehículo propio sin bloqueo');
     console.log('✅ [UPAO-7 | Caso 7] Verificación de ticket (rechazo falso) y protocolo Sin Ticket (DNI + TIV en múltiples autos)');
+
+    // ============================================================================
+    // CASO DE PRUEBA 8: Declaración/verificación CONADIS antes de registrar la salida
+    // ============================================================================
+    const placaConadis = `SPF-${suf}`;
+    const dniConadis = '72345678';
+    const dispConadis = (await env.req('/api/publico/disponibilidad')).data;
+    if (dispConadis.discapacidad.disponibles < 1) {
+      env.guardarCapacidad({
+        capacidadDiscapacidad: dispConadis.discapacidad.enCochera + dispConadis.discapacidad.reservasVigentes + 2
+      });
+    }
+    const rIngConadis = await env.req('/api/ingresos', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        placa: placaConadis,
+        tipo: 'auto',
+        esPreferencial: true,
+        dniConadis,
+        codigoConadis: '390',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rIngConadis.status, 201, 'Debe registrarse el ingreso en espacio accesible');
+    env.limpiar.estadiaIds.push(rIngConadis.data.id);
+
+    const activosSalida = (await env.req('/api/salidas/activos', { headers: hdrRecep })).data;
+    const activoConadis = activosSalida.find((a) => a.id === rIngConadis.data.id);
+    assert.ok(activoConadis?.esPreferencial === true, 'La lista de salida debe indicar el espacio accesible');
+    assert.strictEqual(activoConadis.codigoConadis, 'RD 390', 'La lista de salida debe devolver el RUI declarado');
+    assert.strictEqual(activoConadis.dniConadis, dniConadis, 'La lista de salida debe devolver el DNI declarado');
+
+    const rSalSinConadis = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({ estadiaId: rIngConadis.data.id, metodoPago: 'Yape', esPreferencial: true })
+    });
+    assert.strictEqual(rSalSinConadis.status, 400, 'Salida accesible sin DNI/RUI debe rechazarse');
+
+    const rSalRuiMalo = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIngConadis.data.id,
+        metodoPago: 'Yape',
+        esPreferencial: true,
+        dniConadis,
+        codigoConadis: 'RD CERO',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rSalRuiMalo.status, 400, 'RUI CONADIS inválido debe rechazarse al cerrar la salida');
+
+    const rSalSinVerificacion = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIngConadis.data.id,
+        metodoPago: 'Yape',
+        esPreferencial: true,
+        dniConadis,
+        codigoConadis: 'RD 390'
+      })
+    });
+    assert.strictEqual(rSalSinVerificacion.status, 400, 'Sin confirmación física no debe cerrarse una salida accesible');
+
+    const rSalConadisOk = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIngConadis.data.id,
+        metodoPago: 'Yape',
+        esPreferencial: true,
+        dniConadis,
+        codigoConadis: 'RD 390',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rSalConadisOk.status, 200);
+    assert.strictEqual(rSalConadisOk.data.salida.esPreferencial, true);
+    assert.strictEqual(rSalConadisOk.data.salida.dniConadis, dniConadis);
+    assert.strictEqual(rSalConadisOk.data.salida.codigoConadis, 'RD 390');
+    assert.strictEqual(rSalConadisOk.data.salida.verificacionConadis, 'VERIFICADO');
+
+    const estadiaConadisDb = await env.prisma.estadia.findUnique({ where: { id: rIngConadis.data.id } });
+    assert.strictEqual(estadiaConadisDb.verificacionConadis, 'VERIFICADO');
+    assert.strictEqual(estadiaConadisDb.dniConadis, dniConadis);
+    assert.strictEqual(estadiaConadisDb.codigoConadis, 'RD 390');
+    assert.ok(estadiaConadisDb.verificadoPor, 'Debe registrarse quién verificó el CONADIS en la salida');
+
+    const placaMoto = `SPM-${suf}1`;
+    const rIngMoto = await env.req('/api/ingresos', { method: 'POST', headers: hdrRecep, body: JSON.stringify({ placa: placaMoto, tipo: 'moto' }) });
+    assert.strictEqual(rIngMoto.status, 201);
+    env.limpiar.estadiaIds.push(rIngMoto.data.id);
+    const rSalMotoConadis = await env.req('/api/salidas', {
+      method: 'POST',
+      headers: hdrRecep,
+      body: JSON.stringify({
+        estadiaId: rIngMoto.data.id,
+        metodoPago: 'Yape',
+        esPreferencial: true,
+        dniConadis,
+        codigoConadis: 'RD 390',
+        verificacionConadisFisica: true
+      })
+    });
+    assert.strictEqual(rSalMotoConadis.status, 400, 'Los espacios accesibles CONADIS aplican solo a autos');
+    console.log('✅ [UPAO-7 | Caso 8] Declaración y verificación CONADIS al registrar la salida');
   } finally {
     await env.cerrar();
   }

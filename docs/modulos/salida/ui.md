@@ -15,6 +15,7 @@ Pantalla de registro de salida y cobro para el recepcionista, implementada en `p
 - **Selección:** al elegir un vehículo se calcula automáticamente el tiempo transcurrido (hora actual − hora de ingreso) y el monto con la regla de la fracción **(A)** del análisis: `monto = horas × precio_hora + precio_fraccion (si hay fracción iniciada)`.
 - **Teclado:** `ENTER` selecciona el primer resultado; `ESC` limpia búsqueda y selección (lineamiento First-Keypad).
 - **Estados del botón:** `Loading` + `Disabled` con anti-debounce al confirmar.
+- **Espacio accesible (CONADIS):** antes de registrar la salida se declara si el vehículo ocupó un espacio accesible. Si la respuesta es **Sí**, se exigen el DNI de la persona con discapacidad, el RUI del carné (`RD 390` o `390`) y la confirmación de verificación física del distintivo y del DNI. Si el vehículo ya venía marcado como accesible desde el ingreso, los datos se precargan y se avisa que deben verificarse otra vez. La condición se guarda en la estadía y se imprime en la constancia de salida; no modifica el monto. Los espacios accesibles solo aplican a automóviles y camionetas.
 
 ## Archivos
 

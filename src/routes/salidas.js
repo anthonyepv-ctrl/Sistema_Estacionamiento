@@ -3,6 +3,7 @@ const express = require('express');
 const prisma = require('../config/prisma');
 const { posiblesPlacas } = require('../utils/placas');
 const { parsearIdEntero, esDniValido, esRucValido } = require('../utils/validaciones');
+const { validarDatosConadis, ESTADOS_VERIFICACION_CONADIS } = require('../utils/conadis');
 
 const router = express.Router();
 
@@ -68,7 +69,11 @@ router.get('/activos', async (req, res) => {
         codigoReserva: estadia.reserva ? estadia.reserva.codigo : null,
         idUsuarioIngreso: estadia.idUsuario,
         usuarioIngreso: estadia.usuario ? estadia.usuario.nombre : null,
-        rolUsuarioIngreso: estadia.usuario ? estadia.usuario.rol : null
+        rolUsuarioIngreso: estadia.usuario ? estadia.usuario.rol : null,
+        esPreferencial: Boolean(estadia.esPreferencial),
+        dniConadis: estadia.dniConadis ?? null,
+        codigoConadis: estadia.codigoConadis ?? null,
+        verificacionConadis: estadia.verificacionConadis || 'NO_APLICA'
       }))
     );
   } catch (error) {
@@ -107,11 +112,42 @@ router.post('/', async (req, res) => {
     verificacionSalida,
     dniRetiro,
     tivVerificada,
-    documentoComprobante
+    documentoComprobante,
+    esPreferencial,
+    dniConadis,
+    codigoConadis,
+    verificacionConadisFisica
   } = req.body || {};
 
   if (typeof esCortesia !== 'boolean') {
     return res.status(400).json({ error: 'El indicador de salida de cortesía debe ser verdadero o falso.' });
+  }
+
+  if (esPreferencial !== undefined && typeof esPreferencial !== 'boolean') {
+    return res.status(400).json({ error: 'El indicador de espacio accesible (CONADIS) debe ser verdadero o falso.' });
+  }
+
+  let conadisSolicitado = null;
+  if (esPreferencial === true) {
+    if (verificacionConadisFisica !== true) {
+      return res.status(400).json({
+        error: 'Para cerrar una estadía en espacio accesible debe confirmar la verificación física del distintivo vehicular CONADIS y del DNI de la persona con discapacidad.'
+      });
+    }
+    const validacionConadis = validarDatosConadis({ dniConadis, codigoConadis });
+    if (!validacionConadis.ok) {
+      return res.status(400).json({ error: validacionConadis.error });
+    }
+    conadisSolicitado = {
+      esPreferencial: true,
+      dniConadis: validacionConadis.dni,
+      codigoConadis: validacionConadis.codigo,
+      verificacionConadis: ESTADOS_VERIFICACION_CONADIS.VERIFICADO,
+      verificadoPor: req.sesion.usuario || req.sesion.nombre || null,
+      fechaVerificacion: new Date()
+    };
+  } else if (esPreferencial === false) {
+    conadisSolicitado = { esPreferencial: false };
   }
 
   const verificacionEnviada = typeof verificacionSalida === 'string' && verificacionSalida.trim() !== '';
@@ -216,6 +252,43 @@ router.post('/', async (req, res) => {
       return res.status(404).json({ error: 'No se encontró una estadía activa para el vehículo especificado.' });
     }
 
+    let datosConadisSalida = null;
+    if (conadisSolicitado) {
+      if (conadisSolicitado.esPreferencial) {
+        if (/moto/i.test(estadia.tipoVehiculo.nombre)) {
+          return res.status(400).json({
+            error: 'Los espacios accesibles (Ley N.° 29973 / CONADIS) aplican solo a automóviles y camionetas.'
+          });
+        }
+        datosConadisSalida = conadisSolicitado;
+      } else if (estadia.esPreferencial) {
+        // El vehículo había sido declarado en espacio accesible al ingreso y en la
+        // salida no se pudo acreditar la condición: se conserva la trazabilidad.
+        datosConadisSalida = {
+          esPreferencial: false,
+          verificacionConadis: ESTADOS_VERIFICACION_CONADIS.RECHAZADO,
+          verificadoPor: req.sesion.usuario || req.sesion.nombre || null,
+          fechaVerificacion: new Date()
+        };
+      } else {
+        datosConadisSalida = {
+          esPreferencial: false,
+          dniConadis: null,
+          codigoConadis: null,
+          verificacionConadis: ESTADOS_VERIFICACION_CONADIS.NO_APLICA,
+          verificadoPor: null,
+          fechaVerificacion: null
+        };
+      }
+    }
+
+    const conadisFinal = datosConadisSalida || {
+      esPreferencial: Boolean(estadia.esPreferencial),
+      dniConadis: estadia.dniConadis ?? null,
+      codigoConadis: estadia.codigoConadis ?? null,
+      verificacionConadis: estadia.verificacionConadis || 'NO_APLICA'
+    };
+
     if (verificacionEnviada && verificacionNorm === 'TICKET' && estadia.codigoTicket) {
       if (!ticketIngresado) {
         return res.status(400).json({
@@ -256,7 +329,8 @@ router.post('/', async (req, res) => {
           horaSalida,
           verificacionSalida: verificacionNorm,
           dniRetiro: dniRetiroLimpio,
-          nota: notaCortesia
+          nota: notaCortesia,
+          ...(datosConadisSalida || {})
         }
       });
 
@@ -287,6 +361,10 @@ router.post('/', async (req, res) => {
           metodoPago: 'Cortesía (≤ 5 min)',
           esCortesia: true,
           motivoCortesia: motivoCortesiaLimpio,
+          esPreferencial: conadisFinal.esPreferencial,
+          dniConadis: conadisFinal.dniConadis,
+          codigoConadis: conadisFinal.codigoConadis,
+          verificacionConadis: conadisFinal.verificacionConadis,
           idPago: null
         }
       });
@@ -392,7 +470,8 @@ router.post('/', async (req, res) => {
         data: {
           horaSalida,
           verificacionSalida: verificacionNorm,
-          dniRetiro: dniRetiroLimpio
+          dniRetiro: dniRetiroLimpio,
+          ...(datosConadisSalida || {})
         }
       });
 
@@ -450,6 +529,10 @@ router.post('/', async (req, res) => {
         monto: cobro.monto,
         metodoPago: nombreMetodoLegible,
         ...(desglosePago ? { desglosePago } : {}),
+        esPreferencial: conadisFinal.esPreferencial,
+        dniConadis: conadisFinal.dniConadis,
+        codigoConadis: conadisFinal.codigoConadis,
+        verificacionConadis: conadisFinal.verificacionConadis,
         idPago: resultado.nuevoPago.id
       }
     });

@@ -257,7 +257,11 @@ router.get('/activos', async (req, res) => {
         nota: estadia.nota ?? null,
         idUsuarioIngreso: estadia.idUsuario,
         usuarioIngreso: estadia.usuario ? estadia.usuario.nombre : null,
-        rolUsuarioIngreso: estadia.usuario ? estadia.usuario.rol : null
+        rolUsuarioIngreso: estadia.usuario ? estadia.usuario.rol : null,
+        esPreferencial: Boolean(estadia.esPreferencial),
+        dniConadis: estadia.dniConadis ?? null,
+        codigoConadis: estadia.codigoConadis ?? null,
+        verificacionConadis: estadia.verificacionConadis || 'NO_APLICA'
       }))
     );
   } catch (error) {

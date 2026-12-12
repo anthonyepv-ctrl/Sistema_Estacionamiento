@@ -1583,11 +1583,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const docComprobanteTxt = salida.documentoComprobante
       ? `<div><strong>Doc. Cliente (SUNAT):</strong> <span class="mono">${esc(salida.documentoComprobante)}</span></div>`
       : '';
+    const conadisTxt = salida.esPreferencial
+      ? `Espacio accesible CONADIS · DNI ${salida.dniConadis || '—'} · RUI ${salida.codigoConadis || '—'} (verificado en garita)`
+      : (salida.verificacionConadis === 'RECHAZADO'
+        ? 'Espacio accesible no acreditado en la salida: se registró como espacio regular.'
+        : '');
     det.innerHTML = `
       <div><strong>Cochera SP</strong> · RUC 10607991664 · Av. América Sur 3145, Trujillo</div>
       <div><strong>Placa:</strong> <span class="mono">${esc(salida.placa)}</span> · <strong>Método:</strong> ${esc(salida.metodoPago)}</div>
       ${docComprobanteTxt}
       <div><strong>Verificación:</strong> <span class="mono">${esc(verificacionTxt)}</span></div>
+      ${conadisTxt ? `<div><strong>Accesibilidad:</strong> <span class="mono">${esc(conadisTxt)}</span></div>` : ''}
       ${ingresoTxt && salidaTxt ? `<div><strong>Ingreso:</strong> <span class="mono">${esc(ingresoTxt)}</span> · <strong>Salida:</strong> <span class="mono">${esc(salidaTxt)}</span></div>` : ''}
       <div><strong>Permanencia:</strong> ${esc(permanenciaTxt)} · <strong>Total pagado:</strong> S/ ${esc(monto)}${adelanto > 0 ? ` (Adelanto descontado: S/ ${esc(adelanto.toFixed(2))})` : ''}${redondeoBcrp > 0 ? ` · Redondeo BCRP: -S/ ${esc(redondeoBcrp.toFixed(2))}` : ''}</div>
       ${saldoAFavor > 0 ? `<div style="margin-top:4px;color:#065F46;"><strong>Saldo a favor del cliente (devolución en garita):</strong> S/ ${esc(saldoAFavor.toFixed(2))}</div>` : ''}
@@ -1762,6 +1768,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const badgeCortesiaRestante = document.getElementById('badge-cortesia-restante');
   const selectMotivoCortesia = document.getElementById('select-motivo-cortesia');
   const btnSalidaCortesia = document.getElementById('btn-salida-cortesia');
+  const selectEspacioAccesibleSalida = document.getElementById('select-espacio-accesible-salida');
+  const grupoConadisSalida = document.getElementById('grupo-conadis-salida');
+  const avisoConadisIngreso = document.getElementById('aviso-conadis-ingreso');
+  const inputDniConadisSalida = document.getElementById('input-dni-conadis-salida');
+  const inputCodigoConadisSalida = document.getElementById('input-codigo-conadis-salida');
+  const checkVerificacionConadisSalida = document.getElementById('check-verificacion-conadis-salida');
 
   let activos = [];
   let tarifasSalida = [];
@@ -1881,7 +1893,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ${window.escaparHtml(a.placa)}
           ${a.codigoTicket ? `<div style="font-size: 11px; color: #1E3A8A; font-weight: 600;">${window.escaparHtml(a.codigoTicket)}</div>` : ''}
         </td>
-        <td>${window.escaparHtml(a.tipo)}</td>
+        <td>${window.escaparHtml(a.tipo)}${a.esPreferencial ? ' <span class="badge badge-primary" style="font-size: 10px;">Accesible</span>' : ''}</td>
         <td class="mono">${window.escaparHtml(formatearHora(a.horaIngreso))}</td>
         <td>
           <button type="button" class="btn btn-secondary btn-sm btn-seleccionar-activo" data-id="${Number(a.id)}">
@@ -2005,6 +2017,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (avisoTopeEfectivo) avisoTopeEfectivo.classList.add('hidden');
       resetearPagoMixto();
       resetearVerificacionSalida();
+      resetearConadisSalida();
       return;
     }
 
@@ -2128,6 +2141,87 @@ document.addEventListener('DOMContentLoaded', () => {
     if (selectMetodoPago) selectMetodoPago.focus();
   }
 
+  function actualizarControlesConadisSalida() {
+    const esAccesible = selectEspacioAccesibleSalida?.value === 'SI';
+    if (grupoConadisSalida) grupoConadisSalida.classList.toggle('hidden', !esAccesible);
+    if (!esAccesible) {
+      if (inputDniConadisSalida) inputDniConadisSalida.value = '';
+      if (inputCodigoConadisSalida) inputCodigoConadisSalida.value = '';
+      if (checkVerificacionConadisSalida) checkVerificacionConadisSalida.checked = false;
+      if (avisoConadisIngreso) avisoConadisIngreso.classList.add('hidden');
+    }
+  }
+
+  function resetearConadisSalida() {
+    if (selectEspacioAccesibleSalida) selectEspacioAccesibleSalida.value = 'NO';
+    if (inputDniConadisSalida) inputDniConadisSalida.value = '';
+    if (inputCodigoConadisSalida) inputCodigoConadisSalida.value = '';
+    if (checkVerificacionConadisSalida) checkVerificacionConadisSalida.checked = false;
+    if (avisoConadisIngreso) avisoConadisIngreso.classList.add('hidden');
+    actualizarControlesConadisSalida();
+  }
+
+  function precargarConadisDesdeActivo(activo) {
+    if (!activo || !activo.esPreferencial) return;
+    if (selectEspacioAccesibleSalida) selectEspacioAccesibleSalida.value = 'SI';
+    if (inputDniConadisSalida) inputDniConadisSalida.value = activo.dniConadis || '';
+    if (inputCodigoConadisSalida) inputCodigoConadisSalida.value = activo.codigoConadis || '';
+    if (checkVerificacionConadisSalida) checkVerificacionConadisSalida.checked = false;
+    if (avisoConadisIngreso) {
+      avisoConadisIngreso.textContent = 'Este vehículo fue registrado al ingreso en un espacio accesible. Verifique nuevamente el distintivo y el DNI antes de cerrar la salida.';
+      avisoConadisIngreso.classList.remove('hidden');
+    }
+    actualizarControlesConadisSalida();
+  }
+
+  function construirPayloadConadisSalida() {
+    const esAccesible = selectEspacioAccesibleSalida?.value === 'SI';
+    if (!esAccesible) return { esPreferencial: false };
+
+    const dni = (inputDniConadisSalida?.value || '').trim().replace(/\D/g, '');
+    if (!window.esDniValido(dni)) {
+      mostrarToast('Ingrese el DNI válido (8 dígitos) de la persona con discapacidad.', true);
+      inputDniConadisSalida?.focus();
+      return null;
+    }
+
+    const codigoRaw = (inputCodigoConadisSalida?.value || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const matchRui = codigoRaw.match(/^(?:RD[\s.:-]*)?(\d{1,10})$/);
+    const numeroRui = matchRui ? matchRui[1].replace(/^0+/, '') : '';
+    if (!numeroRui) {
+      mostrarToast('Ingrese el RUI del carné CONADIS (ej. RD 390 o 390). No se aceptan letras distintas de RD ni el número 0.', true);
+      inputCodigoConadisSalida?.focus();
+      return null;
+    }
+
+    if (!checkVerificacionConadisSalida?.checked) {
+      mostrarToast('Confirme haber verificado físicamente el distintivo vehicular CONADIS y el DNI de la persona con discapacidad.', true);
+      checkVerificacionConadisSalida?.focus();
+      return null;
+    }
+
+    return {
+      esPreferencial: true,
+      dniConadis: dni,
+      codigoConadis: `RD ${numeroRui}`,
+      verificacionConadisFisica: true
+    };
+  }
+
+  if (selectEspacioAccesibleSalida) {
+    selectEspacioAccesibleSalida.addEventListener('change', actualizarControlesConadisSalida);
+  }
+  if (inputDniConadisSalida) {
+    inputDniConadisSalida.addEventListener('input', () => {
+      inputDniConadisSalida.value = inputDniConadisSalida.value.replace(/\D/g, '').slice(0, 8);
+    });
+  }
+  if (inputCodigoConadisSalida) {
+    inputCodigoConadisSalida.addEventListener('input', () => {
+      inputCodigoConadisSalida.value = inputCodigoConadisSalida.value.toUpperCase();
+    });
+  }
+
   function actualizarControlesVerificacionSalida() {
     const modo = selectVerificacionSalida?.value || 'TICKET';
     const sinTicket = modo === 'SIN_TICKET_DNI';
@@ -2192,6 +2286,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     activoSeleccionado = activo;
     resetearVerificacionSalida();
+    resetearConadisSalida();
+    precargarConadisDesdeActivo(activo);
 
     tablaActivosBody?.querySelectorAll('.fila-activo').forEach((fila) => {
       fila.classList.toggle('seleccionada', fila.getAttribute('data-id') === String(id));
@@ -2287,11 +2383,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const datosVerif = construirPayloadVerificacionSalida();
       if (!datosVerif) return;
 
+      const datosConadis = construirPayloadConadisSalida();
+      if (!datosConadis) return;
+
       const metodo = selectMetodoPago?.value || 'Efectivo';
       const payloadCobro = {
         estadiaId: activoSeleccionado.id,
         metodoPago: metodo,
-        ...datosVerif
+        ...datosVerif,
+        ...datosConadis
       };
 
       if (pagoMixtoActivo && saldoNetoExactoActual > 0) {
@@ -2361,6 +2461,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const datosVerif = construirPayloadVerificacionSalida();
       if (!datosVerif) return;
 
+      const datosConadis = construirPayloadConadisSalida();
+      if (!datosConadis) return;
+
       const motivoCortesia = (selectMotivoCortesia?.value || '').trim();
       if (!motivoCortesia) {
         mostrarToast('Seleccione el motivo de la salida de cortesía.', true);
@@ -2379,7 +2482,8 @@ document.addEventListener('DOMContentLoaded', () => {
             estadiaId: activoSeleccionado.id,
             esCortesia: true,
             motivoCortesia,
-            ...datosVerif
+            ...datosVerif,
+            ...datosConadis
           })
         });
 

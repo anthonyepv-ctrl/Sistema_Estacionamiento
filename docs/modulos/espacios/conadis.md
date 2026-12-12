@@ -77,6 +77,14 @@ Consulta oficial para el ciudadano: <https://sirnpdpide.conadisperu.gob.pe/>
 - Se prellenan el DNI y el RUI declarados; el recepcionista debe confirmar la verificación física y puede corregir los datos para que coincidan con el documento presentado.
 - `POST /api/reservas/:id/confirmar` exige que los datos coincidan con la reserva y registra la verificación en la reserva y en la estadía.
 
+### Registro de salida (UPAO-7)
+
+- Antes de cerrar la estadía, el módulo de salida declara si el vehículo ocupó un espacio accesible.
+- Si la respuesta es **Sí**, `POST /api/salidas` exige DNI, RUI y confirmación de verificación física, y actualiza la estadía con `esPreferencial`, `dniConadis`, `codigoConadis`, `verificacionConadis = VERIFICADO`, `verificadoPor` y `fechaVerificacion`.
+- Si la estadía había sido declarada accesible al ingreso y en la salida no se acredita la condición, queda `verificacionConadis = RECHAZADO` para conservar la trazabilidad.
+- La constancia de salida muestra la condición de accesibilidad, el DNI y el RUI verificados.
+- La condición CONADIS no altera el monto: se cobra la tarifa vigente del tipo de vehículo.
+
 ## Modelo de datos
 
 Columnas agregadas a `estadia` y `reserva`:
