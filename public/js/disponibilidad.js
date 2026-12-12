@@ -710,7 +710,6 @@
             const arr = (Array.isArray(listaRecs) ? listaRecs : []).filter((it) => it && it.codigo !== data.reclamo.codigo);
             arr.unshift({
               codigo: data.reclamo.codigo,
-              doc: numeroDocumento,
               estado: 'PENDIENTE',
               respuesta: null,
               vistoAtendido: false
@@ -768,6 +767,7 @@
     const REGEX_CODIGO_RECLAMO = /^LR-\d{4}-\d{4,}$/;
     const REGEX_DOCUMENTO_RECLAMO = /^(?:\d{8}|\d{11}|[A-Z0-9]{6,12})$/;
     let reclamoConsultado = null;
+    let reclamoConsultadoEsCuenta = false;
     let sincronizandoReclamos = false;
 
     function escaparTexto(valor) {
@@ -782,7 +782,12 @@
     function leerListaReclamos() {
       try {
         const lista = JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]');
-        return Array.isArray(lista) ? lista.filter((it) => it && it.codigo && it.doc) : [];
+        const items = (Array.isArray(lista) ? lista : [])
+          .filter((it) => it && typeof it.codigo === 'string' && it.codigo.trim())
+          // El documento nunca debe persistir en el navegador: es el dato privado
+          // que permitía abrir la hoja desde un dispositivo compartido.
+          .map(({ doc, ...resto }) => resto);
+        return items;
       } catch (_) {
         return [];
       }
@@ -790,8 +795,29 @@
 
     function guardarListaReclamos(lista) {
       try {
-        localStorage.setItem('cochera_mis_reclamos', JSON.stringify((Array.isArray(lista) ? lista : []).slice(0, 10)));
+        const limpia = (Array.isArray(lista) ? lista : [])
+          .map(({ doc, ...resto }) => resto)
+          .slice(0, 10);
+        localStorage.setItem('cochera_mis_reclamos', JSON.stringify(limpia));
       } catch (_) {}
+    }
+
+    // Elimina documentos que hayan quedado guardados por versiones anteriores.
+    function depurarDocumentosGuardados() {
+      try {
+        const crudo = localStorage.getItem('cochera_mis_reclamos');
+        if (!crudo) return;
+        const lista = JSON.parse(crudo);
+        if (!Array.isArray(lista)) {
+          localStorage.removeItem('cochera_mis_reclamos');
+          return;
+        }
+        if (lista.some((it) => it && Object.prototype.hasOwnProperty.call(it, 'doc'))) {
+          guardarListaReclamos(lista);
+        }
+      } catch (_) {
+        try { localStorage.removeItem('cochera_mis_reclamos'); } catch (_e) {}
+      }
     }
 
     function actualizarItemReclamo(codigo, cambios) {
@@ -853,7 +879,7 @@
               </div>
               ${resumen}
             </div>
-            <button type="button" class="btn btn-primary btn-sm btn-ver-reclamo-guardado" data-codigo="${escaparTexto(it.codigo)}" data-doc="${escaparTexto(it.doc)}">${atendido ? 'Ver respuesta' : 'Ver estado'}</button>
+            <button type="button" class="btn btn-primary btn-sm btn-ver-reclamo-guardado" data-codigo="${escaparTexto(it.codigo)}" data-origen="${it.origen === 'servidor' ? 'servidor' : 'local'}">${atendido ? 'Ver respuesta' : 'Ver estado'}</button>
           </div>
         `;
       }).join('');
@@ -861,13 +887,18 @@
       contenedor.querySelectorAll('.btn-ver-reclamo-guardado').forEach((btn) => {
         btn.addEventListener('click', () => {
           const codigo = btn.getAttribute('data-codigo') || '';
-          const doc = btn.getAttribute('data-doc') || '';
+          const esCuenta = btn.getAttribute('data-origen') === 'servidor';
           const cEl = document.getElementById('cons-rec-codigo');
           const dEl = document.getElementById('cons-rec-doc');
           if (cEl) cEl.value = codigo;
-          if (dEl) dEl.value = doc;
-          abrirModalConsultaReclamo();
-          cargarReclamoPublico(codigo, doc);
+          // Nunca se rellena el documento: debe escribirlo el consumidor.
+          if (dEl) dEl.value = '';
+          abrirModalConsultaReclamo({ conservarCampos: true });
+          if (esCuenta) {
+            cargarReclamoDeCuenta(codigo);
+          } else if (dEl) {
+            dEl.focus();
+          }
         });
       });
     }
@@ -888,6 +919,15 @@
     }
 
     function actualizarBannerRespuestas() {
+      const rol = String(window.sesionActual?.rol || '').toUpperCase();
+      const rolPermitido = !rol || rol === 'DUENO' || rol === 'DUEÑO' || rol === 'CONDUCTOR';
+      if (!rolPermitido) {
+        [bannerRespuesta, bannerRespuestaDashboard, bannerRespuestaPanel].forEach((box) => {
+          if (box) box.classList.add('hidden');
+        });
+        actualizarBadgesReclamos(0);
+        return;
+      }
       const lista = leerListaReclamos();
       const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
       const banners = [
@@ -923,30 +963,13 @@
       const cEl = document.getElementById('cons-rec-codigo');
       const dEl = document.getElementById('cons-rec-doc');
       if (cEl) cEl.value = pendiente.codigo;
-      if (dEl) dEl.value = pendiente.doc;
-      abrirModalConsultaReclamo();
-      cargarReclamoPublico(pendiente.codigo, pendiente.doc);
-    }
-
-    async function asegurarDniSesion() {
-      if (!window.sesionActual || !window.sesionActual.rol) return null;
-      let dni = String(window.sesionActual.dni || '').trim().toUpperCase();
-      if (dni) return dni;
-      try {
-        const ses = await window.pedirApi('/api/auth/sesion');
-        dni = String(ses?.dni || '').trim().toUpperCase();
-        if (dni) {
-          window.sesionActual.dni = dni;
-          try {
-            const guardada = JSON.parse(localStorage.getItem('cochera_sesion') || 'null');
-            if (guardada && guardada.token) {
-              guardada.dni = dni;
-              localStorage.setItem('cochera_sesion', JSON.stringify(guardada));
-            }
-          } catch (_) {}
-        }
-      } catch (_) {}
-      return dni || null;
+      if (dEl) dEl.value = '';
+      abrirModalConsultaReclamo({ conservarCampos: true });
+      if (pendiente.origen === 'servidor') {
+        cargarReclamoDeCuenta(pendiente.codigo);
+      } else if (dEl) {
+        dEl.focus();
+      }
     }
 
     async function sincronizarReclamosServidor() {
@@ -954,8 +977,10 @@
         actualizarBannerRespuestas();
         return;
       }
-      const dni = await asegurarDniSesion();
-      if (!dni) {
+      const rol = String(window.sesionActual.rol).toUpperCase();
+      // Recepción no participa del Libro de Reclamaciones: no sincroniza ni
+      // muestra notificaciones de hojas.
+      if (rol !== 'DUENO' && rol !== 'DUEÑO' && rol !== 'CONDUCTOR') {
         actualizarBannerRespuestas();
         return;
       }
@@ -971,7 +996,6 @@
           const existente = porCodigo.get(rec.codigo);
           porCodigo.set(rec.codigo, {
             codigo: rec.codigo,
-            doc: dni,
             estado: rec.estado,
             respuesta: rec.respuestaProveedor || null,
             vistoAtendido: existente ? Boolean(existente.vistoAtendido) : false,
@@ -1007,39 +1031,10 @@
     }
 
     async function verificarRespuestasReclamosGuardados() {
+      // Solo se sincronizan las hojas de la cuenta autenticada. Las hojas
+      // anónimas guardadas en el dispositivo ya no incluyen el documento, así
+      // que se consultan manualmente ingresándolo cuando el consumidor lo desee.
       await sincronizarReclamosServidor();
-
-      const lista = leerListaReclamos();
-      if (lista.length === 0) {
-        actualizarBannerRespuestas();
-        return;
-      }
-
-      const actualizada = [...lista];
-      for (let i = 0; i < lista.length && i < 5; i += 1) {
-        const item = lista[i];
-        if (!item || !item.codigo || !item.doc || item.origen === 'servidor') continue;
-        try {
-          const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(item.codigo)}&doc=${encodeURIComponent(item.doc)}`);
-          if (!resp.ok) continue;
-          const d = await resp.json();
-          const rec = d?.reclamo;
-          if (!rec) continue;
-          const idx = actualizada.findIndex((x) => x.codigo === item.codigo);
-          if (idx >= 0) {
-            actualizada[idx] = {
-              ...actualizada[idx],
-              estado: rec.estado,
-              respuesta: rec.respuestaProveedor || null,
-              vistoAtendido: rec.estado === 'ATENDIDO' ? Boolean(actualizada[idx].vistoAtendido) : false
-            };
-          }
-        } catch (_) {}
-      }
-      guardarListaReclamos(actualizada);
-      actualizarBannerRespuestas();
-      renderizarListaMisReclamos();
-      avisarRespuestaNueva(actualizada);
     }
 
     function validarCamposConsulta(codigo, doc) {
@@ -1077,8 +1072,9 @@
       errConsultaRec.classList.toggle('hidden', !mensaje);
     }
 
-    function pintarReclamoPublico(rec) {
+    function pintarReclamoPublico(rec, esCuenta = false) {
       reclamoConsultado = rec;
+      reclamoConsultadoEsCuenta = Boolean(esCuenta);
       const elCod = document.getElementById('res-cons-codigo');
       const elEst = document.getElementById('res-cons-estado');
       const elFec = document.getElementById('res-cons-fechas');
@@ -1161,7 +1157,7 @@
         const resp = await fetch(`/api/publico/reclamos/consultar?codigo=${encodeURIComponent(codigoNorm)}&doc=${encodeURIComponent(docNorm)}`);
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(data.error || 'No se encontró la hoja de reclamación.');
-        pintarReclamoPublico(data.reclamo);
+        pintarReclamoPublico(data.reclamo, false);
       } catch (err) {
         if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
         mostrarErrorConsulta(err.message);
@@ -1170,27 +1166,48 @@
       }
     }
 
-    function abrirModalConsultaReclamo() {
+    // Consulta autenticada: el servidor valida que la hoja pertenezca al DNI
+    // de la sesión, sin necesidad de guardar ni reescribir el documento.
+    async function cargarReclamoDeCuenta(codigo) {
+      const codigoNorm = String(codigo || '').trim().toUpperCase();
+      if (!REGEX_CODIGO_RECLAMO.test(codigoNorm)) {
+        mostrarErrorConsulta('Ingrese un código de reclamo válido (ej. LR-2026-0001).');
+        return;
+      }
+      if (!window.sesionActual || !window.sesionActual.rol) {
+        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+        mostrarErrorConsulta('Inicie sesión para consultar las hojas registradas en su cuenta.');
+        return;
+      }
+      mostrarErrorConsulta('');
+      const btn = document.getElementById('btn-buscar-consulta-reclamo');
+      if (btn) { btn.disabled = true; btn.classList.add('loading'); }
+      try {
+        const data = await window.pedirApi(`/api/mis-reclamos/${encodeURIComponent(codigoNorm)}`);
+        pintarReclamoPublico(data.reclamo, true);
+      } catch (err) {
+        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
+        mostrarErrorConsulta(err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
+      }
+    }
+
+    function abrirModalConsultaReclamo(opciones = {}) {
       if (!modalConsultaRec) return;
       mostrarErrorConsulta('');
       if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
       if (boxEditarReclamo) boxEditarReclamo.classList.add('hidden');
-      const lista = leerListaReclamos();
-      const cEl = document.getElementById('cons-rec-codigo');
-      const dEl = document.getElementById('cons-rec-doc');
-      if (lista.length > 0) {
-        if (cEl && !cEl.value) cEl.value = lista[0].codigo || '';
-        if (dEl && !dEl.value) dEl.value = lista[0].doc || '';
+      reclamoConsultado = null;
+      reclamoConsultadoEsCuenta = false;
+      if (!opciones.conservarCampos) {
+        const cEl = document.getElementById('cons-rec-codigo');
+        const dEl = document.getElementById('cons-rec-doc');
+        if (cEl) cEl.value = '';
+        if (dEl) dEl.value = '';
       }
       renderizarListaMisReclamos();
       modalConsultaRec.classList.remove('hidden');
-
-      const pendiente = lista.find((it) => it && it.estado === 'ATENDIDO' && !it.vistoAtendido);
-      if (pendiente) {
-        if (cEl) cEl.value = pendiente.codigo || '';
-        if (dEl) dEl.value = pendiente.doc || '';
-        cargarReclamoPublico(pendiente.codigo, pendiente.doc);
-      }
     }
 
     if (btnAbrirConsultaRec) {
@@ -1221,12 +1238,16 @@
       btnVerReclamoRegistrado.addEventListener('click', () => {
         const item = leerListaReclamos()[0];
         if (!item) return;
-        abrirModalConsultaReclamo();
         const cEl = document.getElementById('cons-rec-codigo');
         const dEl = document.getElementById('cons-rec-doc');
         if (cEl) cEl.value = item.codigo;
-        if (dEl) dEl.value = item.doc;
-        cargarReclamoPublico(item.codigo, item.doc);
+        if (dEl) dEl.value = '';
+        abrirModalConsultaReclamo({ conservarCampos: true });
+        if (item.origen === 'servidor') {
+          cargarReclamoDeCuenta(item.codigo);
+        } else if (dEl) {
+          dEl.focus();
+        }
       });
     }
 
@@ -1288,15 +1309,23 @@
         btnGuardarEdicionReclamo.disabled = true;
         btnGuardarEdicionReclamo.classList.add('loading');
         try {
-          const doc = document.getElementById('cons-rec-doc')?.value || '';
-          const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ doc, detalle, pedido })
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(data.error || 'No se pudo modificar el reclamo.');
-          pintarReclamoPublico(data.reclamo);
+          let data;
+          if (reclamoConsultadoEsCuenta) {
+            data = await window.pedirApi(`/api/mis-reclamos/${encodeURIComponent(reclamoConsultado.codigo)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ detalle, pedido })
+            });
+          } else {
+            const doc = document.getElementById('cons-rec-doc')?.value || '';
+            const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ doc, detalle, pedido })
+            });
+            data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || 'No se pudo modificar el reclamo.');
+          }
+          pintarReclamoPublico(data.reclamo, reclamoConsultadoEsCuenta);
           if (typeof window.mostrarToast === 'function') {
             window.mostrarToast(data.mensaje || 'Reclamo actualizado correctamente.');
           }
@@ -1312,16 +1341,25 @@
     if (btnEliminarReclamo) {
       btnEliminarReclamo.addEventListener('click', async () => {
         if (!reclamoConsultado) return;
+        const esCuenta = reclamoConsultadoEsCuenta;
         const doc = document.getElementById('cons-rec-doc')?.value || '';
         if (!window.confirm(`¿Eliminar definitivamente la hoja ${reclamoConsultado.codigo}? Esta acción no se puede deshacer.`)) return;
         btnEliminarReclamo.disabled = true;
         btnEliminarReclamo.classList.add('loading');
         try {
-          const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}?doc=${encodeURIComponent(doc)}`, { method: 'DELETE' });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(data.error || 'No se pudo eliminar el reclamo.');
+          let data;
+          if (esCuenta) {
+            data = await window.pedirApi(`/api/mis-reclamos/${encodeURIComponent(reclamoConsultado.codigo)}`, {
+              method: 'DELETE'
+            });
+          } else {
+            const resp = await fetch(`/api/publico/reclamos/${encodeURIComponent(reclamoConsultado.codigo)}?doc=${encodeURIComponent(doc)}`, { method: 'DELETE' });
+            data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || 'No se pudo eliminar el reclamo.');
+          }
           quitarReclamoDeLista(reclamoConsultado.codigo);
           reclamoConsultado = null;
+          reclamoConsultadoEsCuenta = false;
           if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
           if (typeof window.mostrarToast === 'function') {
             window.mostrarToast(data.mensaje || 'Hoja de reclamación eliminada.');
@@ -1367,13 +1405,18 @@
       },
       sincronizar: sincronizarReclamosServidor,
       limpiarSesion: () => {
-        const locales = leerListaReclamos().filter((it) => it && it.origen !== 'servidor');
-        guardarListaReclamos(locales);
+        // Al cerrar sesión (o al vencer el token) no debe quedar ningún dato
+        // del reclamo en el dispositivo: ni códigos ni documentos.
+        try { localStorage.removeItem('cochera_mis_reclamos'); } catch (_) {}
+        reclamoConsultado = null;
+        reclamoConsultadoEsCuenta = false;
+        if (boxResConsultaRec) boxResConsultaRec.classList.add('hidden');
         actualizarBannerRespuestas();
         renderizarListaMisReclamos();
       }
     };
 
+    depurarDocumentosGuardados();
     verificarRespuestasReclamosGuardados();
     iniciarPollingReclamos();
   }

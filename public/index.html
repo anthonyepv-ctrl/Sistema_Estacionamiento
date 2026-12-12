@@ -305,7 +305,7 @@
           <span class="sidebar-link-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg></span>
           <span class="sidebar-link-text">Espacios Disponibles</span>
         </button>
-        <button type="button" class="sidebar-link" data-view="reclamos" data-trigger="card-modulo-reclamos" data-roles="DUENO,RECEPCIONISTA,CONDUCTOR">
+        <button type="button" class="sidebar-link" data-view="reclamos" data-trigger="card-modulo-reclamos" data-roles="DUENO,CONDUCTOR">
           <span class="sidebar-link-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
           <span class="sidebar-link-text">Libro de Reclamaciones</span>
           <span id="badge-sidebar-reclamos" class="badge badge-danger mono hidden" style="margin-left: auto; font-size: 10px;">+1</span>
@@ -722,7 +722,7 @@
           </div>
         </div>
 
-        <!-- Módulo del Libro de Reclamaciones para todos los roles -->
+        <!-- Módulo del Libro de Reclamaciones para dueño y conductor -->
         <div class="module-card card-success" id="card-modulo-reclamos">
           <div class="module-card-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -2820,7 +2820,7 @@
     </section>
 
     <!-- ----------------------------------------------------------------------
-         13. LIBRO DE RECLAMACIONES DEL USUARIO (TODOS LOS ROLES)
+         13. LIBRO DE RECLAMACIONES DEL USUARIO (DUEÑO Y CONDUCTOR)
          ---------------------------------------------------------------------- -->
     <section id="view-reclamos" class="view-section">
       <div class="view-top-bar">
@@ -2877,7 +2877,7 @@
       <div class="card card-table" style="margin-top: 24px;">
         <div class="card-header">
           <h2>Mis reclamos</h2>
-          <p class="caption">Hojas registradas con su DNI y hojas guardadas en este dispositivo.</p>
+          <p class="caption">Hojas registradas en su cuenta y hojas guardadas en este dispositivo. Por seguridad, no se guarda su documento.</p>
         </div>
         <div class="accent-bar-sm"></div>
         <div class="table-container" style="padding: 14px;">

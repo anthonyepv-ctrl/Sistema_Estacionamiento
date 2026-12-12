@@ -226,6 +226,13 @@ model Reclamo {
   @@map("reclamo")
 }
 
+model SecuenciaReclamo {
+  anio   Int @id @map("anio")
+  ultimo Int @default(0) @map("ultimo")
+
+  @@map("secuencia_reclamo")
+}
+
 model ConfiguracionEspacios {
   id                    Int      @id @default(1) @map("id_configuracion")
   capacidadAutos        Int      @default(10) @map("capacidad_autos")

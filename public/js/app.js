@@ -292,7 +292,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'garita-reservas': ['DUENO', 'RECEPCIONISTA'],
     'conductor-reservas': ['CONDUCTOR'],
     'conductor-historial': ['CONDUCTOR'],
-    reclamos: ['DUENO', 'RECEPCIONISTA', 'CONDUCTOR']
+    reclamos: ['DUENO', 'CONDUCTOR']
   };
 
   function mostrarPantalla(nombre, opciones = {}) {
@@ -519,7 +519,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cardDisponibilidad = document.getElementById('card-modulo-disponibilidad');
     if (cardDisponibilidad) cardDisponibilidad.style.display = '';
     if (cardReclamos) {
-      cardReclamos.style.display = '';
+      cardReclamos.style.display = (esDueno || esConductor) ? '' : 'none';
       const titulo = cardReclamos.querySelector('h2');
       const descripcion = cardReclamos.querySelector('p');
       if (esDueno) {
@@ -586,6 +586,9 @@ document.addEventListener('DOMContentLoaded', () => {
     olvidarSesion();
     window.sesionActual = null;
     rolActual = '';
+    if (window.reclamosModulo && typeof window.reclamosModulo.limpiarSesion === 'function') {
+      window.reclamosModulo.limpiarSesion();
+    }
     if (sessionUserName) sessionUserName.textContent = '';
     if (sessionUserRole) sessionUserRole.textContent = '';
     if (sessionUserBadge) sessionUserBadge.textContent = '';

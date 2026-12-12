@@ -8,6 +8,7 @@ Registro, consulta, edición y atención de hojas de reclamación virtuales conf
 
 - **Cliente / conductor:** pie de página de la vista pública de disponibilidad y tarjeta **Libro de Reclamaciones** del menú principal. Los usuarios autenticados además ven la vista **Libro de Reclamaciones** con sus hojas registradas.
 - **Dueño:** módulo **Usuarios y Seguridad**, sección **Libro de Reclamaciones Recibidos**.
+- **Recepción:** no tiene acceso a la vista ni a la tarjeta del Libro de Reclamaciones. El formulario público del pie de página sigue disponible para cualquier consumidor, conforme a la ley.
 
 ## Flujo del cliente
 
@@ -18,7 +19,7 @@ Registro, consulta, edición y atención de hojas de reclamación virtuales conf
 5. La hoja queda en estado `PENDIENTE`. El cliente puede consultarla con **código + documento**, modificar el detalle o el pedido, o eliminarla mientras siga pendiente.
 6. Cuando el proveedor responde, la hoja pasa a `ATENDIDO`. El cliente ve la respuesta en la vista **Libro de Reclamaciones**, en el banner del menú principal y en el badge de notificación.
 
-Las hojas también se guardan en `localStorage` (máximo 10) para consultarlas desde el mismo dispositivo. Si el usuario inició sesión, el sistema además busca sus hojas por DNI en el servidor, por lo que la notificación aparece aunque haya registrado la hoja desde otro navegador.
+Las hojas también se guardan en `localStorage` (máximo 10) para consultarlas desde el mismo dispositivo. **Nunca se guarda el número de documento**: al consultar una hoja anónima el consumidor debe escribirlo. Al cerrar sesión o al vencer el token se borra toda la lista local. Si el usuario inició sesión, el sistema busca sus hojas por DNI en el servidor y las consulta con la sesión, sin reingresar el documento.
 
 ## Flujo del dueño
 
@@ -36,8 +37,13 @@ Las hojas también se guardan en `localStorage` (máximo 10) para consultarlas d
 | `PATCH` | `/api/publico/reclamos/:codigo` | Público | Modificar detalle/pedido si está `PENDIENTE` |
 | `DELETE` | `/api/publico/reclamos/:codigo?doc=` | Público | Eliminar si está `PENDIENTE` |
 | `GET` | `/api/mis-reclamos` | Sesión | Hojas del usuario autenticado, buscadas por su DNI |
+| `GET` | `/api/mis-reclamos/:codigo` | Sesión | Detalle de una hoja propia sin reingresar el documento |
+| `PATCH` | `/api/mis-reclamos/:codigo` | Sesión | Modificar detalle/pedido de una hoja propia `PENDIENTE` |
+| `DELETE` | `/api/mis-reclamos/:codigo` | Sesión | Eliminar una hoja propia `PENDIENTE` |
 | `GET` | `/api/reclamos` | `DUENO` | Bandeja administrativa (últimos 100) |
 | `PATCH` | `/api/reclamos/:id` | `DUENO` | Cambiar estado y registrar respuesta |
+
+El correlativo se controla con la tabla `secuencia_reclamo`: nunca retrocede, por lo que el código de una hoja eliminada no se reutiliza.
 
 La consulta pública devuelve solo los datos necesarios: código, nombre, servicio, monto, detalle, pedido, estado, fechas y respuesta. No devuelve documento, correo, teléfono ni domicilio.
 
@@ -71,12 +77,14 @@ La suite `tests/historias/UPAO-4.test.js` cubre:
 - Registro público y constancia.
 - Consulta, edición y eliminación mientras está pendiente.
 - Validaciones estrictas de documento, celular, nombre, domicilio y privacidad.
-- Correlativo estable al eliminar una hoja intermedia.
+- Correlativo estable al eliminar una hoja intermedia y al eliminar la última hoja.
 - Atención por el dueño y lectura del mensaje antes de responder.
 - Acceso del conductor a su hoja, badge, banner y vista propia del Libro de Reclamaciones.
+- Privacidad en dispositivo compartido: sin documento en `localStorage` y sin precarga tras cerrar sesión.
+- Bloqueo del módulo de reclamos para el rol de recepción.
 
 ## Limitaciones conocidas
 
 - No se envía correo electrónico; la respuesta se consulta en la web.
 - La bandeja administrativa no tiene filtros ni paginación (muestra los últimos 100).
-- La notificación del conductor se apoya en su DNI registrado en la cuenta y en el `localStorage` del navegador.
+- Las hojas anónimas guardadas en el dispositivo requieren que el consumidor escriba su documento cada vez que quiera consultarlas; es una decisión deliberada de privacidad.

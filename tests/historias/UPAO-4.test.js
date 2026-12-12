@@ -158,6 +158,24 @@ const { assert, iniciarEntorno } = require('./_helper');
     console.log('✅ [UPAO-4 | Caso 2C] El correlativo se mantiene tras eliminar una hoja intermedia');
 
     // ============================================================================
+    // CASO DE PRUEBA 2D: Eliminar la última hoja no libera su código
+    // ============================================================================
+    const docUltA = `7440${suf}`;
+    const docUltB = `7441${suf}`;
+    const rUltA = await crearHoja('Consumidor Ultimo Alfa', docUltA, 'ua');
+    assert.strictEqual(rUltA.status, 201);
+    const codUltA = rUltA.data.reclamo.codigo;
+    env.limpiar.reclamoCodigos.push(codUltA);
+    const rDelUlt = await env.req(`/api/publico/reclamos/${encodeURIComponent(codUltA)}?doc=${encodeURIComponent(docUltA)}`, { method: 'DELETE' });
+    assert.strictEqual(rDelUlt.status, 200);
+    const rUltB = await crearHoja('Consumidor Ultimo Beta', docUltB, 'ub');
+    assert.strictEqual(rUltB.status, 201);
+    const codUltB = rUltB.data.reclamo.codigo;
+    env.limpiar.reclamoCodigos.push(codUltB);
+    assert.notStrictEqual(codUltB, codUltA, 'El código de una hoja eliminada no debe reutilizarse');
+    console.log('✅ [UPAO-4 | Caso 2D] El código de una hoja eliminada no se reutiliza');
+
+    // ============================================================================
     // CASO DE PRUEBA 3: Datos incompletos, documento inválido o sin aceptar privacidad
     // ============================================================================
     await env.abrirBrowser(async (page) => {
@@ -364,6 +382,9 @@ const { assert, iniciarEntorno } = require('./_helper');
     const rMiosConductor = await env.req('/api/mis-reclamos', { headers: hdrConductor });
     assert.strictEqual(rMiosConductor.status, 200);
     assert.ok(rMiosConductor.data.reclamos.some((x) => x.codigo === codigoConductor), 'El conductor debe ver su reclamo por DNI');
+    const rDetalleConductor = await env.req(`/api/mis-reclamos/${encodeURIComponent(codigoConductor)}`, { headers: hdrConductor });
+    assert.strictEqual(rDetalleConductor.status, 200, 'El conductor debe consultar su hoja sin reingresar el documento');
+    assert.strictEqual(rDetalleConductor.data.reclamo.codigo, codigoConductor);
     const rMiosSinSesion = await env.req('/api/mis-reclamos');
     assert.strictEqual(rMiosSinSesion.status, 401, 'Mis reclamos debe exigir sesión');
 
@@ -403,6 +424,54 @@ const { assert, iniciarEntorno } = require('./_helper');
       await page.click('#btn-cancelar-reclamo');
     });
     console.log('✅ [UPAO-4 | Caso 7] El conductor ve su reclamo y la notificación en su panel');
+
+    // ============================================================================
+    // CASO DE PRUEBA 8: Privacidad del dispositivo compartido
+    // ============================================================================
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.fill('#login-usuario', usuarioConductor);
+      await page.fill('#login-password', '123456');
+      await page.click('#btn-login-submit');
+      await page.waitForSelector('#view-dashboard.active');
+      await page.waitForSelector('#card-modulo-reclamos:visible');
+      await page.waitForFunction(
+        (codigo) => JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]').some((it) => it.codigo === codigo),
+        codigoConductor
+      );
+
+      const guardados = await page.evaluate(() => JSON.parse(localStorage.getItem('cochera_mis_reclamos') || '[]'));
+      assert.ok(guardados.length > 0, 'El conductor debe tener hojas sincronizadas');
+      assert.ok(guardados.every((it) => !Object.prototype.hasOwnProperty.call(it, 'doc')), 'El documento del reclamo no debe persistir en el navegador');
+
+      await page.evaluate(() => document.getElementById('btn-logout')?.click());
+      await page.waitForSelector('#view-disponibilidad.active');
+      const trasLogout = await page.evaluate(() => localStorage.getItem('cochera_mis_reclamos'));
+      assert.strictEqual(trasLogout, null, 'Al cerrar sesión debe borrarse la lista de reclamos del dispositivo');
+
+      await page.click('#btn-abrir-consulta-reclamo');
+      await page.waitForFunction(() => !document.getElementById('modal-consultar-reclamo').classList.contains('hidden'));
+      assert.strictEqual(await page.inputValue('#cons-rec-codigo'), '', 'El código no debe precargarse solo');
+      assert.strictEqual(await page.inputValue('#cons-rec-doc'), '', 'El documento no debe precargarse solo');
+      await page.click('#btn-cerrar-consulta-reclamo');
+    });
+    console.log('✅ [UPAO-4 | Caso 8] Sin datos privados del reclamo tras cerrar sesión');
+
+    // ============================================================================
+    // CASO DE PRUEBA 9: Recepción no accede al Libro de Reclamaciones
+    // ============================================================================
+    await env.abrirBrowser(async (page) => {
+      await page.goto(`${env.baseUrl}/#login`, { waitUntil: 'networkidle' });
+      await page.fill('#login-usuario', 'recepcion');
+      await page.fill('#login-password', '123456');
+      await page.click('#btn-login-submit');
+      await page.waitForSelector('#view-dashboard.active');
+      assert.strictEqual(await page.isVisible('#card-modulo-reclamos'), false, 'Recepción no debe ver el módulo de reclamos');
+      await page.evaluate(() => window.mostrarPantalla('reclamos'));
+      await page.waitForSelector('#view-dashboard.active');
+      assert.strictEqual(await page.isVisible('#view-reclamos'), false, 'Recepción no debe abrir la vista de reclamos');
+    });
+    console.log('✅ [UPAO-4 | Caso 9] Recepción no accede al Libro de Reclamaciones');
 
     // ============================================================================
     // VERIFICACIONES COMPLEMENTARIAS (UI / SEGURIDAD ADICIONAL)

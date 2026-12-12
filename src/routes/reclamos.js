@@ -220,15 +220,30 @@ publicoReclamosRouter.post('/', async (req, res) => {
     const creado = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LLAVE_LOCK_RECLAMO})`;
       const anio = obtenerAnioPeru();
-      const ultimo = await tx.reclamo.findFirst({
-        where: { codigo: { startsWith: `LR-${anio}-` } },
-        orderBy: { codigo: 'desc' },
-        select: { codigo: true }
-      });
-      const ultimoCorrelativo = ultimo && /^LR-\d{4}-(\d+)$/.test(ultimo.codigo)
-        ? Number(ultimo.codigo.split('-')[2])
-        : 0;
-      const correlativo = String(ultimoCorrelativo + 1).padStart(4, '0');
+      let secuencia = await tx.secuenciaReclamo.findUnique({ where: { anio } });
+      if (!secuencia) {
+        // Primera hoja del año: arranca desde el correlativo más alto ya existente.
+        const codigos = await tx.reclamo.findMany({
+          where: { codigo: { startsWith: `LR-${anio}-` } },
+          select: { codigo: true }
+        });
+        const maximoExistente = codigos.reduce((maximo, item) => {
+          const partes = /^LR-\d{4}-(\d+)$/.exec(item.codigo);
+          const valor = partes ? Number(partes[1]) : 0;
+          return valor > maximo ? valor : maximo;
+        }, 0);
+        secuencia = await tx.secuenciaReclamo.create({
+          data: { anio, ultimo: maximoExistente + 1 }
+        });
+      } else {
+        // El contador nunca retrocede: una hoja eliminada no libera su código.
+        secuencia = await tx.secuenciaReclamo.update({
+          where: { anio },
+          data: { ultimo: { increment: 1 } }
+        });
+      }
+
+      const correlativo = String(secuencia.ultimo).padStart(4, '0');
       const codigo = `LR-${anio}-${correlativo}`;
 
       return tx.reclamo.create({
@@ -466,29 +481,34 @@ adminReclamosRouter.patch('/:id', async (req, res) => {
   }
 });
 
-misReclamosRouter.get('/', async (req, res) => {
-  const idUsuario = Number(req.sesion?.sub);
-  if (!Number.isInteger(idUsuario) || idUsuario <= 0) {
-    return res.status(401).json({ error: 'Sesión no válida para consultar sus reclamos.' });
-  }
+function filtroReclamoDeDni(dni) {
+  return {
+    OR: [
+      { numeroDocumento: dni },
+      { documentoApoderado: dni }
+    ]
+  };
+}
 
+async function obtenerDniDeSesion(req) {
+  const idUsuario = Number(req.sesion?.sub);
+  if (!Number.isInteger(idUsuario) || idUsuario <= 0) return null;
+  const usuario = await prisma.usuario.findUnique({
+    where: { id: idUsuario },
+    select: { dni: true }
+  });
+  return normalizarDocumento(usuario?.dni) || null;
+}
+
+misReclamosRouter.get('/', async (req, res) => {
   try {
-    const usuario = await prisma.usuario.findUnique({
-      where: { id: idUsuario },
-      select: { dni: true }
-    });
-    const dni = normalizarDocumento(usuario?.dni);
+    const dni = await obtenerDniDeSesion(req);
     if (!dni) {
       return res.json({ reclamos: [] });
     }
 
     const reclamos = await prisma.reclamo.findMany({
-      where: {
-        OR: [
-          { numeroDocumento: dni },
-          { documentoApoderado: dni }
-        ]
-      },
+      where: filtroReclamoDeDni(dni),
       orderBy: { creadoEn: 'desc' },
       take: 20
     });
@@ -497,6 +517,110 @@ misReclamosRouter.get('/', async (req, res) => {
   } catch (error) {
     console.error('Error al listar los reclamos del usuario:', error);
     return res.status(500).json({ error: 'No se pudieron consultar sus reclamos.' });
+  }
+});
+
+misReclamosRouter.get('/:codigo', async (req, res) => {
+  const codigo = normalizarCodigo(req.params.codigo);
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Código de reclamo inválido.' });
+  }
+
+  try {
+    const dni = await obtenerDniDeSesion(req);
+    if (!dni) {
+      return res.status(403).json({ error: 'Su cuenta no tiene un documento registrado para consultar reclamos.' });
+    }
+    const reclamo = await prisma.reclamo.findFirst({
+      where: { codigo, ...filtroReclamoDeDni(dni) }
+    });
+    if (!reclamo) {
+      return res.status(404).json({ error: 'No se encontró esa hoja de reclamación en su cuenta.' });
+    }
+    return res.json({ reclamo: reclamoPublico(reclamo) });
+  } catch (error) {
+    console.error('Error al consultar un reclamo de la cuenta:', error);
+    return res.status(500).json({ error: 'No se pudo consultar la hoja de reclamación.' });
+  }
+});
+
+misReclamosRouter.patch('/:codigo', async (req, res) => {
+  const codigo = normalizarCodigo(req.params.codigo);
+  const body = req.body || {};
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Código de reclamo inválido.' });
+  }
+
+  const detalle = body.detalle !== undefined ? textoLimpio(body.detalle, 10, 1000) : undefined;
+  const pedido = body.pedido !== undefined ? textoLimpio(body.pedido, 5, 500) : undefined;
+  if (detalle === undefined && pedido === undefined) {
+    return res.status(400).json({ error: 'Indique el detalle o el pedido que desea modificar.' });
+  }
+  if (detalle === null || (detalle !== undefined && !tieneLetrasReales(detalle, 3))) {
+    return res.status(400).json({ error: 'El detalle debe tener entre 10 y 1000 caracteres y texto válido.' });
+  }
+  if (pedido === null || (pedido !== undefined && !tieneLetrasReales(pedido, 2))) {
+    return res.status(400).json({ error: 'El pedido debe tener entre 5 y 500 caracteres y texto válido.' });
+  }
+
+  try {
+    const dni = await obtenerDniDeSesion(req);
+    if (!dni) {
+      return res.status(403).json({ error: 'Su cuenta no tiene un documento registrado para modificar reclamos.' });
+    }
+    const reclamo = await prisma.reclamo.findFirst({
+      where: { codigo, ...filtroReclamoDeDni(dni) }
+    });
+    if (!reclamo) {
+      return res.status(404).json({ error: 'No se encontró esa hoja de reclamación en su cuenta.' });
+    }
+    if (reclamo.estado !== 'PENDIENTE') {
+      return res.status(409).json({ error: 'Solo se puede modificar una hoja de reclamación mientras está pendiente de respuesta.' });
+    }
+
+    const actualizado = await prisma.reclamo.update({
+      where: { id: reclamo.id },
+      data: {
+        ...(detalle !== undefined ? { detalle } : {}),
+        ...(pedido !== undefined ? { pedido } : {})
+      }
+    });
+    return res.json({
+      reclamo: reclamoPublico(actualizado),
+      mensaje: `Hoja de reclamación ${actualizado.codigo} actualizada correctamente.`
+    });
+  } catch (error) {
+    console.error('Error al modificar un reclamo de la cuenta:', error);
+    return res.status(500).json({ error: 'No se pudo modificar la hoja de reclamación.' });
+  }
+});
+
+misReclamosRouter.delete('/:codigo', async (req, res) => {
+  const codigo = normalizarCodigo(req.params.codigo);
+  if (!REGEX_CODIGO_RECLAMO.test(codigo)) {
+    return res.status(400).json({ error: 'Código de reclamo inválido.' });
+  }
+
+  try {
+    const dni = await obtenerDniDeSesion(req);
+    if (!dni) {
+      return res.status(403).json({ error: 'Su cuenta no tiene un documento registrado para eliminar reclamos.' });
+    }
+    const reclamo = await prisma.reclamo.findFirst({
+      where: { codigo, ...filtroReclamoDeDni(dni) }
+    });
+    if (!reclamo) {
+      return res.status(404).json({ error: 'No se encontró esa hoja de reclamación en su cuenta.' });
+    }
+    if (reclamo.estado !== 'PENDIENTE') {
+      return res.status(409).json({ error: 'Solo se puede eliminar una hoja de reclamación mientras está pendiente de respuesta.' });
+    }
+
+    await prisma.reclamo.delete({ where: { id: reclamo.id } });
+    return res.json({ mensaje: `Hoja de reclamación ${codigo} eliminada correctamente.`, codigo });
+  } catch (error) {
+    console.error('Error al eliminar un reclamo de la cuenta:', error);
+    return res.status(500).json({ error: 'No se pudo eliminar la hoja de reclamación.' });
   }
 });
 
